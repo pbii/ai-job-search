@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }} — Job Search Portal{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <p class="eyebrow">Setup & growth</p>
+  <h1>{{ title }}</h1>
+  <p class="section-copy">{{ description }}</p>
+  <form method="post" action="{{ action }}">
+    <button class="button" type="submit">Jalankan {{ title|lower }}</button>
+  </form>
+  <p class="source-note">Jika command membutuhkan jawaban interaktif, jalankan command terkait dari terminal.</p>
+</section>
+
+{% include "_job.html" %}
+{% endblock %}

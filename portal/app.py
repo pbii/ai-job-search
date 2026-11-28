@@ -21,9 +21,11 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
+from jobsearch import config as config_module
+from jobsearch.errors import ConfigError
 from jobsearch.repo import find_root
 
-from . import auth, pipeline, state_views
+from . import auth, pipeline, profile, state_views
 from .errors import PortalPasswordError
 from .jobs import JobRunner
 from .secret import resolve_secret
@@ -165,6 +167,287 @@ def create_app(
     @app.get("/dashboard", response_class=HTMLResponse)
     def dashboard(request: Request) -> HTMLResponse:
         return render(request, "dashboard.html", state_views.dashboard(app.state.root))
+
+    @app.get("/setup", response_class=HTMLResponse)
+    def setup_page(
+        request: Request,
+        edit: str | None = None,
+        message: str | None = None,
+        error: str | None = None,
+    ) -> HTMLResponse:
+        profiles = profile.read_profiles(app.state.root)
+        selected = edit or (profiles[0]["path"] if profiles else "")
+        selected_text = next(
+            (item["text"] for item in profiles if item["path"] == selected), ""
+        )
+        return render(
+            request,
+            "setup.html",
+            {
+                "profiles": profiles,
+                "selected": selected,
+                "selected_text": selected_text,
+                "job": _job_record(app, request),
+                "message": message,
+                "error": error,
+            },
+        )
+
+    @app.post("/setup/run")
+    def setup_run() -> RedirectResponse:
+        return _submit(app, "setup", lambda log: pipeline.run_setup(app.state, log))
+
+    @app.post("/setup/profile")
+    def setup_profile(file: str = Form(""), content: str = Form("")) -> RedirectResponse:
+        try:
+            message = profile.save_profile(app.state.root, file, content)
+        except ValueError as exc:
+            return RedirectResponse(
+                f"/setup?edit={quote(file)}&error={quote(str(exc))}",
+                status_code=303,
+            )
+        return RedirectResponse(
+            f"/setup?edit={quote(file)}&message={quote(message)}",
+            status_code=303,
+        )
+
+    @app.get("/expand", response_class=HTMLResponse)
+    def expand_page(request: Request) -> HTMLResponse:
+        return render(
+            request,
+            "action.html",
+            {
+                "title": "Expand",
+                "description": "Perkaya profil dari dokumen dan sumber publik yang sudah Anda tautkan.",
+                "action": "/expand",
+                "job": _job_record(app, request),
+            },
+        )
+
+    @app.post("/expand")
+    def expand_run() -> RedirectResponse:
+        return _submit(app, "expand", lambda log: pipeline.run_expand(app.state, log))
+
+    @app.get("/upskill", response_class=HTMLResponse)
+    def upskill_page(request: Request) -> HTMLResponse:
+        return render(
+            request,
+            "action.html",
+            {
+                "title": "Upskill",
+                "description": "Petakan skill gap dan susun rencana belajar dari profil serta lowongan.",
+                "action": "/upskill",
+                "job": _job_record(app, request),
+            },
+        )
+
+    @app.post("/upskill")
+    def upskill_run() -> RedirectResponse:
+        return _submit(app, "upskill", lambda log: pipeline.run_upskill(app.state, log))
+
+    @app.get("/portals", response_class=HTMLResponse)
+    def portals_page(request: Request, error: str | None = None) -> HTMLResponse:
+        return render(
+            request,
+            "portals.html",
+            {
+                "skills": state_views.portal_skills(app.state.root),
+                "job": _job_record(app, request),
+                "error": error,
+            },
+        )
+
+    @app.post("/portals")
+    def portals_run(url: str = Form("")) -> RedirectResponse:
+        url = url.strip()
+        if not url:
+            return RedirectResponse(
+                f"/portals?error={quote('URL portal wajib diisi')}", status_code=303
+            )
+        job_id = app.state.jobs.submit(
+            "add-portal", lambda log: pipeline.run_add_portal(app.state, url, log)
+        )
+        return RedirectResponse(f"/portals?job={job_id}", status_code=303)
+
+    @app.get("/templates", response_class=HTMLResponse)
+    def templates_page(request: Request, error: str | None = None) -> HTMLResponse:
+        return render(
+            request,
+            "templates.html",
+            {
+                "templates": state_views.template_manifests(app.state.root),
+                "job": _job_record(app, request),
+                "error": error,
+            },
+        )
+
+    @app.post("/templates")
+    def templates_run(
+        name: str = Form(""),
+        template_type: str = Form("cv"),
+        source: str = Form(""),
+    ) -> RedirectResponse:
+        if not name.strip() or not source.strip():
+            return RedirectResponse(
+                f"/templates?error={quote('Nama dan sumber template wajib diisi')}",
+                status_code=303,
+            )
+        if template_type not in {"cv", "cover_letters"}:
+            return RedirectResponse(
+                f"/templates?error={quote('Tipe template tidak valid')}",
+                status_code=303,
+            )
+        job_id = app.state.jobs.submit(
+            "add-template",
+            lambda log: pipeline.run_add_template(
+                app.state, name.strip(), template_type, source.strip(), log
+            ),
+        )
+        return RedirectResponse(f"/templates?job={job_id}", status_code=303)
+
+    def _settings_context(
+        *,
+        error: str | None = None,
+        message: str | None = None,
+        job: dict | None = None,
+    ) -> dict:
+        cfg = None
+        config_error = None
+        try:
+            cfg = config_module.load(app.state.config_path)
+        except ConfigError as exc:
+            config_error = str(exc)
+        return {
+            "cfg": cfg,
+            "config_error": config_error,
+            "doctor": pipeline.run_doctor(app.state),
+            "error": error,
+            "message": message,
+            "job": job,
+        }
+
+    @app.get("/integrations", response_class=HTMLResponse)
+    def integrations_page(request: Request, error: str | None = None) -> HTMLResponse:
+        cfg = None
+        try:
+            cfg = config_module.load(app.state.config_path)
+        except ConfigError as exc:
+            error = error or str(exc)
+        return render(
+            request,
+            "integrations.html",
+            {
+                "status": state_views.integration_status(cfg),
+                "last_gmail": app.state.jobs.latest("gmail-sync"),
+                "last_notion": app.state.jobs.latest("notion-sync"),
+                "job": _job_record(app, request),
+                "error": error,
+            },
+        )
+
+    @app.post("/integrations")
+    def integrations_run(action: str = Form("")) -> RedirectResponse:
+        if action not in {"gmail-sync", "notion-sync"}:
+            return RedirectResponse(
+                f"/integrations?error={quote('Aksi sync tidak dikenal')}",
+                status_code=303,
+            )
+        job_id = app.state.jobs.submit(
+            action, lambda log: pipeline.run_sync(app.state, action, log)
+        )
+        return RedirectResponse(f"/integrations?job={job_id}", status_code=303)
+
+    @app.get("/settings", response_class=HTMLResponse)
+    def settings_page(
+        request: Request,
+        message: str | None = None,
+        error: str | None = None,
+    ) -> HTMLResponse:
+        return render(
+            request,
+            "settings.html",
+            _settings_context(
+                error=error,
+                message=message,
+                job=_job_record(app, request),
+            ),
+        )
+
+    @app.post("/settings", response_class=HTMLResponse)
+    def settings_save(
+        request: Request,
+        base_url: str = Form(""),
+        model: str = Form(""),
+        send_temperature: str = Form("true"),
+        send_max_tokens: str = Form("true"),
+        max_completion_tokens: str = Form(""),
+        provider: str = Form(""),
+        fallback_providers: str = Form(""),
+    ) -> HTMLResponse:
+        try:
+            cfg = config_module.load(app.state.config_path)
+            if send_temperature not in {"true", "false"}:
+                raise ConfigError("send_temperature harus true atau false")
+            if send_max_tokens not in {"true", "false"}:
+                raise ConfigError("send_max_tokens harus true atau false")
+            raw_completion = max_completion_tokens.strip()
+            completion = None
+            if raw_completion:
+                try:
+                    completion = int(raw_completion)
+                except ValueError as exc:
+                    raise ConfigError("max_completion_tokens harus integer") from exc
+            cfg.llm.base_url = base_url.strip()
+            cfg.llm.model = model.strip()
+            cfg.llm.send_temperature = send_temperature == "true"
+            cfg.llm.send_max_tokens = send_max_tokens == "true"
+            cfg.llm.max_completion_tokens = completion
+            cfg.search.provider = provider.strip()
+            cfg.search.fallback_providers = [
+                item.strip()
+                for item in fallback_providers.split(",")
+                if item.strip()
+            ]
+            config_module.validate(cfg)
+            config_module.save(cfg)
+            app.state.config_path = cfg.path
+        except ConfigError as exc:
+            return render(
+                request,
+                "settings.html",
+                _settings_context(error=str(exc)),
+                status_code=400,
+            )
+        return RedirectResponse(
+            f"/settings?message={quote('Konfigurasi disimpan')}", status_code=303
+        )
+
+    @app.post("/settings/reset", response_class=HTMLResponse)
+    def settings_reset(
+        request: Request,
+        scope: str = Form(""),
+        confirm: str = Form(""),
+    ) -> HTMLResponse:
+        if confirm != "RESET":
+            return render(
+                request,
+                "settings.html",
+                _settings_context(
+                    error="Reset dibatalkan: ketik literal RESET untuk konfirmasi."
+                ),
+                status_code=400,
+            )
+        if scope not in {"profile", "documents", "all"}:
+            return render(
+                request,
+                "settings.html",
+                _settings_context(error="Scope reset tidak valid."),
+                status_code=400,
+            )
+        job_id = app.state.jobs.submit(
+            "reset", lambda log: pipeline.run_reset(app.state, scope, log)
+        )
+        return RedirectResponse(f"/settings?job={job_id}", status_code=303)
 
     @app.get("/interview", response_class=HTMLResponse)
     def interview_page(request: Request, error: str | None = None) -> HTMLResponse:

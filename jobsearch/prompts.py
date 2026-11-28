@@ -50,6 +50,10 @@ Rules that always apply:
 
 
 RUNTIME_NOTES = {
+    "reset": """This session is the Python `jobsearch` CLI. If the invocation arguments include
+`--confirm RESET`, the user has already typed the literal RESET in the portal confirmation
+flow. Skip Step 2's confirmation question and execute the requested scope. Without that exact
+flag, never reset anything.""",
     "scrape": """This session is the Python `jobsearch` CLI. Use WebFetch for page fetches
 (it runs posting_guard deterministically). Before fetching details, call ScrapeCandidates with
 the search hits; after enriching them, call ScrapeStore. Use ScrapeHistory for portal health and

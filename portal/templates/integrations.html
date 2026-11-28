@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block title %}Integrations — Job Search Portal{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <p class="eyebrow">Setup & admin</p>
+  <h1>Integrations</h1>
+  <p class="section-copy">Status koneksi dari config. Token dan password tidak pernah ditampilkan.</p>
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  <div class="dash-grid">
+    <section class="panel">
+      <h2>Gmail</h2>
+      <p>{% if status.gmail %}<span class="badge badge-good">terkonfigurasi</span>{% else %}<span class="badge">belum</span>{% endif %}</p>
+      <form method="post" action="/integrations">
+        <input type="hidden" name="action" value="gmail-sync">
+        <button class="button" type="submit">Jalankan gmail-sync</button>
+      </form>
+      {% if last_gmail %}<p class="source-note">Sync terakhir: {{ last_gmail.status }} ({{ last_gmail.id[:8] }})</p>{% endif %}
+    </section>
+    <section class="panel">
+      <h2>Notion</h2>
+      <p>{% if status.notion %}<span class="badge badge-good">terkonfigurasi</span>{% else %}<span class="badge">belum</span>{% endif %}</p>
+      <form method="post" action="/integrations">
+        <input type="hidden" name="action" value="notion-sync">
+        <button class="button" type="submit">Jalankan notion-sync</button>
+      </form>
+      {% if last_notion %}<p class="source-note">Sync terakhir: {{ last_notion.status }} ({{ last_notion.id[:8] }})</p>{% endif %}
+    </section>
+  </div>
+</section>
+
+{% include "_job.html" %}
+{% endblock %}

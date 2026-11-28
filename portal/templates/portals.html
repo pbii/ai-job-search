@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{% block title %}Portals — Job Search Portal{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <p class="eyebrow">Setup & admin</p>
+  <h1>Portals</h1>
+  <p class="section-copy">Skill portal pencarian dari .claude/skills dan .agents/skills.</p>
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  <form class="apply-form" method="post" action="/portals">
+    <label for="url">URL portal baru</label>
+    <input id="url" name="url" type="url" placeholder="https://portal.example/search" required>
+    <button class="button" type="submit">Tambah portal</button>
+  </form>
+</section>
+
+{% include "_job.html" %}
+
+<section class="section">
+  <h2>Portal terpasang</h2>
+  {% if skills %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Nama</th><th>Sumber</th><th>Path</th><th>Deskripsi</th></tr></thead>
+      <tbody>
+      {% for skill in skills %}
+        <tr>
+          <td>{{ skill.name }}</td>
+          <td>{{ skill.source }}</td>
+          <td>{{ skill.path }}</td>
+          <td>{{ skill.description or '-' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">Belum ada portal skill.</p>
+  {% endif %}
+</section>
+{% endblock %}

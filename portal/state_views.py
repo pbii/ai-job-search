@@ -184,3 +184,75 @@ def safe_pdf_path(root: Path, raw_path: str) -> Path | None:
         if candidate.is_relative_to(base) and candidate.is_file():
             return candidate
     return None
+
+
+def portal_skills(root: Path) -> list[dict]:
+    rows = []
+    for relative in (".claude/skills", ".agents/skills"):
+        base = root / relative
+        if not base.is_dir():
+            continue
+        for path in sorted(base.glob("*/SKILL.md")):
+            text = ""
+            try:
+                text = path.read_text(encoding="utf-8")
+            except OSError:
+                pass
+            rows.append(
+                {
+                    "name": path.parent.name,
+                    "source": relative,
+                    "path": path.relative_to(root).as_posix(),
+                    "description": _frontmatter_value(text, "description"),
+                }
+            )
+    return rows
+
+
+def _frontmatter_value(text: str, key: str) -> str:
+    if not text.startswith("---"):
+        return ""
+    for line in text.split("---", 2)[1].splitlines():
+        if line.strip().startswith(f"{key}:"):
+            return line.split(":", 1)[1].strip()
+    return ""
+
+
+def template_manifests(root: Path) -> list[dict]:
+    base = root / "templates"
+    if not base.is_dir():
+        return []
+    active_text = ""
+    for relative in (
+        ".claude/skills/job-application-assistant/05-cv-templates.md",
+        ".claude/skills/job-application-assistant/06-cover-letter-templates.md",
+    ):
+        try:
+            active_text += (root / relative).read_text(encoding="utf-8")
+        except OSError:
+            pass
+    rows = []
+    for path in sorted(base.glob("*/*/TEMPLATE.md")):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            text = ""
+        name = path.parent.name
+        rows.append(
+            {
+                "name": name,
+                "type": path.parent.parent.name,
+                "path": path.relative_to(root).as_posix(),
+                "active": name in active_text,
+            }
+        )
+    return rows
+
+
+def integration_status(cfg) -> dict:
+    if cfg is None:
+        return {"gmail": False, "notion": False}
+    return {
+        "gmail": bool(cfg.gmail.username and cfg.gmail_password()),
+        "notion": bool(cfg.notion_token()),
+    }

@@ -615,3 +615,37 @@ tbody tr:last-child td {
   background: #edf9f5;
   color: #0f5a50;
 }
+
+.apply-form textarea {
+  min-height: 20rem;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86rem;
+}
+
+.profile-preview {
+  margin-block: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--surface);
+  padding: 0.75rem;
+}
+
+.profile-preview summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.danger-zone {
+  border-color: #e5b4aa;
+}
+
+.button-danger {
+  background: #a13b2b;
+  border-color: #a13b2b;
+}
+
+.button-danger:hover {
+  background: #822d20;
+  border-color: #822d20;
+}

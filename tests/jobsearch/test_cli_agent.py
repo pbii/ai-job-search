@@ -13,6 +13,14 @@ from .helpers import make_repo
 
 
 class CliAgentTest(unittest.TestCase):
+    def test_reset_confirm_flag_is_real(self):
+        parser = cli.build_parser()
+        args, extra = parser.parse_known_args(
+            ["reset", "--confirm", "RESET", "profile"]
+        )
+        self.assertEqual(args.confirm, "RESET")
+        self.assertEqual(extra, ["profile"])
+
     def test_setup_dispatches_to_agent_with_prompts(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = make_repo(tmp)

@@ -56,6 +56,13 @@ class JobRunner:
             record = self._jobs.get(job_id)
             return copy.deepcopy(record) if record is not None else None
 
+    def latest(self, name: str | None = None) -> dict[str, Any] | None:
+        with self._lock:
+            records = list(self._jobs.values())
+        if name is not None:
+            records = [record for record in records if record.get("name") == name]
+        return copy.deepcopy(records[-1]) if records else None
+
     def _log(self, job_id: str, message: str) -> None:
         line = " ".join(str(message).split())
         if not line:

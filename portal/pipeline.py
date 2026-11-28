@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from types import SimpleNamespace
 from typing import Any
 
@@ -15,6 +17,10 @@ SALARY_NO_DATA = (
     "Data gaji belum ada. Tambahkan salary_data.json terlebih dahulu, misalnya "
     "dengan `python3 tools/convert_salary_excel.py <file-excel-anda>`. "
     "Lihat juga tools/README_SALARY_TOOL.md."
+)
+INTERACTIVE_HINT = (
+    "Command ini membutuhkan jawaban interaktif. Jalankan command terkait dari "
+    "terminal, misalnya `jobsearch setup`; portal tidak bisa menjawab prompt interaktif."
 )
 
 
@@ -42,7 +48,10 @@ def _execute(name: str, extra: list[str], state: Any, log):
         interactive=False,
     )
     if execution.exit_code != 0:
-        raise PipelineError(execution.text or f"{name} gagal")
+        text = execution.text or f"{name} gagal"
+        if "tidak interaktif" in text.lower() or "askuserquestion" in text.lower():
+            text = INTERACTIVE_HINT
+        raise PipelineError(text)
     return execution
 
 
@@ -185,3 +194,73 @@ def run_salary(state: Any, company: str, city: str = "") -> dict:
 
 def run_verify(state: Any, pdf_path):
     return deterministic.verify_capture(state.root, pdf_path)
+
+
+def run_setup(state: Any, log) -> dict:
+    execution = _execute("setup", [], state, log)
+    return {"summary": _summary(execution), "text": execution.text}
+
+
+def run_expand(state: Any, log) -> dict:
+    execution = _execute("expand", [], state, log)
+    return {"summary": _summary(execution), "text": execution.text}
+
+
+def run_upskill(state: Any, log) -> dict:
+    execution = _execute("upskill", [], state, log)
+    return {"summary": _summary(execution), "text": execution.text}
+
+
+def run_add_portal(state: Any, url: str, log) -> dict:
+    execution = _execute("add-portal", [url], state, log)
+    return {"summary": _summary(execution), "text": execution.text}
+
+
+def run_add_template(
+    state: Any,
+    name: str,
+    template_type: str,
+    source: str,
+    log,
+) -> dict:
+    execution = _execute(
+        "add-template",
+        [name, template_type, source],
+        state,
+        log,
+    )
+    return {"summary": _summary(execution), "text": execution.text}
+
+
+def run_sync(state: Any, command: str, log) -> dict:
+    execution = _execute(command, [], state, log)
+    return {"summary": _summary(execution), "text": execution.text}
+
+
+def run_reset(state: Any, scope: str, log) -> dict:
+    execution = _execute(
+        "reset",
+        [scope, "--confirm", "RESET"],
+        state,
+        log,
+    )
+    return {"summary": _summary(execution), "text": execution.text}
+
+
+def run_doctor(state: Any) -> dict:
+    command = [sys.executable, "-m", "jobsearch", "--root", str(state.root)]
+    if getattr(state, "config_path", None):
+        command.extend(["--config", str(state.config_path)])
+    command.append("doctor")
+    result = subprocess.run(
+        command,
+        cwd=str(state.root),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    return {
+        "returncode": result.returncode,
+        "stdout": result.stdout or "",
+        "stderr": result.stderr or "",
+    }

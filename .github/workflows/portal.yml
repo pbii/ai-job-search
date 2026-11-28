@@ -38,7 +38,7 @@ jobs:
         run: python -c "import fastapi, uvicorn, jinja2, itsdangerous, multipart, httpx"
       - name: Portal tests must not skip
         run: |
-          python -m unittest tests.jobsearch.test_portal tests.jobsearch.test_portal_auth tests.jobsearch.test_portal_settings tests.jobsearch.test_portal_pipeline tests.jobsearch.test_portal_tracking -v 2>&1 | tee /tmp/portal-tests.log
+          python -m unittest tests.jobsearch.test_portal tests.jobsearch.test_portal_auth tests.jobsearch.test_portal_settings tests.jobsearch.test_portal_pipeline tests.jobsearch.test_portal_tracking tests.jobsearch.test_portal_admin -v 2>&1 | tee /tmp/portal-tests.log
           if grep -q "skipped" /tmp/portal-tests.log; then
             echo "Portal tests skipped even though dependencies were installed." >&2
             exit 1

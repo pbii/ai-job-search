@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+
+{% block title %}Settings — Job Search Portal{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <p class="eyebrow">Setup & admin</p>
+  <h1>Settings</h1>
+  <p class="section-copy">Konfigurasi LLM dan pencarian. Perubahan divalidasi dengan aturan Config yang sama.</p>
+  {% if message %}<p class="notice" role="status">{{ message }}</p>{% endif %}
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  {% if config_error %}<p class="form-error">Config error: {{ config_error }}</p>{% endif %}
+</section>
+
+{% if cfg %}
+<section class="section">
+  <form class="apply-form" method="post" action="/settings">
+    <label for="base_url">Base URL LLM</label>
+    <input id="base_url" name="base_url" value="{{ cfg.llm.base_url }}" required>
+    <label for="model">Model</label>
+    <input id="model" name="model" value="{{ cfg.llm.model }}" required>
+    <label for="send_temperature">Kirim temperature</label>
+    <select id="send_temperature" name="send_temperature">
+      <option value="true" {% if cfg.llm.send_temperature %}selected{% endif %}>true</option>
+      <option value="false" {% if not cfg.llm.send_temperature %}selected{% endif %}>false</option>
+    </select>
+    <label for="send_max_tokens">Kirim max_tokens</label>
+    <select id="send_max_tokens" name="send_max_tokens">
+      <option value="true" {% if cfg.llm.send_max_tokens %}selected{% endif %}>true</option>
+      <option value="false" {% if not cfg.llm.send_max_tokens %}selected{% endif %}>false</option>
+    </select>
+    <label for="max_completion_tokens">max_completion_tokens (opsional)</label>
+    <input id="max_completion_tokens" name="max_completion_tokens" value="{{ cfg.llm.max_completion_tokens or '' }}">
+    <label for="provider">Search provider</label>
+    <input id="provider" name="provider" value="{{ cfg.search.provider }}" required>
+    <label for="fallback_providers">Fallback providers (pisah koma)</label>
+    <input id="fallback_providers" name="fallback_providers" value="{{ cfg.search.fallback_providers|join(', ') }}">
+    <button class="button" type="submit">Simpan konfigurasi</button>
+  </form>
+</section>
+{% endif %}
+
+<section class="section">
+  <h2>Doctor</h2>
+  <pre class="tool-output">{{ doctor.stdout }}{% if doctor.stderr %}{{ '\n' }}{{ doctor.stderr }}{% endif %}</pre>
+</section>
+
+<section class="section danger-zone">
+  <h2>Danger zone</h2>
+  <p class="notice">Reset tidak bisa dibatalkan. Ketik literal <code>RESET</code> dan konfirmasi sekali lagi.</p>
+  <form class="apply-form" method="post" action="/settings/reset" onsubmit="return confirm('Reset data ini? Tindakan tidak bisa dibatalkan.');">
+    <label for="scope">Scope</label>
+    <select id="scope" name="scope">
+      <option value="profile">profile</option>
+      <option value="documents">documents</option>
+      <option value="all">all</option>
+    </select>
+    <label for="confirm">Ketik RESET</label>
+    <input id="confirm" name="confirm" placeholder="RESET" required>
+    <button class="button button-danger" type="submit">Reset</button>
+  </form>
+</section>
+
+{% include "_job.html" %}
+{% endblock %}

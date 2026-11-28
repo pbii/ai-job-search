@@ -70,6 +70,11 @@ def build_parser() -> argparse.ArgumentParser:
         agent_parser = sub.add_parser(name, help=spec.help)
         _add_repo_options(agent_parser)
         _add_agent_options(agent_parser)
+        if name == "reset":
+            agent_parser.add_argument(
+                "--confirm",
+                help="konfirmasi literal RESET untuk reset non-interaktif",
+            )
 
     doctor_parser = sub.add_parser("doctor", help="cek dependensi dan konfigurasi")
     _add_repo_options(doctor_parser)
@@ -258,7 +263,15 @@ def main(argv: list[str] | None = None) -> int:
         assert root is not None  # find_root raises unless required=False
 
         if args.command in AGENT_COMMANDS:
-            return run_agent_command(args.command, extra, args, root)
+            command_extra = list(extra)
+            if args.command == "reset":
+                confirmation = getattr(args, "confirm", None)
+                if confirmation is not None:
+                    if confirmation != "RESET":
+                        ui.error("Konfirmasi reset harus literal RESET.")
+                        return 2
+                    command_extra.extend(["--confirm", "RESET"])
+            return run_agent_command(args.command, command_extra, args, root)
         if args.command == "report":
             return deterministic.report(root, extra)
         if args.command == "verify":
