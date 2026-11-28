@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block title %}Job Search Portal — copilot pencarian kerja pribadi{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <p class="eyebrow">Copilot pencarian kerja pribadi</p>
+  <h1>Cari lowongan yang tepat, dengan proses yang bisa ditelusuri.</h1>
+  <p class="lede">
+    Job Search membantu Anda mencari lowongan, menilai kecocokan dengan rubrik
+    yang eksplisit, lalu menyiapkan CV dan cover letter yang relevan. Guard
+    deterministik memeriksa posting dan state, sehingga keputusan tidak hanya
+    bergantung pada teks yang dihasilkan model.
+  </p>
+  <div class="hero-actions">
+    <a class="button" href="/login">Masuk</a>
+    <a class="button button-secondary" href="#cara-kerja">Lihat cara kerja</a>
+  </div>
+</section>
+
+<section class="section" id="apa-itu">
+  <h2>Apa itu</h2>
+  <p class="section-copy">
+    Ini adalah ruang kerja pencarian kerja pribadi. Profil, preferensi, dan
+    dokumen Anda tetap berada di repo lokal. AI membantu membaca posting,
+    menilai fit, dan menyusun draf; kode yang menghitung bobot, menerapkan
+    veto lokasi/bahasa, dan menulis state.
+  </p>
+</section>
+
+<section class="section" id="fitur">
+  <h2>Fitur</h2>
+  <div class="feature-grid">
+    <article class="card">
+      <h3>Cari lowongan</h3>
+      <p>Scrape lowongan dari portal atau web, lalu deduplikasi berdasarkan URL dan identitas lowongan.</p>
+    </article>
+    <article class="card">
+      <h3>Nilai fit dengan rubrik</h3>
+      <p>Skor teknis, pengalaman, behavioral, dan career alignment dihitung dengan bobot yang bisa dikonfigurasi. Lokasi dan bahasa menjadi veto keras.</p>
+    </article>
+    <article class="card">
+      <h3>Draf CV + cover letter</h3>
+      <p>AI menyusun draf yang ditargetkan ke lowongan, sementara guard memeriksa posting dan verifikasi dokumen menjaga hasil tetap jujur.</p>
+    </article>
+    <article class="card">
+      <h3>Catatan lamaran</h3>
+      <p>Tracker lokal mencatat status, hasil, dan follow-up. State ditulis oleh kode setelah command selesai, bukan hanya diklaim oleh model.</p>
+    </article>
+  </div>
+</section>
+
+<section class="section" id="cara-kerja">
+  <h2>Cara kerja</h2>
+  <ol class="steps">
+    <li><strong>setup</strong><span>Bangun profil dari dokumen, CV, atau wawancara.</span></li>
+    <li><strong>scrape</strong><span>Cari lowongan baru dan deduplikasi hasilnya.</span></li>
+    <li><strong>rank</strong><span>Nilai fit, terapkan veto, dan urutkan shortlist.</span></li>
+    <li><strong>apply</strong><span>Draf CV dan cover letter, lalu verifikasi PDF serta ATS text layer.</span></li>
+    <li><strong>outcome</strong><span>Catat hasil, arsipkan materi, dan rencanakan follow-up.</span></li>
+  </ol>
+</section>
+
+<section class="section section-note">
+  <p>
+    Halaman ini tidak memuat testimoni atau angka statistik karangan. Hasil
+    bergantung pada profil, kualitas lowongan, dan model yang Anda konfigurasi.
+  </p>
+</section>
+{% endblock %}

@@ -88,6 +88,10 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--search-provider", help="provider web search")
     init.add_argument("--force", action="store_true", help="timpa config yang ada")
 
+    portal = sub.add_parser("portal", help="jalankan portal web lokal")
+    portal.add_argument("--host", help="host portal (default: JOBSEARCH_PORTAL_HOST atau 127.0.0.1)")
+    portal.add_argument("--port", type=int, help="port portal (default: JOBSEARCH_PORTAL_PORT atau 8000)")
+
     return parser
 
 
@@ -109,6 +113,24 @@ def cmd_init(args: argparse.Namespace) -> int:
     ui.success(f"Config ditulis: {cfg.path}")
     ui.info(f"Set API key: export {cfg.llm.api_key_env}=...")
     ui.info("Cek semuanya: jobsearch doctor")
+    return 0
+
+
+def cmd_portal(args: argparse.Namespace) -> int:
+    try:
+        from portal.server import PortalError, serve
+    except ModuleNotFoundError as exc:
+        raise JobSearchError(
+            "Paket portal tidak ditemukan.",
+            hint="python -m pip install -r portal/requirements.txt",
+        ) from exc
+    try:
+        serve(host=args.host, port=args.port)
+    except PortalError as exc:
+        raise JobSearchError(
+            str(exc),
+            hint="python -m pip install -r portal/requirements.txt",
+        ) from exc
     return 0
 
 
@@ -188,6 +210,8 @@ def main(argv: list[str] | None = None) -> int:
             return doctor.run(root=args.root, config_path=args.config)
         if args.command == "init":
             return cmd_init(args)
+        if args.command == "portal":
+            return cmd_portal(args)
 
         root = find_root(args.root)
         assert root is not None  # find_root raises unless required=False

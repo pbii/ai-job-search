@@ -1,0 +1,62 @@
+"""Server startup helpers and dependency preflight for the portal."""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+
+INSTALL_HINT = "python -m pip install -r portal/requirements.txt"
+REQUIRED_PACKAGES = ("fastapi", "uvicorn", "jinja2")
+
+
+class PortalError(RuntimeError):
+    pass
+
+
+class PortalDependencyError(PortalError):
+    pass
+
+
+def missing_dependencies() -> list[str]:
+    return [
+        name
+        for name in REQUIRED_PACKAGES
+        if importlib.util.find_spec(name) is None
+    ]
+
+
+def require_dependencies() -> None:
+    missing = missing_dependencies()
+    if missing:
+        raise PortalDependencyError(
+            "Dependency portal belum terpasang: "
+            + ", ".join(missing)
+            + f". Jalankan: {INSTALL_HINT}"
+        )
+
+
+def resolve_settings(host: str | None = None, port: int | str | None = None) -> tuple[str, int]:
+    resolved_host = (
+        host or os.environ.get("JOBSEARCH_PORTAL_HOST", "127.0.0.1")
+    ).strip() or "127.0.0.1"
+    raw_port = port if port is not None else os.environ.get("JOBSEARCH_PORTAL_PORT", "8000")
+    try:
+        resolved_port = int(raw_port)
+    except (TypeError, ValueError) as exc:
+        raise PortalError(f"Port portal tidak valid: {raw_port!r}") from exc
+    if not 1 <= resolved_port <= 65535:
+        raise PortalError(f"Port portal harus di antara 1 dan 65535: {resolved_port}")
+    return resolved_host, resolved_port
+
+
+def serve(host: str | None = None, port: int | str | None = None) -> None:
+    resolved_host, resolved_port = resolve_settings(host, port)
+    require_dependencies()
+    import uvicorn
+
+    uvicorn.run(
+        "portal.app:app",
+        host=resolved_host,
+        port=resolved_port,
+        log_level="info",
+    )

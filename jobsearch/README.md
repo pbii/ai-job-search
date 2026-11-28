@@ -163,6 +163,7 @@ There is no automatic provider selection; choose the primary in config.
 | `salary` | no | Query `salary_lookup.py` |
 | `doctor` | no | Check Python, config, key presence and optional tooling |
 | `init` | no | Create the config file |
+| `portal` | no | Run the local FastAPI web portal (`.[portal]` extra) |
 
 Global options (before or after the command): `--root`, `--config`, `--yes`,
 `--max-steps`, `--model`, `--verbose`.
@@ -177,6 +178,22 @@ jobsearch apply https://boards.greenhouse.io/acme/jobs/123
 jobsearch outcome followup
 jobsearch report --out reports/dashboard.html
 ```
+
+### Portal
+
+Install the optional web dependencies and run the server:
+
+```bash
+python -m pip install -r portal/requirements.txt
+python -m portal
+# or, after installing the package:
+jobsearch portal --host 127.0.0.1 --port 8000
+```
+
+The portal reads `JOBSEARCH_PORTAL_HOST`, `JOBSEARCH_PORTAL_PORT`, and
+`JOBSEARCH_PORTAL_SECRET` from the environment. Without the portal
+dependencies, both entrypoints fail with the `pip install -r
+portal/requirements.txt` hint.
 
 ## Tools
 
