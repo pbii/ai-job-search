@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block title %}Outcome — Job Search Portal{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <p class="eyebrow">Tracking</p>
+  <h1>Outcome</h1>
+  <p class="section-copy">Catat hasil lamaran. Tracker diperbarui lewat writer yang sama dengan finalizer CLI.</p>
+  {% if message %}<p class="notice" role="status">{{ message }}</p>{% endif %}
+  <form class="apply-form" method="post" action="/outcome">
+    <label for="company">Perusahaan</label>
+    <input id="company" name="company" required>
+    <label for="role">Role</label>
+    <input id="role" name="role" required>
+    <label for="status">Status</label>
+    <select id="status" name="status" required>
+      <option value="applied">applied</option>
+      <option value="interview">interview</option>
+      <option value="offer">offer</option>
+      <option value="hired">hired</option>
+      <option value="rejected">rejected</option>
+      <option value="no_response">no_response</option>
+      <option value="offer_declined">offer_declined</option>
+      <option value="withdrawn">withdrawn</option>
+    </select>
+    <label for="date">Tanggal</label>
+    <input id="date" name="date" type="date">
+    <label for="notes">Notes</label>
+    <input id="notes" name="notes" placeholder="catatan singkat">
+    <button class="button" type="submit">Simpan outcome</button>
+  </form>
+</section>
+
+<section class="section">
+  <div class="panel-head">
+    <h2>Riwayat outcome</h2>
+    <span class="panel-source">dari tracker</span>
+  </div>
+  {% if history %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Tanggal</th><th>Perusahaan</th><th>Role</th><th>Status</th><th>Notes</th></tr></thead>
+      <tbody>
+      {% for row in history %}
+        <tr>
+          <td>{{ row.date or '-' }}</td>
+          <td>{{ row.company or '-' }}</td>
+          <td>{{ row.role or '-' }}</td>
+          <td><span class="badge">{{ row.status or '-' }}</span></td>
+          <td>{{ row.notes or '-' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">Belum ada outcome di tracker.</p>
+  {% endif %}
+</section>
+{% endblock %}

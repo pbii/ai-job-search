@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import inspect
 import os
+import shutil
+import tempfile
 from pathlib import Path
+from urllib.parse import quote
 
-from fastapi import FastAPI, Form, HTTPException, Query, Request
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import (
     FileResponse,
     HTMLResponse,
@@ -162,6 +165,194 @@ def create_app(
     @app.get("/dashboard", response_class=HTMLResponse)
     def dashboard(request: Request) -> HTMLResponse:
         return render(request, "dashboard.html", state_views.dashboard(app.state.root))
+
+    @app.get("/interview", response_class=HTMLResponse)
+    def interview_page(request: Request, error: str | None = None) -> HTMLResponse:
+        return render(
+            request,
+            "interview.html",
+            {
+                "applications": state_views.tracker_applications(app.state.root),
+                "job": _job_record(app, request),
+                "error": error,
+            },
+        )
+
+    @app.post("/interview")
+    def interview_start(
+        application: str = Form(""),
+        stage: str = Form(""),
+        date: str = Form(""),
+        format: str = Form(""),
+        interviewers: str = Form(""),
+    ) -> RedirectResponse:
+        rows = state_views.tracker_applications(app.state.root)
+        try:
+            index = int(application)
+            selected = rows[index]
+        except (ValueError, IndexError):
+            return RedirectResponse(
+                f"/interview?error={quote('Pilih lamaran yang valid')}", status_code=303
+            )
+        job_id = app.state.jobs.submit(
+            "interview",
+            lambda log: pipeline.run_interview(
+                app.state,
+                str(selected.get("company") or ""),
+                str(selected.get("role") or ""),
+                stage=stage,
+                date=date,
+                format=format,
+                interviewers=interviewers,
+                log=log,
+            ),
+        )
+        return RedirectResponse(f"/interview?job={job_id}", status_code=303)
+
+    @app.get("/outcome", response_class=HTMLResponse)
+    def outcome_page(request: Request, message: str | None = None) -> HTMLResponse:
+        return render(
+            request,
+            "outcome.html",
+            {
+                "applications": state_views.tracker_applications(app.state.root),
+                "history": state_views.outcome_history(app.state.root),
+                "message": message,
+            },
+        )
+
+    @app.post("/outcome")
+    def outcome_start(
+        company: str = Form(""),
+        role: str = Form(""),
+        status: str = Form(""),
+        date: str = Form(""),
+        notes: str = Form(""),
+    ) -> RedirectResponse:
+        try:
+            pipeline.run_outcome(
+                app.state,
+                {
+                    "company": company.strip(),
+                    "role": role.strip(),
+                    "status": status.strip(),
+                    "date": date.strip(),
+                    "notes": notes.strip(),
+                },
+            )
+        except Exception as exc:  # noqa: BLE001 - shown to the user
+            return RedirectResponse(
+                f"/outcome?message={quote(str(exc)[:300])}", status_code=303
+            )
+        return RedirectResponse(
+            f"/outcome?message={quote('Tracker diperbarui')}", status_code=303
+        )
+
+    @app.get("/report", response_class=HTMLResponse)
+    def report_page(request: Request, error: str | None = None) -> HTMLResponse:
+        report = app.state.root / pipeline.REPORT_PATH
+        return render(
+            request,
+            "report.html",
+            {"report_exists": report.is_file(), "error": error},
+        )
+
+    @app.post("/report")
+    def report_start() -> RedirectResponse:
+        result = pipeline.run_report(app.state)
+        if result.returncode == 0:
+            return RedirectResponse("/report/view", status_code=303)
+        message = (result.stderr or result.stdout or "report gagal")[:500]
+        return RedirectResponse(
+            f"/report?error={quote(message)}", status_code=303
+        )
+
+    @app.get("/report/view")
+    def report_view() -> FileResponse:
+        target = state_views.safe_download_path(app.state.root, pipeline.REPORT_PATH)
+        if target is None:
+            raise HTTPException(status_code=404, detail="report not found")
+        return FileResponse(target, media_type="text/html")
+
+    @app.get("/salary", response_class=HTMLResponse)
+    def salary_page(request: Request, error: str | None = None) -> HTMLResponse:
+        return render(request, "salary.html", {"result": None, "error": error})
+
+    @app.post("/salary", response_class=HTMLResponse)
+    def salary_start(
+        request: Request,
+        company: str = Form(""),
+        city: str = Form(""),
+    ) -> HTMLResponse:
+        if not company.strip():
+            return render(
+                request, "salary.html", {"result": None, "error": "Perusahaan wajib diisi."}
+            )
+        result = pipeline.run_salary(app.state, company.strip(), city.strip())
+        return render(request, "salary.html", {"result": result, "error": None})
+
+    @app.get("/verify", response_class=HTMLResponse)
+    def verify_page(request: Request, error: str | None = None) -> HTMLResponse:
+        return render(
+            request,
+            "verify.html",
+            {
+                "options": state_views.pdf_options(app.state.root),
+                "result": None,
+                "error": error,
+            },
+        )
+
+    @app.post("/verify", response_class=HTMLResponse)
+    async def verify_start(
+        request: Request,
+        existing: str = Form(""),
+        upload: UploadFile | None = File(None),
+    ) -> HTMLResponse:
+        options = state_views.pdf_options(app.state.root)
+        temp_dir = None
+        try:
+            if upload is not None and upload.filename:
+                if not upload.filename.lower().endswith(".pdf"):
+                    raise HTTPException(
+                        status_code=400, detail="Hanya file .pdf yang diizinkan."
+                    )
+                temp_dir = tempfile.mkdtemp(prefix="portal-verify-")
+                target = Path(temp_dir) / "candidate.pdf"
+                total = 0
+                with target.open("wb") as handle:
+                    while True:
+                        chunk = await upload.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        total += len(chunk)
+                        if total > 10 * 1024 * 1024:
+                            raise HTTPException(
+                                status_code=400,
+                                detail="PDF terlalu besar; maksimal 10 MB.",
+                            )
+                        handle.write(chunk)
+                if total == 0:
+                    raise HTTPException(status_code=400, detail="File kosong.")
+            elif existing:
+                target = state_views.safe_pdf_path(app.state.root, existing)
+                if target is None:
+                    raise HTTPException(status_code=404, detail="PDF tidak ditemukan.")
+            else:
+                return render(
+                    request,
+                    "verify.html",
+                    {"options": options, "result": None, "error": "Pilih atau upload PDF."},
+                )
+            result = pipeline.run_verify(app.state, target)
+            return render(
+                request,
+                "verify.html",
+                {"options": options, "result": result, "error": None},
+            )
+        finally:
+            if temp_dir is not None:
+                shutil.rmtree(temp_dir, ignore_errors=True)
 
     @app.get("/scrape", response_class=HTMLResponse)
     def scrape_page(request: Request) -> HTMLResponse:

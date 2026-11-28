@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}Verify — Job Search Portal{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <p class="eyebrow">Insight</p>
+  <h1>Verify PDF</h1>
+  <p class="section-copy">Verifikasi halaman dan text layer PDF dengan tools/verify_pdf.py + verify_layout.py.</p>
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  <form class="apply-form" method="post" action="/verify" enctype="multipart/form-data">
+    <label for="upload">Upload PDF (maks 10 MB)</label>
+    <input id="upload" name="upload" type="file" accept="application/pdf,.pdf">
+    <label for="existing">Atau pilih PDF dari repo</label>
+    <select id="existing" name="existing">
+      <option value="">- pilih -</option>
+      {% for option in options %}
+      <option value="{{ option.path }}">{{ option.path }}</option>
+      {% endfor %}
+    </select>
+    <button class="button" type="submit">Verifikasi</button>
+  </form>
+</section>
+
+{% if result %}
+<section class="panel result-panel">
+  <h2>Hasil verifikasi</h2>
+  {% if result.returncode == 0 %}
+  <p class="notice notice-good">Lolos</p>
+  {% else %}
+  <p class="form-error">Gagal (exit {{ result.returncode }})</p>
+  {% endif %}
+  <pre class="tool-output">{{ result.stdout }}{% if result.stderr %}{{ '\n' }}{{ result.stderr }}{% endif %}</pre>
+</section>
+{% endif %}
+{% endblock %}

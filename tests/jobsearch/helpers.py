@@ -105,6 +105,7 @@ COMMAND_PROMPTS = {
     "rank": ".claude/commands/rank.md",
     "apply": ".claude/commands/apply.md",
     "outcome": ".claude/commands/outcome.md",
+    "interview": ".claude/commands/interview.md",
 }
 
 

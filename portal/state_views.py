@@ -131,3 +131,56 @@ def safe_download_path(root: Path, raw_path: str) -> Path | None:
         if candidate.is_relative_to(base) and candidate.is_file():
             return candidate
     return None
+
+
+def tracker_applications(root: Path) -> list[dict]:
+    rows = load_tracker_rows(root)
+    rows.sort(
+        key=lambda row: (str(row.get("date") or ""), str(row.get("company") or "")),
+        reverse=True,
+    )
+    return rows
+
+
+def outcome_history(root: Path, limit: int = 8) -> list[dict]:
+    rows = load_tracker_rows(root)
+    rows.sort(
+        key=lambda row: (str(row.get("date") or ""), str(row.get("company") or "")),
+        reverse=True,
+    )
+    return rows[: max(0, limit)]
+
+
+def pdf_options(root: Path) -> list[dict]:
+    options = []
+    for directory in ("cv", "cover_letters"):
+        base = root / directory
+        if not base.is_dir():
+            continue
+        for path in sorted(base.glob("*.pdf")):
+            options.append(
+                {
+                    "path": path.relative_to(root).as_posix(),
+                    "name": path.name,
+                }
+            )
+    return options
+
+
+def safe_pdf_path(root: Path, raw_path: str) -> Path | None:
+    if not raw_path or raw_path.startswith(("/", "\\")):
+        return None
+    if ".." in PurePosixPath(raw_path).parts:
+        return None
+    try:
+        candidate = (root / raw_path).resolve()
+    except OSError:
+        return None
+    for directory in ("cv", "cover_letters"):
+        try:
+            base = (root / directory).resolve()
+        except OSError:
+            continue
+        if candidate.is_relative_to(base) and candidate.is_file():
+            return candidate
+    return None

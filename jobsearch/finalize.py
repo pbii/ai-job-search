@@ -270,6 +270,11 @@ def finalize_apply(agent: Any, root: Path) -> FinalizeResult:
     return FinalizeResult("apply: " + ", ".join(parts))
 
 
+def apply_outcome_record(root: Path, record: dict) -> dict:
+    """Shared tracker write used by the CLI finalizer and the portal form."""
+    return tracker.upsert_outcome(root, record)
+
+
 def finalize_outcome(
     agent: Any,
     root: Path,
@@ -278,7 +283,7 @@ def finalize_outcome(
     records = _successful(agent, "RecordOutcome")
     if records:
         for record in records:
-            tracker.upsert_outcome(root, record.arguments)
+            apply_outcome_record(root, record.arguments)
         return FinalizeResult(f"outcome: tracker diperbarui ({len(records)} catatan)")
 
     if outcome_before is None:
@@ -295,7 +300,7 @@ def finalize_outcome(
             "lebih dari satu outcome.md berubah tanpa RecordOutcome; outcome ambigu"
         )
     record = tracker.record_from_outcome_md(changed[0])
-    tracker.upsert_outcome(root, record)
+    apply_outcome_record(root, record)
     return FinalizeResult(
         f"outcome: tracker diperbarui dari {changed[0].relative_to(root)}"
     )

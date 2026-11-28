@@ -576,3 +576,42 @@ tbody tr:last-child td {
     gap: 0.25rem;
   }
 }
+
+.code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.apply-form select,
+.apply-form textarea {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.prep-text,
+.tool-output {
+  max-height: 32rem;
+  overflow: auto;
+  padding: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--bg);
+  white-space: pre-wrap;
+  font-size: 0.84rem;
+}
+
+.tool-output {
+  background: #1f2933;
+  color: #f6f5f1;
+}
+
+.notice-good {
+  border-color: #a9d8cd;
+  background: #edf9f5;
+  color: #0f5a50;
+}

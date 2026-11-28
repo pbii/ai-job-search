@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}Interview — Job Search Portal{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <p class="eyebrow">Tracking</p>
+  <h1>Interview</h1>
+  <p class="section-copy">Pilih lamaran dari tracker dan siapkan paket interview lewat workflow CLI yang sama.</p>
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  {% if applications %}
+  <form class="apply-form" method="post" action="/interview">
+    <label for="application">Lamaran</label>
+    <select id="application" name="application" required>
+      {% for row in applications %}
+      <option value="{{ loop.index0 }}">{{ row.company or '-' }} — {{ row.role or '-' }} ({{ row.status or '-' }})</option>
+      {% endfor %}
+    </select>
+    <label for="stage">Stage (opsional)</label>
+    <input id="stage" name="stage" placeholder="phone screen / technical / final">
+    <label for="date">Tanggal (opsional)</label>
+    <input id="date" name="date" type="date">
+    <label for="format">Format (opsional)</label>
+    <input id="format" name="format" placeholder="video / onsite / phone">
+    <label for="interviewers">Interviewer (opsional)</label>
+    <input id="interviewers" name="interviewers" placeholder="nama dan jabatan">
+    <button class="button" type="submit">Siapkan interview</button>
+  </form>
+  {% else %}
+  <p class="empty">Belum ada lamaran di tracker. Tambahkan lewat Apply atau Outcome.</p>
+  {% endif %}
+</section>
+
+{% include "_job.html" %}
+
+{% if job and job.status == 'done' and job.result %}
+<section class="panel result-panel">
+  <h2>Paket persiapan</h2>
+  {% if job.result.prep_file %}
+  <p><a href="/download?path={{ job.result.prep_file|urlencode }}">Unduh {{ job.result.prep_file }}</a></p>
+  {% endif %}
+  {% if job.result.prep_text %}
+  <pre class="prep-text">{{ job.result.prep_text }}</pre>
+  {% else %}
+  <p class="empty">Job selesai, tetapi tidak ada file interview_prep terbaru yang terdeteksi.</p>
+  {% endif %}
+  <p class="source-note">{{ job.result.summary or '' }}</p>
+</section>
+{% endif %}
+{% endblock %}

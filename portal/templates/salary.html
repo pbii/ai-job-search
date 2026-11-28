@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block title %}Salary — Job Search Portal{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <p class="eyebrow">Insight</p>
+  <h1>Salary</h1>
+  <p class="section-copy">Cari benchmark gaji dari data lokal Anda.</p>
+  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  <form class="apply-form" method="post" action="/salary">
+    <label for="company">Perusahaan</label>
+    <input id="company" name="company" required>
+    <label for="city">Kota (opsional)</label>
+    <input id="city" name="city">
+    <button class="button" type="submit">Cari benchmark</button>
+  </form>
+  <p class="source-note">Benchmark dari data gaji milikmu sendiri (salary_data.json); perusahaan dicari dengan fuzzy matching.</p>
+</section>
+
+{% if result %}
+<section class="panel result-panel">
+  <h2>Hasil benchmark</h2>
+  {% if result.no_data %}
+  <p class="notice">{{ result.message }}</p>
+  {% elif result.returncode == 0 %}
+  <pre class="tool-output">{{ result.stdout }}</pre>
+  {% else %}
+  <p class="form-error">Lookup gagal.</p>
+  <pre class="tool-output">{{ result.stderr or result.stdout }}</pre>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}
