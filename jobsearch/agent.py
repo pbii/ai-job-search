@@ -1,0 +1,125 @@
+"""Tool-calling agent loop over an OpenAI-compatible model."""
+
+from __future__ import annotations
+
+import json
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from . import agent_tools, ui
+from .config import Config
+from .errors import JobSearchError
+from .provider import OpenAICompatibleProvider
+from .security import Decision, SecurityPolicy
+
+MAX_TOOL_OUTPUT = 40_000
+
+
+@dataclass
+class AgentRun:
+    text: str
+    ok: bool = True
+    steps: int = 0
+
+
+class Agent:
+    def __init__(
+        self,
+        root: Path,
+        config: Config,
+        provider: OpenAICompatibleProvider,
+        security: SecurityPolicy,
+        *,
+        scratchpad: str | Path | None = None,
+        depth: int = 0,
+        max_depth: int = 2,
+        max_steps: int = 40,
+        allowed_tools: list[str] | None = None,
+        interactive: bool = True,
+        auto_approve: bool = False,
+        verbose: bool = False,
+    ) -> None:
+        self.root = root.resolve()
+        self.config = config
+        self.provider = provider
+        self.security = security
+        self.scratchpad = Path(
+            scratchpad or tempfile.mkdtemp(prefix="jobsearch-")
+        ).resolve()
+        self.scratchpad.mkdir(parents=True, exist_ok=True)
+        self.depth = depth
+        self.max_depth = max_depth
+        self.max_steps = max_steps
+        self.allowed_tools = set(allowed_tools) if allowed_tools else None
+        self.interactive = interactive
+        self.auto_approve = auto_approve
+        self.verbose = verbose
+
+    def execute(self, name: str, arguments: dict[str, Any]) -> str:
+        if self.allowed_tools is not None and name not in self.allowed_tools:
+            return f"ERROR: tool {name} tidak diizinkan untuk agent ini."
+        decision, reason = self.security.check(name, arguments)
+        if decision == Decision.DENY:
+            return f"ERROR: ditolak oleh kebijakan: {reason}"
+        if decision == Decision.ASK:
+            if self.auto_approve:
+                pass
+            elif self.interactive:
+                if not ui.confirm(f"Izinkan {name}? ({reason})", default=False):
+                    return f"ERROR: pengguna menolak {name} ({reason})"
+            else:
+                return (
+                    f"ERROR: {name} membutuhkan persetujuan pengguna ({reason}). "
+                    "Jalankan secara interaktif atau pakai --yes."
+                )
+        if self.verbose:
+            preview = json.dumps(arguments, ensure_ascii=False)
+            ui.warn(f"[tool] {name} {preview[:300]}")
+        try:
+            output = agent_tools.execute(self, name, arguments)
+        except Exception as exc:  # noqa: BLE001 - the model gets a readable error
+            output = f"ERROR: {type(exc).__name__}: {exc}"
+        if len(output) > MAX_TOOL_OUTPUT:
+            output = output[:MAX_TOOL_OUTPUT] + "\n... [output dipotong]"
+        return output
+
+    def run(self, system_prompt: str, user_prompt: str) -> AgentRun:
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
+        last_text = ""
+        tools = agent_tools.schemas(self.allowed_tools)
+        for step in range(1, self.max_steps + 1):
+            if self.verbose:
+                ui.warn(f"[agent] langkah {step}/{self.max_steps}: memanggil LLM")
+            try:
+                message = self.provider.chat(messages, tools=tools)
+            except JobSearchError as exc:
+                return AgentRun(text=f"ERROR: {exc}", ok=False, steps=step)
+            message.setdefault("role", "assistant")
+            messages.append(message)
+            calls = self.provider.tool_calls(message)
+            last_text = str(message.get("content") or "").strip()
+            if not calls:
+                return AgentRun(text=last_text, ok=bool(last_text), steps=step)
+            for call in calls:
+                if self.verbose:
+                    ui.warn(f"[agent] {call.name}")
+                result = self.execute(call.name, call.arguments)
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call.id,
+                        "name": call.name,
+                        "content": result,
+                    }
+                )
+        return AgentRun(
+            text=last_text
+            or f"ERROR: batas {self.max_steps} langkah agent tercapai tanpa jawaban akhir.",
+            ok=False,
+            steps=self.max_steps,
+        )

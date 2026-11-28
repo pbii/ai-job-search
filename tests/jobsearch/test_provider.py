@@ -1,0 +1,106 @@
+import json
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from jobsearch import config, provider
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def read(self):
+        return json.dumps(self.payload).encode("utf-8")
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        return False
+
+
+def make_config():
+    return config.Config(
+        path=Path("/tmp/jobsearch-test.toml"),
+        llm=config.LLMConfig(
+            base_url="https://example.test/v1",
+            api_key_env="JOBSEARCH_TEST_KEY",
+            model="test-model",
+        ),
+    )
+
+
+class ProviderTest(unittest.TestCase):
+    def test_missing_api_key_raises(self):
+        client = provider.OpenAICompatibleProvider(make_config(), api_key="")
+        with self.assertRaises(provider.ProviderError):
+            client.chat([{"role": "user", "content": "hi"}])
+
+    def test_chat_sends_openai_payload(self):
+        response = FakeResponse(
+            {"choices": [{"message": {"role": "assistant", "content": "hello"}}]}
+        )
+        client = provider.OpenAICompatibleProvider(make_config(), api_key="secret")
+        messages = [{"role": "user", "content": "hi"}]
+        with mock.patch("jobsearch.provider.urlopen", return_value=response) as urlopen:
+            message = client.chat(messages)
+
+        self.assertEqual(message["content"], "hello")
+        request = urlopen.call_args[0][0]
+        self.assertEqual(request.full_url, "https://example.test/v1/chat/completions")
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(request.get_header("Authorization"), "Bearer secret")
+        payload = json.loads(request.data)
+        self.assertEqual(payload["model"], "test-model")
+        self.assertEqual(payload["messages"], messages)
+        self.assertEqual(payload["max_tokens"], 8192)
+
+    def test_tools_are_forwarded(self):
+        response = FakeResponse({"choices": [{"message": {"role": "assistant", "content": ""}}]})
+        tools = [{"type": "function", "function": {"name": "Read", "parameters": {}}}]
+        client = provider.OpenAICompatibleProvider(make_config(), api_key="secret")
+        with mock.patch("jobsearch.provider.urlopen", return_value=response) as urlopen:
+            client.chat([{"role": "user", "content": "hi"}], tools=tools, tool_choice="auto")
+        payload = json.loads(urlopen.call_args[0][0].data)
+        self.assertEqual(payload["tools"], tools)
+        self.assertEqual(payload["tool_choice"], "auto")
+
+    def test_tool_calls_are_parsed(self):
+        message = {
+            "role": "assistant",
+            "tool_calls": [
+                {
+                    "id": "call-1",
+                    "type": "function",
+                    "function": {
+                        "name": "Read",
+                        "arguments": '{"file_path": "CLAUDE.md"}',
+                    },
+                }
+            ],
+        }
+        calls = provider.OpenAICompatibleProvider.tool_calls(message)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0].id, "call-1")
+        self.assertEqual(calls[0].name, "Read")
+        self.assertEqual(calls[0].arguments, {"file_path": "CLAUDE.md"})
+
+    def test_invalid_tool_arguments_are_kept_raw(self):
+        message = {
+            "tool_calls": [
+                {"id": "x", "function": {"name": "Bash", "arguments": "not-json"}}
+            ]
+        }
+        calls = provider.OpenAICompatibleProvider.tool_calls(message)
+        self.assertEqual(calls[0].arguments, {"_raw": "not-json"})
+
+    def test_legacy_function_call_is_parsed(self):
+        message = {"function_call": {"name": "Glob", "arguments": '{"pattern": "*.md"}'}}
+        calls = provider.OpenAICompatibleProvider.tool_calls(message)
+        self.assertEqual(calls[0].name, "Glob")
+        self.assertEqual(calls[0].arguments, {"pattern": "*.md"})
+
+
+if __name__ == "__main__":
+    unittest.main()

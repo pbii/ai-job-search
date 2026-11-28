@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jobsearch-cli"
+version = "0.1.0"
+description = "Provider-agnostic Python CLI for the AI Job Search framework"
+readme = { file = "jobsearch/README.md", content-type = "text/markdown" }
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+pdf = ["pypdf>=3.0"]
+
+[project.scripts]
+jobsearch = "jobsearch.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["jobsearch*"]

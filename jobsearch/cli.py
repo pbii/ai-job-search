@@ -1,0 +1,190 @@
+"""Command-line entry point for ``jobsearch``."""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+from . import __version__, deterministic, doctor, ui
+from .agent import Agent
+from .commands import AGENT_COMMANDS
+from .config import default_config_path, load as load_config, write_default_config
+from .errors import JobSearchError
+from .prompts import build_prompts
+from .provider import OpenAICompatibleProvider, ProviderError
+from .repo import find_root
+from .security import SecurityPolicy
+
+
+def _add_repo_options(parser: argparse.ArgumentParser) -> None:
+    """Allow --root/--config after the command without clobbering the parent value."""
+    parser.add_argument(
+        "--root", default=argparse.SUPPRESS, help="root repo ai-job-search (default: auto-detect)"
+    )
+    parser.add_argument("--config", default=argparse.SUPPRESS, help="path config TOML")
+
+
+def _add_agent_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--yes",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="setujui otomatis permintaan tool (deny tetap berlaku)",
+    )
+    parser.add_argument(
+        "--max-steps", type=int, default=argparse.SUPPRESS, help="batas langkah agent"
+    )
+    parser.add_argument("--model", default=argparse.SUPPRESS, help="override model LLM")
+    parser.add_argument(
+        "--verbose", action="store_true", default=argparse.SUPPRESS, help="tampilkan progres"
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="jobsearch",
+        description="CLI Python untuk framework AI Job Search.",
+        epilog=(
+            "Global option --root/--config boleh ditulis sebelum atau sesudah "
+            "command, mis. `jobsearch --root . report` atau "
+            "`jobsearch report --root .`."
+        ),
+    )
+    parser.add_argument("--root", help="root repo ai-job-search (default: auto-detect)")
+    parser.add_argument("--config", help="path config TOML")
+    parser.add_argument("--yes", action="store_true", help="setujui otomatis permintaan tool (deny tetap berlaku)")
+    parser.add_argument("--max-steps", type=int, default=40, help="batas langkah agent (default 40)")
+    parser.add_argument("--model", help="override model LLM")
+    parser.add_argument("--verbose", action="store_true", help="tampilkan progres agent/tool")
+    parser.add_argument("--version", action="version", version=f"jobsearch {__version__}")
+
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    for name, spec in AGENT_COMMANDS.items():
+        agent_parser = sub.add_parser(name, help=spec.help)
+        _add_repo_options(agent_parser)
+        _add_agent_options(agent_parser)
+
+    doctor_parser = sub.add_parser("doctor", help="cek dependensi dan konfigurasi")
+    _add_repo_options(doctor_parser)
+
+    report_parser = sub.add_parser("report", help="buat dashboard HTML (tanpa LLM)")
+    _add_repo_options(report_parser)
+
+    salary_parser = sub.add_parser("salary", help="cari benchmark gaji (tanpa LLM)")
+    _add_repo_options(salary_parser)
+
+    verify = sub.add_parser("verify", help="verifikasi PDF CV/cover letter (tanpa LLM)")
+    _add_repo_options(verify)
+    verify.add_argument("pdf", nargs="?", help="file PDF yang diverifikasi")
+
+    init = sub.add_parser("init", help="buat file konfigurasi")
+    _add_repo_options(init)
+    _add_agent_options(init)
+    init.add_argument("--base-url", help="base URL OpenAI-compatible")
+    init.add_argument("--search-provider", help="provider web search")
+    init.add_argument("--force", action="store_true", help="timpa config yang ada")
+
+    return parser
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    path = Path(args.config).expanduser() if args.config else default_config_path()
+    if path.exists() and not args.force:
+        if not ui.confirm(f"{path} sudah ada. Timpa?", default=False):
+            ui.info("Dibatalkan.")
+            return 0
+    base_url = args.base_url or ui.ask("Base URL LLM", "https://api.openai.com/v1")
+    model = args.model or ui.ask("Model LLM", "gpt-4o-mini")
+    provider = args.search_provider or ui.ask("Search provider", "duckduckgo")
+    cfg = write_default_config(
+        path,
+        base_url=base_url,
+        model=model,
+        search_provider=provider,
+    )
+    ui.success(f"Config ditulis: {cfg.path}")
+    ui.info(f"Set API key: export {cfg.llm.api_key_env}=...")
+    ui.info("Cek semuanya: jobsearch doctor")
+    return 0
+
+
+def run_agent_command(
+    name: str,
+    extra: list[str],
+    args: argparse.Namespace,
+    root: Path,
+) -> int:
+    cfg = load_config(args.config)
+    if args.model:
+        cfg.llm.model = args.model
+    if not cfg.api_key():
+        raise ProviderError(
+            f"API key kosong: set environment variable {cfg.llm.api_key_env}",
+            hint="Jalankan `jobsearch init` lalu export API key sebelum command LLM.",
+        )
+    provider = OpenAICompatibleProvider(cfg)
+    security = SecurityPolicy(root)
+    scratchpad = Path(tempfile.mkdtemp(prefix="jobsearch-run-"))
+    try:
+        system, user = build_prompts(root, name, " ".join(extra).strip(), scratchpad)
+        agent = Agent(
+            root=root,
+            config=cfg,
+            provider=provider,
+            security=security,
+            scratchpad=scratchpad,
+            max_steps=max(1, int(args.max_steps or 40)),
+            interactive=sys.stdin.isatty(),
+            auto_approve=bool(args.yes),
+            verbose=bool(args.verbose),
+        )
+        if args.verbose:
+            ui.warn(f"[agent] /{name} mulai; model={cfg.llm.model}")
+        result = agent.run(system, user)
+        if result.text:
+            print(result.text)
+        return 0 if result.ok else 1
+    finally:
+        shutil.rmtree(scratchpad, ignore_errors=True)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    try:
+        args, extra = parser.parse_known_args(arguments)
+    except SystemExit as exc:  # argparse already printed help/usage
+        return int(exc.code or 0)
+
+    try:
+        if args.command == "doctor":
+            return doctor.run(root=args.root, config_path=args.config)
+        if args.command == "init":
+            return cmd_init(args)
+
+        root = find_root(args.root)
+        assert root is not None  # find_root raises unless required=False
+
+        if args.command in AGENT_COMMANDS:
+            return run_agent_command(args.command, extra, args, root)
+        if args.command == "report":
+            return deterministic.report(root, extra)
+        if args.command == "verify":
+            if not args.pdf:
+                ui.error("PDF wajib diisi: jobsearch verify <file.pdf> [opsi verify_pdf]")
+                return 2
+            return deterministic.verify(root, args.pdf, extra)
+        if args.command == "salary":
+            return deterministic.salary(root, extra)
+
+        ui.error(f"command tidak dikenal: {args.command}")
+        return 2
+    except JobSearchError as exc:
+        ui.error(str(exc))
+        if exc.hint:
+            ui.info(f"Hint: {exc.hint}")
+        return exc.exit_code
