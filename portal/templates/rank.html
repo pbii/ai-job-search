@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Rank — Job Search Portal{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <p class="eyebrow">Pipeline</p>
+  <h1>Rank</h1>
+  <p class="section-copy">Skor dan veto dari scoring deterministik. Jalankan rank sebagai background job; hasil disimpan lewat rank_state.</p>
+  <form method="post" action="/rank">
+    <button class="button" type="submit">Jalankan rank</button>
+  </form>
+</section>
+
+{% include "_job.html" %}
+
+<section class="section">
+  <div class="panel-head">
+    <h2>Lowongan ranked</h2>
+    <div class="filter-links">
+      <a class="{% if shortlisted_only %}is-active{% endif %}" href="/rank?shortlisted=1">Hanya shortlisted</a>
+      <a class="{% if not shortlisted_only %}is-active{% endif %}" href="/rank">Semua</a>
+    </div>
+  </div>
+  {% if rows %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Score</th><th>Verdict</th><th>Title</th><th>Company</th><th>Alasan per dimensi</th><th>Veto</th><th>Shortlisted</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td><strong>{{ row.score if row.score is not none else '-' }}</strong></td>
+          <td><span class="badge">{{ row.verdict }}</span></td>
+          <td>{{ row.title }}</td>
+          <td>{{ row.company }}</td>
+          <td>
+            {% if row.reasons %}
+            <ul class="reason-list">
+              {% for dimension, reason in row.reasons.items() %}
+              <li><strong>{{ dimension }}</strong>: {{ reason }}</li>
+              {% endfor %}
+            </ul>
+            {% else %}-{% endif %}
+          </td>
+          <td>
+            {% if row.veto_reasons %}
+            <ul class="reason-list">{% for reason in row.veto_reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+            {% else %}-{% endif %}
+          </td>
+          <td>{% if row.shortlisted %}<span class="badge badge-good">ya</span>{% else %}<span class="badge">tidak</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">Belum ada lowongan ranked untuk filter ini.</p>
+  {% endif %}
+</section>
+{% endblock %}

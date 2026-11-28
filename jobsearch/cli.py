@@ -8,11 +8,14 @@ import sys
 import tempfile
 from pathlib import Path
 
+from dataclasses import dataclass
+
 from . import __version__, deterministic, doctor, finalize, ui
-from .agent import Agent
+from .agent import Agent, ToolRecord
 from .commands import AGENT_COMMANDS
 from .config import default_config_path, load as load_config, write_default_config
 from .errors import CriticalToolError, JobSearchError
+from .finalize import FinalizeResult
 from .prompts import build_prompts
 from .provider import OpenAICompatibleProvider, ProviderError
 from .repo import find_root
@@ -118,6 +121,7 @@ def cmd_init(args: argparse.Namespace) -> int:
 
 def cmd_portal(args: argparse.Namespace) -> int:
     try:
+        from portal.errors import PortalPasswordError
         from portal.server import PortalError, serve
     except ModuleNotFoundError as exc:
         raise JobSearchError(
@@ -126,6 +130,11 @@ def cmd_portal(args: argparse.Namespace) -> int:
         ) from exc
     try:
         serve(host=args.host, port=args.port)
+    except PortalPasswordError as exc:
+        raise JobSearchError(
+            str(exc),
+            hint="Set JOBSEARCH_PORTAL_PASSWORD sebelum menjalankan portal.",
+        ) from exc
     except PortalError as exc:
         raise JobSearchError(
             str(exc),
@@ -134,15 +143,33 @@ def cmd_portal(args: argparse.Namespace) -> int:
     return 0
 
 
-def run_agent_command(
+@dataclass
+class CommandExecution:
+    exit_code: int
+    text: str
+    finalizer: FinalizeResult | None
+    tool_history: list[ToolRecord]
+
+
+def execute_agent_command(
     name: str,
     extra: list[str],
     args: argparse.Namespace,
     root: Path,
-) -> int:
-    cfg = load_config(args.config)
-    if args.model:
-        cfg.llm.model = args.model
+    *,
+    log=None,
+    interactive: bool | None = None,
+) -> CommandExecution:
+    """Run the CLI workflow and return its structured result.
+
+    ``run_agent_command`` is the thin printing wrapper; the portal calls this
+    directly so background jobs share the exact CLI + finalizer path.
+    """
+    emit = log or (lambda message: None)
+    cfg = load_config(getattr(args, "config", None))
+    model = getattr(args, "model", None)
+    if model:
+        cfg.llm.model = model
     if not cfg.api_key():
         raise ProviderError(
             f"API key kosong: set environment variable {cfg.llm.api_key_env}",
@@ -154,24 +181,24 @@ def run_agent_command(
     outcome_before = finalize.snapshot_outcomes(root) if name == "outcome" else None
     try:
         system, user = build_prompts(root, name, " ".join(extra).strip(), scratchpad)
+        verbose = bool(getattr(args, "verbose", False))
         agent = Agent(
             root=root,
             config=cfg,
             provider=provider,
             security=security,
             scratchpad=scratchpad,
-            max_steps=max(1, int(args.max_steps or 40)),
-            interactive=sys.stdin.isatty(),
-            auto_approve=bool(args.yes),
-            verbose=bool(args.verbose),
+            max_steps=max(1, int(getattr(args, "max_steps", 40) or 40)),
+            interactive=sys.stdin.isatty() if interactive is None else bool(interactive),
+            auto_approve=bool(getattr(args, "yes", False)),
+            verbose=verbose,
         )
-        if args.verbose:
-            ui.warn(f"[agent] /{name} mulai; model={cfg.llm.model}")
+        emit(f"/{name} mulai; model={cfg.llm.model}")
         result = agent.run(system, user)
         if not result.ok:
             if result.text:
-                print(result.text)
-            return 1
+                emit(result.text)
+            return CommandExecution(1, result.text, None, list(getattr(agent, "tool_history", [])))
         if name in finalize.FINALIZERS:
             try:
                 summary = finalize.finalize_command(
@@ -187,14 +214,28 @@ def run_agent_command(
             except Exception as exc:  # noqa: BLE001
                 raise CriticalToolError(f"finalizer {name} gagal: {exc}") from exc
             if result.text:
-                print(result.text)
-            ui.info(f"[state] {summary.summary}")
-            return 0
+                emit(result.text)
+            emit(f"[state] {summary.summary}")
+            return CommandExecution(0, result.text, summary, list(getattr(agent, "tool_history", [])))
         if result.text:
-            print(result.text)
-        return 0
+            emit(result.text)
+        return CommandExecution(0, result.text, None, list(getattr(agent, "tool_history", [])))
     finally:
         shutil.rmtree(scratchpad, ignore_errors=True)
+
+
+def run_agent_command(
+    name: str,
+    extra: list[str],
+    args: argparse.Namespace,
+    root: Path,
+) -> int:
+    execution = execute_agent_command(name, extra, args, root)
+    if execution.text:
+        print(execution.text)
+    if execution.finalizer is not None:
+        ui.info(f"[state] {execution.finalizer.summary}")
+    return execution.exit_code
 
 
 def main(argv: list[str] | None = None) -> int:

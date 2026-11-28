@@ -12,7 +12,15 @@
       <a class="brand" href="/">Job Search</a>
       <nav class="site-nav" aria-label="Navigasi utama">
         <a href="/">Beranda</a>
+        {% if request.session.get('authenticated') %}
+        <a href="/dashboard">Dashboard</a>
+        <a href="/scrape">Scrape</a>
+        <a href="/rank">Rank</a>
+        <a href="/apply">Apply</a>
+        <a class="button button-small" href="/logout">Keluar</a>
+        {% else %}
         <a class="button button-small" href="/login">Masuk</a>
+        {% endif %}
       </nav>
     </div>
   </header>

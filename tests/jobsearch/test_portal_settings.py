@@ -80,32 +80,44 @@ class PortalSettingsTest(unittest.TestCase):
 
 
 class PortalSecretTest(unittest.TestCase):
-    def test_env_secret_wins(self):
+    def test_env_secret_wins_without_creating_file(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "portal_secret").write_text("file-secret", encoding="utf-8")
+            path = Path(tmp) / "portal_secret"
+            value = secret.resolve_secret(
+                path=path, env={"JOBSEARCH_PORTAL_SECRET": "env-secret"}
+            )
+            self.assertEqual(value, "env-secret")
+            self.assertFalse(path.exists())
+
+    def test_empty_env_creates_file_once_with_0600(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "nested" / "portal_secret"
+            value = secret.resolve_secret(
+                path=path, env={"JOBSEARCH_PORTAL_SECRET": "  "}
+            )
+            self.assertTrue(value)
+            self.assertTrue(path.is_file())
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
             self.assertEqual(
-                secret.resolve_secret(root, {"JOBSEARCH_PORTAL_SECRET": "env-secret"}),
-                "env-secret",
+                secret.resolve_secret(path=path, env={"JOBSEARCH_PORTAL_SECRET": ""}),
+                value,
             )
 
-    def test_empty_env_falls_back_to_file(self):
+    def test_existing_file_is_used(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "portal_secret").write_text("file-secret\n", encoding="utf-8")
+            path = Path(tmp) / "portal_secret"
+            path.write_text("file-secret\n", encoding="utf-8")
             self.assertEqual(
-                secret.resolve_secret(root, {"JOBSEARCH_PORTAL_SECRET": "  "}),
+                secret.resolve_secret(path=path, env={}),
                 "file-secret",
             )
 
-    def test_empty_or_missing_secret_is_rejected(self):
+    def test_empty_file_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            path = Path(tmp) / "portal_secret"
+            path.write_text("   \n", encoding="utf-8")
             with self.assertRaises(secret.PortalSecretError):
-                secret.resolve_secret(root, {"JOBSEARCH_PORTAL_SECRET": ""})
-            (root / "portal_secret").write_text("   \n", encoding="utf-8")
-            with self.assertRaises(secret.PortalSecretError):
-                secret.resolve_secret(root, {"JOBSEARCH_PORTAL_SECRET": ""})
+                secret.resolve_secret(path=path, env={})
 
 
 if __name__ == "__main__":

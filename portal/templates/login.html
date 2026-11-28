@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block title %}Masuk — Job Search Portal{% endblock %}
+
+{% block content %}
+<section class="auth-card">
+  <p class="eyebrow">Portal pribadi</p>
+  <h1>Masuk</h1>
+  <p class="section-copy">Masukkan password portal untuk membuka dashboard.</p>
+  {% if error %}
+  <p class="form-error" role="alert">{{ error }}</p>
+  {% endif %}
+  <form class="auth-form" method="post" action="/login">
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+    <button class="button" type="submit">Masuk</button>
+  </form>
+</section>
+{% endblock %}

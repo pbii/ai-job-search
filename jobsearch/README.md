@@ -190,8 +190,13 @@ python -m portal
 jobsearch portal --host 127.0.0.1 --port 8000
 ```
 
-The portal reads `JOBSEARCH_PORTAL_HOST`, `JOBSEARCH_PORTAL_PORT`, and
-`JOBSEARCH_PORTAL_SECRET` from the environment. Without the portal
+The portal requires `JOBSEARCH_PORTAL_PASSWORD` and reads
+`JOBSEARCH_PORTAL_HOST`, `JOBSEARCH_PORTAL_PORT`,
+`JOBSEARCH_PORTAL_SECRET`, and `JOBSEARCH_PORTAL_SESSION_DAYS` (default 7).
+If the secret env is unset, a session secret is created once at
+`~/.config/jobsearch/portal_secret` with mode 0600. After login, the portal
+serves `/dashboard`, `/scrape`, `/rank`, and `/apply`; downloads are restricted
+to `cv/`, `cover_letters/`, `documents/`, and `reports/`. Without the portal
 dependencies, both entrypoints fail with the `pip install -r
 portal/requirements.txt` hint.
 

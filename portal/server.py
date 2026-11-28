@@ -5,16 +5,10 @@ from __future__ import annotations
 import importlib.util
 import os
 
+from .errors import PortalDependencyError, PortalError
+
 INSTALL_HINT = "python -m pip install -r portal/requirements.txt"
-REQUIRED_PACKAGES = ("fastapi", "uvicorn", "jinja2")
-
-
-class PortalError(RuntimeError):
-    pass
-
-
-class PortalDependencyError(PortalError):
-    pass
+REQUIRED_PACKAGES = ("fastapi", "uvicorn", "jinja2", "itsdangerous")
 
 
 def missing_dependencies() -> list[str]:
@@ -52,10 +46,17 @@ def resolve_settings(host: str | None = None, port: int | str | None = None) -> 
 def serve(host: str | None = None, port: int | str | None = None) -> None:
     resolved_host, resolved_port = resolve_settings(host, port)
     require_dependencies()
+    from .auth import password_from_env, session_days_from_env
+    from .secret import resolve_secret
+
+    password_from_env()
+    session_days_from_env()
+    resolve_secret()
     import uvicorn
 
     uvicorn.run(
-        "portal.app:app",
+        "portal.app:create_app",
+        factory=True,
         host=resolved_host,
         port=resolved_port,
         log_level="info",

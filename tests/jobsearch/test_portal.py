@@ -15,6 +15,9 @@ except ModuleNotFoundError:  # pragma: no cover - exercised in minimal installs
     create_app = None  # type: ignore[assignment]
     PORTAL_READY = False
 
+TEST_PASSWORD = "test-password"
+TEST_SECRET = "test-secret"
+
 
 @unittest.skipUnless(
     PORTAL_READY,
@@ -22,11 +25,18 @@ except ModuleNotFoundError:  # pragma: no cover - exercised in minimal installs
 )
 class PortalTest(unittest.TestCase):
     def setUp(self):
-        self.app = create_app()
+        self.app = create_app(password=TEST_PASSWORD, secret=TEST_SECRET)
         self.client = TestClient(self.app)
 
     def tearDown(self):
         self.client.close()
+
+    def login(self):
+        return self.client.post(
+            "/login",
+            data={"password": TEST_PASSWORD},
+            follow_redirects=False,
+        )
 
     def test_landing_page_renders(self):
         response = self.client.get("/")
@@ -61,6 +71,7 @@ class PortalTest(unittest.TestCase):
             log("finished")
             return {"ok": True}
 
+        self.login()
         job_id = self.app.state.jobs.submit("dummy", target)
         self.assertTrue(started.wait(2))
         record = self.client.get(f"/api/jobs/{job_id}").json()
@@ -82,6 +93,7 @@ class PortalTest(unittest.TestCase):
         self.assertIsNotNone(record["finished_at"])
 
     def test_unknown_job_returns_404(self):
+        self.login()
         response = self.client.get("/api/jobs/not-a-job")
         self.assertEqual(response.status_code, 404)
 
@@ -89,7 +101,7 @@ class PortalTest(unittest.TestCase):
         with mock.patch.dict(
             os.environ, {"JOBSEARCH_PORTAL_SECRET": "s3cret"}, clear=False
         ):
-            app = create_app()
+            app = create_app(password=TEST_PASSWORD, secret="s3cret")
         self.assertEqual(app.state.secret, "s3cret")
 
     def test_error_job_records_status_and_log(self):
@@ -97,6 +109,7 @@ class PortalTest(unittest.TestCase):
             log("about to fail")
             raise ValueError("boom")
 
+        self.login()
         job_id = self.app.state.jobs.submit("failing", target)
         record = None
         deadline = time.monotonic() + 5
