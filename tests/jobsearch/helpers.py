@@ -1,17 +1,24 @@
+import contextlib
+import io
 import json
+import os
+import shutil
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 from jobsearch.agent import Agent
 from jobsearch.config import Config
 from jobsearch.provider import OpenAICompatibleProvider
 from jobsearch.security import SecurityPolicy
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
 DEFAULT_SETTINGS = {
     "permissions": {
         "allow": [
             "Skill(job-application-assistant)",
-            "Bash(python3 tools/rank_state.py:*)",
+            "Bash(python3 tools/posting_guard.py:*)",
         ],
         "ask": [
             "Edit(tools/**)",
@@ -33,6 +40,13 @@ def make_repo(tmp, settings=None):
         json.dumps(settings or DEFAULT_SETTINGS), encoding="utf-8"
     )
     return root
+
+
+def copy_tools(root, *names):
+    tools = root / "tools"
+    tools.mkdir(parents=True, exist_ok=True)
+    for name in names:
+        shutil.copy2(REPO_ROOT / "tools" / name, tools / name)
 
 
 def make_config(root):
@@ -76,3 +90,52 @@ def tool_call(call_id, name, arguments):
         "type": "function",
         "function": {"name": name, "arguments": json.dumps(arguments)},
     }
+
+
+def assistant_call(call_id, name, arguments):
+    return {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [tool_call(call_id, name, arguments)],
+    }
+
+
+COMMAND_PROMPTS = {
+    "scrape": ".claude/skills/job-scraper/SKILL.md",
+    "rank": ".claude/commands/rank.md",
+    "apply": ".claude/commands/apply.md",
+    "outcome": ".claude/commands/outcome.md",
+}
+
+
+def make_command_repo(tmp, command):
+    root = make_repo(tmp)
+    prompt = root / COMMAND_PROMPTS[command]
+    prompt.parent.mkdir(parents=True, exist_ok=True)
+    prompt.write_text(f"Follow the {command} workflow.", encoding="utf-8")
+    config_path = root / "config.toml"
+    config_path.write_text('[llm]\nmodel = "fake"\n', encoding="utf-8")
+    return root, config_path
+
+
+def run_cli(root, config_path, command, replies, extra=None):
+    from jobsearch import cli
+
+    provider = ScriptedProvider(replies)
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch(
+        "jobsearch.cli.OpenAICompatibleProvider", return_value=provider
+    ), mock.patch.dict(os.environ, {"OPENAI_API_KEY": "test"}, clear=False), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = cli.main(
+            [
+                "--config",
+                str(config_path),
+                "--root",
+                str(root),
+                command,
+                "--yes",
+                *(extra or []),
+            ]
+        )
+    return code, out.getvalue(), err.getvalue(), provider

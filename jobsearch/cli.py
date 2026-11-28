@@ -8,11 +8,11 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import __version__, deterministic, doctor, ui
+from . import __version__, deterministic, doctor, finalize, ui
 from .agent import Agent
 from .commands import AGENT_COMMANDS
 from .config import default_config_path, load as load_config, write_default_config
-from .errors import JobSearchError
+from .errors import CriticalToolError, JobSearchError
 from .prompts import build_prompts
 from .provider import OpenAICompatibleProvider, ProviderError
 from .repo import find_root
@@ -129,6 +129,7 @@ def run_agent_command(
     provider = OpenAICompatibleProvider(cfg)
     security = SecurityPolicy(root)
     scratchpad = Path(tempfile.mkdtemp(prefix="jobsearch-run-"))
+    outcome_before = finalize.snapshot_outcomes(root) if name == "outcome" else None
     try:
         system, user = build_prompts(root, name, " ".join(extra).strip(), scratchpad)
         agent = Agent(
@@ -145,9 +146,31 @@ def run_agent_command(
         if args.verbose:
             ui.warn(f"[agent] /{name} mulai; model={cfg.llm.model}")
         result = agent.run(system, user)
+        if not result.ok:
+            if result.text:
+                print(result.text)
+            return 1
+        if name in finalize.FINALIZERS:
+            try:
+                summary = finalize.finalize_command(
+                    name,
+                    agent,
+                    root,
+                    cfg,
+                    extra=extra,
+                    outcome_before=outcome_before,
+                )
+            except JobSearchError:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                raise CriticalToolError(f"finalizer {name} gagal: {exc}") from exc
+            if result.text:
+                print(result.text)
+            ui.info(f"[state] {summary.summary}")
+            return 0
         if result.text:
             print(result.text)
-        return 0 if result.ok else 1
+        return 0
     finally:
         shutil.rmtree(scratchpad, ignore_errors=True)
 

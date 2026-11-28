@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -62,6 +63,11 @@ def run(root: str | Path | None = None, config_path: str | Path | None = None) -
             f"{cfg.llm.api_key_env} {'tersedia' if key else 'belum diset (dibutuhkan untuk command LLM)'}",
         )
         _report("LLM endpoint", True, f"{cfg.llm.base_url} / {cfg.llm.model}")
+        _report(
+            "scoring weights",
+            True,
+            json.dumps(cfg.scoring.as_dict(), ensure_ascii=False),
+        )
         gmail_ready = bool(cfg.gmail.username and cfg.gmail_password())
         _report(
             "Gmail (opsional)",

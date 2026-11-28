@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .. import ui
+from ..errors import CriticalToolError
 
 if TYPE_CHECKING:
     from ..agent import Agent
@@ -148,4 +149,6 @@ def spawn_agent(agent: "Agent", args: dict[str, Any]) -> str:
     )
     user = f"{description}\n\n{prompt}" if description else prompt
     result = sub.run(system, user)
+    if sub.fatal_error:
+        raise CriticalToolError(f"subagent {subagent_type} gagal: {sub.fatal_error}")
     return result.text

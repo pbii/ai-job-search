@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable
 
-from . import bash, files, integrations, interaction, web
+from . import bash, files, integrations, interaction, state, web
 from .schemas import SCHEMAS
 
 if TYPE_CHECKING:
@@ -37,6 +37,16 @@ TOOLS: dict[str, ToolSpec] = {
     "GmailSearch": ToolSpec(SCHEMAS["GmailSearch"], integrations.gmail_search),
     "GmailGet": ToolSpec(SCHEMAS["GmailGet"], integrations.gmail_get),
     "NotionAPI": ToolSpec(SCHEMAS["NotionAPI"], integrations.notion_api),
+    "ScrapeCandidates": ToolSpec(SCHEMAS["ScrapeCandidates"], state.scrape_candidates),
+    "ScrapeStore": ToolSpec(SCHEMAS["ScrapeStore"], state.scrape_store),
+    "ScrapeHistory": ToolSpec(SCHEMAS["ScrapeHistory"], state.scrape_history),
+    "MakeJobKey": ToolSpec(SCHEMAS["MakeJobKey"], state.make_job_key),
+    "RankCandidates": ToolSpec(SCHEMAS["RankCandidates"], state.rank_candidates),
+    "RankSweep": ToolSpec(SCHEMAS["RankSweep"], state.rank_sweep),
+    "ScorePosting": ToolSpec(SCHEMAS["ScorePosting"], state.score_posting),
+    "RankApply": ToolSpec(SCHEMAS["RankApply"], state.rank_apply),
+    "RecordApplication": ToolSpec(SCHEMAS["RecordApplication"], state.record_application),
+    "RecordOutcome": ToolSpec(SCHEMAS["RecordOutcome"], state.record_outcome),
 }
 
 

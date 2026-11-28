@@ -32,12 +32,54 @@ Rules that always apply:
   Do not invent an answer on their behalf.
 - Write only inside the repository. Prefer the repository's own Python tools for state changes
   (job_search_tracker.csv, job_scraper/seen_jobs.json, documents/, cv/, cover_letters/).
+- Page fetching MUST use the WebFetch tool. Bash commands using fetch_page.py, curl or wget are
+  disabled because they bypass posting_guard. Postings read from documents/postings/ or
+  documents/applications/*/job_posting.md are also guarded automatically.
+- State writes to job_scraper/seen_jobs.json MUST use the state tools: ScrapeCandidates,
+  ScrapeStore, ScrapeHistory, MakeJobKey, RankCandidates, RankSweep, ScorePosting, RankApply.
+  Direct Bash access to tools/scrape_state.py or tools/rank_state.py, and direct writes to
+  seen_jobs.json, are disabled.
+- Rank scoring is code-owned: assess each dimension and supply evidence, but do not calculate the
+  weighted total or apply vetoes yourself. ScorePosting/RankApply do that and return the audit.
+- The CLI finalizes scrape/rank/apply/outcome after this turn. If the required structured state
+  tool was not called, the command exits non-zero instead of pretending the state was saved.
 - If a tool returns an ERROR, adapt or report it. Do not claim an action succeeded without evidence.
+  A guard or state failure is fatal: stop and report it.
 - Keep the user's personal data local. Never print API keys or secrets.
 """
 
 
 RUNTIME_NOTES = {
+    "scrape": """This session is the Python `jobsearch` CLI. Use WebFetch for page fetches
+(it runs posting_guard deterministically). Before fetching details, call ScrapeCandidates with
+the search hits; after enriching them, call ScrapeStore. Use ScrapeHistory for portal health and
+MakeJobKey when you need a key. The CLI re-runs the store at the end from your structured tool
+arguments, so pass real job objects, never a prose summary. Bash commands touching
+fetch_page.py, curl, wget, tools/scrape_state.py, tools/rank_state.py or seen_jobs.json are
+disabled.""",
+    "rank": """This session is the Python `jobsearch` CLI. Use RankCandidates to select jobs,
+RankSweep for the expiry pass, and RankApply to write scores. Fetch postings only through
+WebFetch, which runs posting_guard automatically. For each scored job, return scores for
+technical, experience, behavioral and career, a short reasons object per dimension,
+location_verdict, language_gate, language_note, required_languages and requires_relocation.
+ScorePosting/RankApply compute the weighted total and veto; never compute the total yourself.
+Use their score_shortlisted/vetoed output for the shortlist. The CLI verifies the persisted
+state after you finish. If RankCandidates reports eligible=0, that is a valid no-op; if
+eligible>0 you must call RankApply or RankSweep. Do not call tools/rank_state.py via Bash and
+do not write job_scraper/seen_jobs.json directly.""",
+    "apply": """This session is the Python `jobsearch` CLI. Fetch the posting only through
+WebFetch, which runs posting_guard automatically; Bash fetch_page.py/curl/wget is disabled.
+Reading documents/postings/ or documents/applications/*/job_posting.md is also guarded.
+Never continue with raw posting text that did not come back through the guard.
+Before finishing, call RecordApplication. Use decision=applied with cv_file and
+cover_letter_file, or decision=skipped_not_fit with company/role/url/title when the fit
+decision is not to apply. The CLI writes the tracker or marks seen_jobs.json skipped after
+you finish; forgetting RecordApplication makes the command exit non-zero.""",
+    "outcome": """This session is the Python `jobsearch` CLI. Before finishing, call
+RecordOutcome with company, role, status (prefer tracker spellings), date and notes. The CLI
+writes job_search_tracker.csv after you finish. If you do not call RecordOutcome, the CLI
+falls back only to an outcome.md you write/update during this run, and validates that its
+company, role and canonical status are present; otherwise the command exits non-zero.""",
     "gmail-sync": """This session is the Python `jobsearch` CLI. The Gmail MCP connector
 is not available. Gmail access is provided by three tools: GmailLabels (list labels),
 GmailSearch (search with a Gmail query) and GmailGet (fetch one message by id, full body).

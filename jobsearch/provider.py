@@ -41,6 +41,33 @@ class OpenAICompatibleProvider:
             return base
         return f"{base}/chat/completions"
 
+    def build_payload(
+        self,
+        messages: list[dict[str, Any]],
+        *,
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | dict[str, Any] | None = None,
+        response_format: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Build the chat/completions payload without sending it."""
+        payload: dict[str, Any] = {
+            "model": self.llm.model,
+            "messages": messages,
+        }
+        if self.llm.send_temperature:
+            payload["temperature"] = self.llm.temperature
+        if self.llm.max_completion_tokens is not None:
+            payload["max_completion_tokens"] = self.llm.max_completion_tokens
+        elif self.llm.send_max_tokens:
+            payload["max_tokens"] = self.llm.max_tokens
+        if tools:
+            payload["tools"] = tools
+            if tool_choice is not None:
+                payload["tool_choice"] = tool_choice
+        if response_format is not None:
+            payload["response_format"] = response_format
+        return payload
+
     def chat(
         self,
         messages: list[dict[str, Any]],
@@ -61,18 +88,12 @@ class OpenAICompatibleProvider:
                 ),
             )
 
-        payload: dict[str, Any] = {
-            "model": self.llm.model,
-            "messages": messages,
-            "temperature": self.llm.temperature,
-            "max_tokens": self.llm.max_tokens,
-        }
-        if tools:
-            payload["tools"] = tools
-            if tool_choice is not None:
-                payload["tool_choice"] = tool_choice
-        if response_format is not None:
-            payload["response_format"] = response_format
+        payload = self.build_payload(
+            messages,
+            tools=tools,
+            tool_choice=tool_choice,
+            response_format=response_format,
+        )
 
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         headers = {

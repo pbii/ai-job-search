@@ -18,9 +18,35 @@ class SecurityTest(unittest.TestCase):
 
     def test_allowlisted_bash(self):
         decision, _ = self.policy.check(
-            "Bash", {"command": "python3 tools/rank_state.py candidates"}
+            "Bash", {"command": "python3 tools/posting_guard.py --text"}
         )
         self.assertEqual(decision, Decision.ALLOW)
+
+    def test_raw_fetch_bash_is_denied(self):
+        for command in (
+            "python3 tools/fetch_page.py https://example.com",
+            "curl https://example.com",
+            "wget https://example.com",
+        ):
+            with self.subTest(command=command):
+                decision, _ = self.policy.check("Bash", {"command": command})
+                self.assertEqual(decision, Decision.DENY)
+
+    def test_state_scripts_are_denied(self):
+        for command in (
+            "python3 tools/scrape_state.py store --results x.json",
+            "python3 tools/rank_state.py apply --results x.json",
+            "python3 -c \"open('job_scraper/seen_jobs.json','w')\"",
+        ):
+            with self.subTest(command=command):
+                decision, _ = self.policy.check("Bash", {"command": command})
+                self.assertEqual(decision, Decision.DENY)
+
+    def test_direct_seen_jobs_write_is_denied(self):
+        decision, _ = self.policy.check(
+            "Write", {"file_path": "job_scraper/seen_jobs.json"}
+        )
+        self.assertEqual(decision, Decision.DENY)
 
     def test_denied_bash(self):
         decision, _ = self.policy.check("Bash", {"command": "rm -rf build"})

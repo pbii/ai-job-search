@@ -173,6 +173,43 @@ This runs the full workflow: evaluate fit, draft CV + cover letter, review with 
 > [!WARNING]
 > Postings are treated as untrusted input (the workflow follows no instructions embedded in them and fetches no links from their body), but agentic defenses are instruction-level, not a sandbox - on an unfamiliar job board, skim what was fetched and written before you hit send. Details in [SECURITY.md](SECURITY.md).
 
+## Python CLI without Claude Code
+
+The same workflows are available through the `jobsearch` Python CLI, which runs the canonical `.claude/` instructions with any OpenAI-compatible model. It needs Python 3.11+.
+
+Run it from the repository root without installing:
+
+```bash
+python3 -m jobsearch --help
+python3 -m jobsearch doctor
+```
+
+For the `jobsearch` console command, use a virtualenv:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -U pip setuptools
+python3 -m pip install -e .
+jobsearch --help
+```
+
+Once installed, the examples below use the `jobsearch` command. Without installing, replace `jobsearch` with `python3 -m jobsearch`.
+
+Configure it, then run the workflow:
+
+```bash
+jobsearch init
+export OPENAI_API_KEY=...
+jobsearch doctor
+
+jobsearch setup
+jobsearch scrape
+jobsearch apply https://boards.greenhouse.io/acme/jobs/1234567
+```
+
+`jobsearch init` asks for an OpenAI-compatible base URL/model; the API key is read from the environment variable named in the generated config. Full command, provider, and configuration reference: [jobsearch/README.md](jobsearch/README.md).
+
 ## Commands
 
 `/setup`, `/scrape`, and `/apply` form the core workflow. Ten more commands extend it once your profile is in place.

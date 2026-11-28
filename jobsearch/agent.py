@@ -10,7 +10,7 @@ from typing import Any
 
 from . import agent_tools, ui
 from .config import Config
-from .errors import JobSearchError
+from .errors import CriticalToolError, JobSearchError
 from .provider import OpenAICompatibleProvider
 from .security import Decision, SecurityPolicy
 
@@ -22,6 +22,14 @@ class AgentRun:
     text: str
     ok: bool = True
     steps: int = 0
+
+
+@dataclass
+class ToolRecord:
+    name: str
+    arguments: dict[str, Any]
+    output: str
+    ok: bool
 
 
 class Agent:
@@ -56,6 +64,8 @@ class Agent:
         self.interactive = interactive
         self.auto_approve = auto_approve
         self.verbose = verbose
+        self.fatal_error: str | None = None
+        self.tool_history: list[ToolRecord] = []
 
     def execute(self, name: str, arguments: dict[str, Any]) -> str:
         if self.allowed_tools is not None and name not in self.allowed_tools:
@@ -79,10 +89,21 @@ class Agent:
             ui.warn(f"[tool] {name} {preview[:300]}")
         try:
             output = agent_tools.execute(self, name, arguments)
+        except CriticalToolError as exc:
+            self.fatal_error = str(exc)
+            output = f"ERROR: {exc}"
         except Exception as exc:  # noqa: BLE001 - the model gets a readable error
             output = f"ERROR: {type(exc).__name__}: {exc}"
         if len(output) > MAX_TOOL_OUTPUT:
             output = output[:MAX_TOOL_OUTPUT] + "\n... [output dipotong]"
+        self.tool_history.append(
+            ToolRecord(
+                name=name,
+                arguments=dict(arguments) if isinstance(arguments, dict) else {},
+                output=output,
+                ok=not output.startswith("ERROR:"),
+            )
+        )
         return output
 
     def run(self, system_prompt: str, user_prompt: str) -> AgentRun:
@@ -117,6 +138,12 @@ class Agent:
                         "content": result,
                     }
                 )
+                if self.fatal_error:
+                    return AgentRun(
+                        text=f"ERROR: {self.fatal_error}",
+                        ok=False,
+                        steps=step,
+                    )
         return AgentRun(
             text=last_text
             or f"ERROR: batas {self.max_steps} langkah agent tercapai tanpa jawaban akhir.",

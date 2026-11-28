@@ -54,7 +54,53 @@ class ProviderTest(unittest.TestCase):
         payload = json.loads(request.data)
         self.assertEqual(payload["model"], "test-model")
         self.assertEqual(payload["messages"], messages)
+        self.assertEqual(payload["temperature"], 0.2)
         self.assertEqual(payload["max_tokens"], 8192)
+        self.assertNotIn("max_completion_tokens", payload)
+
+    def test_send_temperature_false_omits_temperature(self):
+        cfg = make_config()
+        cfg.llm.send_temperature = False
+        client = provider.OpenAICompatibleProvider(cfg, api_key="secret")
+        payload = client.build_payload([{"role": "user", "content": "hi"}])
+        self.assertNotIn("temperature", payload)
+        self.assertEqual(payload["max_tokens"], 8192)
+
+    def test_send_max_tokens_false_omits_max_tokens(self):
+        cfg = make_config()
+        cfg.llm.send_max_tokens = False
+        client = provider.OpenAICompatibleProvider(cfg, api_key="secret")
+        payload = client.build_payload([{"role": "user", "content": "hi"}])
+        self.assertNotIn("max_tokens", payload)
+        self.assertEqual(payload["temperature"], 0.2)
+
+    def test_max_completion_tokens_replaces_max_tokens(self):
+        cfg = make_config()
+        cfg.llm.max_completion_tokens = 4096
+        client = provider.OpenAICompatibleProvider(cfg, api_key="secret")
+        payload = client.build_payload([{"role": "user", "content": "hi"}])
+        self.assertEqual(payload["max_completion_tokens"], 4096)
+        self.assertNotIn("max_tokens", payload)
+        self.assertEqual(payload["temperature"], 0.2)
+
+    def test_reasoning_style_payload_omits_temperature(self):
+        cfg = make_config()
+        cfg.llm.send_temperature = False
+        cfg.llm.send_max_tokens = False
+        cfg.llm.max_completion_tokens = 4096
+        client = provider.OpenAICompatibleProvider(cfg, api_key="secret")
+        payload = client.build_payload([{"role": "user", "content": "hi"}])
+        self.assertNotIn("temperature", payload)
+        self.assertNotIn("max_tokens", payload)
+        self.assertEqual(payload["max_completion_tokens"], 4096)
+
+    def test_both_token_keys_can_be_omitted(self):
+        cfg = make_config()
+        cfg.llm.send_temperature = False
+        cfg.llm.send_max_tokens = False
+        client = provider.OpenAICompatibleProvider(cfg, api_key="secret")
+        payload = client.build_payload([{"role": "user", "content": "hi"}])
+        self.assertEqual(set(payload), {"model", "messages"})
 
     def test_tools_are_forwarded(self):
         response = FakeResponse({"choices": [{"message": {"role": "assistant", "content": ""}}]})

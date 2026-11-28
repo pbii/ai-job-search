@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import re
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -19,6 +20,38 @@ class Decision(str, Enum):
     ALLOW = "allow"
     ASK = "ask"
     DENY = "deny"
+
+
+HARD_DENY_BASH = (
+    (
+        re.compile(r"\bfetch_page\.py\b"),
+        "gunakan tool WebFetch (posting_guard otomatis); fetch_page.py lewat Bash diblokir",
+    ),
+    (
+        re.compile(r"(?:^|[\s;&|])curl(?:\s|$)"),
+        "gunakan tool WebFetch; curl lewat Bash diblokir agar posting tetap melewati guard",
+    ),
+    (
+        re.compile(r"(?:^|[\s;&|])wget(?:\s|$)"),
+        "gunakan tool WebFetch; wget lewat Bash diblokir agar posting tetap melewati guard",
+    ),
+    (
+        re.compile(r"\bscrape_state\.py\b"),
+        "gunakan tool ScrapeCandidates / ScrapeStore / ScrapeHistory",
+    ),
+    (
+        re.compile(r"\brank_state\.py\b"),
+        "gunakan tool RankCandidates / RankSweep / RankApply",
+    ),
+    (
+        re.compile(r"\bseen_jobs(?:\.json)?\b"),
+        "jangan akses job_scraper/seen_jobs.json langsung; gunakan tool state",
+    ),
+    (
+        re.compile(r"\bjob_key\.py\b.*--migrate"),
+        "migrasi seen_jobs harus lewat prosedur audit manual, bukan Bash",
+    ),
+)
 
 
 @dataclass
@@ -139,6 +172,10 @@ class SecurityPolicy:
         relative = self._relative(path)
         if relative == ".git" or relative.startswith(".git/"):
             return "menulis di .git dilarang"
+        if relative == "job_scraper/seen_jobs.json" or relative.startswith(
+            "job_scraper/seen_jobs.json.bak"
+        ):
+            return "menulis seen_jobs.json langsung dilarang; gunakan ScrapeStore/RankApply"
         name = path.name
         if name == ".env" or fnmatch.fnmatch(name, ".env.*"):
             return "menulis file .env dilarang"
@@ -165,14 +202,27 @@ class SecurityPolicy:
             "GmailSearch",
             "GmailGet",
             "NotionAPI",
+            "ScrapeCandidates",
+            "ScrapeStore",
+            "ScrapeHistory",
+            "MakeJobKey",
+            "RankCandidates",
+            "RankSweep",
+            "ScorePosting",
+            "RankApply",
+            "RecordApplication",
+            "RecordOutcome",
         }:
-            return Decision.ALLOW, "read-only / integration / agent tool"
+            return Decision.ALLOW, "read-only / integration / state / agent tool"
         return Decision.ASK, f"tidak ada aturan untuk tool {tool}"
 
     def _check_bash(self, command: str) -> tuple[Decision, str]:
         command = command.strip()
         if not command:
             return Decision.DENY, "command Bash kosong"
+        for pattern, reason in HARD_DENY_BASH:
+            if pattern.search(command):
+                return Decision.DENY, reason
         for pattern in self.permissions.deny:
             if _bash_match(pattern, command):
                 return Decision.DENY, f"deny: {pattern}"

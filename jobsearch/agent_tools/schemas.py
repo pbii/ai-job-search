@@ -215,6 +215,178 @@ NOTION_API = _tool(
     ["method", "path"],
 )
 
+SCRAPE_CANDIDATES = _tool(
+    "ScrapeCandidates",
+    "Deduplicate search hits against job_scraper/seen_jobs.json and the tracker before fetching details. "
+    "Runs tools/scrape_state.py candidates deterministically and returns its JSON.",
+    {
+        "results": {
+            "type": "array",
+            "description": "Search hits as JSON objects.",
+            "items": {"type": "object"},
+        }
+    },
+    ["results"],
+)
+
+SCRAPE_STORE = _tool(
+    "ScrapeStore",
+    "Store enriched scraped jobs with canonical keys and deduplication. Runs tools/scrape_state.py store "
+    "deterministically; a failure aborts the command.",
+    {
+        "results": {
+            "type": "array",
+            "description": "Enriched jobs with all fields scrape_state.py store requires.",
+            "items": {"type": "object"},
+        }
+    },
+    ["results"],
+)
+
+SCRAPE_HISTORY = _tool(
+    "ScrapeHistory",
+    "Count prior seen_jobs.json entries for one portal or host. Runs tools/scrape_state.py history.",
+    {
+        "portal": {"type": "string", "description": "Portal skill name."},
+        "domain": {"type": "string", "description": "Portal base host."},
+    },
+    ["portal", "domain"],
+)
+
+MAKE_JOB_KEY = _tool(
+    "MakeJobKey",
+    "Return the canonical company+title slug key for a posting. Runs tools/job_key.py make_key.",
+    {
+        "company": {"type": "string"},
+        "title": {"type": "string"},
+        "url": {"type": "string", "description": "Posting URL (optional)."},
+    },
+    ["company", "title"],
+)
+
+RANK_CANDIDATES = _tool(
+    "RankCandidates",
+    "Select eligible scraped jobs for ranking. Runs tools/rank_state.py candidates deterministically.",
+    {
+        "all": {"type": "boolean", "description": "Include every non-skipped status."},
+        "focus": {"type": "string", "description": "Substring filter."},
+        "limit": {"type": "integer", "description": "Maximum candidates (default 10, 0 = no cap)."},
+    },
+    [],
+)
+
+RANK_SWEEP = _tool(
+    "RankSweep",
+    "Expire already-ranked jobs whose stored deadline passed. Runs tools/rank_state.py sweep.",
+    {
+        "write": {"type": "boolean", "description": "Persist the expiries."},
+        "exclude": {"type": "string", "description": "Comma-separated keys re-scored this run."},
+    },
+    [],
+)
+
+SCORE_POSTING = _tool(
+    "ScorePosting",
+    "Compute a posting's weighted total, verdict and hard veto from per-dimension LLM scores. "
+    "The code owns the arithmetic and veto; do not compute the total yourself.",
+    {
+        "scores": {
+            "type": "object",
+            "description": "Per-dimension scores 0-100.",
+            "properties": {
+                "technical": {"type": "number"},
+                "experience": {"type": "number"},
+                "behavioral": {"type": "number"},
+                "career": {"type": "number"},
+            },
+            "required": ["technical", "experience", "behavioral", "career"],
+        },
+        "reasons": {
+            "type": "object",
+            "description": "Short reason per dimension.",
+            "properties": {
+                "technical": {"type": "string"},
+                "experience": {"type": "string"},
+                "behavioral": {"type": "string"},
+                "career": {"type": "string"},
+            },
+        },
+        "location_verdict": {"type": "string", "enum": ["PASS", "FAIL", "FLAG"]},
+        "language_gate": {"type": "string", "enum": ["PASS", "FAIL", "FLAG"]},
+        "language_note": {"type": "string"},
+        "required_languages": {
+            "type": "array",
+            "description": "Languages the role itself requires as a job condition.",
+            "items": {"type": "string"},
+        },
+        "requires_relocation": {"type": "boolean"},
+    },
+    ["scores", "location_verdict", "language_gate"],
+)
+
+RANK_APPLY = _tool(
+    "RankApply",
+    "Write scoring results back to seen_jobs.json. The code computes the weighted total and hard veto "
+    "from each result's per-dimension scores and gate verdicts; LLM-supplied totals are ignored. "
+    "Any error aborts the command.",
+    {
+        "results": {
+            "type": "array",
+            "description": "Scoring results, one object per job. Each needs scores, reasons, "
+            "location_verdict, language_gate, and optionally language_note, required_languages, "
+            "requires_relocation.",
+            "items": {"type": "object"},
+        },
+        "dry_run": {"type": "boolean", "description": "Validate without writing."},
+    },
+    ["results"],
+)
+
+RECORD_APPLICATION = _tool(
+    "RecordApplication",
+    "Stage one application decision for the command finalizer. The CLI writes the tracker "
+    "(or marks seen_jobs.json skipped for skipped_not_fit) after the agent finishes. "
+    "Apply must call this before finishing.",
+    {
+        "decision": {"type": "string", "enum": ["applied", "skipped_not_fit"]},
+        "company": {"type": "string"},
+        "role": {"type": "string"},
+        "cv_file": {"type": "string"},
+        "cover_letter_file": {"type": "string"},
+        "fit_rating": {"type": "number"},
+        "sector": {"type": "string"},
+        "role_type": {"type": "string"},
+        "channel": {"type": "string"},
+        "contact_person": {"type": "string"},
+        "source": {"type": "string"},
+        "deadline": {"type": "string"},
+        "notes": {"type": "string"},
+        "key": {"type": "string", "description": "Seen-jobs key for skipped_not_fit."},
+        "url": {"type": "string", "description": "Posting URL for skipped_not_fit."},
+        "title": {"type": "string", "description": "Posting title if it differs from role."},
+    },
+    ["decision", "company", "role"],
+)
+
+RECORD_OUTCOME = _tool(
+    "RecordOutcome",
+    "Stage one application outcome for the command finalizer. The CLI updates "
+    "job_search_tracker.csv after the agent finishes. Use tracker status spellings when possible.",
+    {
+        "company": {"type": "string"},
+        "role": {"type": "string"},
+        "status": {"type": "string"},
+        "date": {"type": "string", "description": "YYYY-MM-DD resolution/submission date."},
+        "notes": {"type": "string"},
+        "stages": {
+            "type": "array",
+            "description": "Interview stages reached, if any.",
+            "items": {"type": "string"},
+        },
+    },
+    ["company", "role", "status"],
+)
+
 SCHEMAS: dict[str, dict[str, Any]] = {
     item["function"]["name"]: item
     for item in (
@@ -234,5 +406,15 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         GMAIL_SEARCH,
         GMAIL_GET,
         NOTION_API,
+        SCRAPE_CANDIDATES,
+        SCRAPE_STORE,
+        SCRAPE_HISTORY,
+        MAKE_JOB_KEY,
+        RANK_CANDIDATES,
+        RANK_SWEEP,
+        SCORE_POSTING,
+        RANK_APPLY,
+        RECORD_APPLICATION,
+        RECORD_OUTCOME,
     )
 }

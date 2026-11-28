@@ -2,6 +2,9 @@
 
 Step-by-step instructions for getting the AI Job Search framework running.
 
+> **Prefer a provider-agnostic Python CLI?** The `jobsearch` CLI runs the same
+> workflow without Claude Code. See [jobsearch/README.md](jobsearch/README.md) or run `python3 -m jobsearch --help`.
+
 ## 1. Prerequisites
 
 ### Claude Code

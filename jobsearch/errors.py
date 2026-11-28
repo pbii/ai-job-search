@@ -19,3 +19,7 @@ class ConfigError(JobSearchError):
 
 class RepoNotFoundError(JobSearchError):
     """No ai-job-search repository root could be located."""
+
+
+class CriticalToolError(JobSearchError):
+    """A mandatory guard or state step failed; the command must abort."""

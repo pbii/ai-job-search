@@ -6,8 +6,11 @@ import fnmatch
 import re
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+from .. import guard
 
 if TYPE_CHECKING:
     from ..agent import Agent
@@ -61,6 +64,25 @@ def _pdf_text(agent: "Agent", path: Path) -> str:
     )
 
 
+def _guarded_read(
+    agent: "Agent",
+    path: Path,
+    text: str,
+    args: dict[str, Any],
+) -> str:
+    result = guard.guard_text(agent.root, text, agent.scratchpad)
+    if result.no_text:
+        return f"ERROR: posting_guard menolak {path}: tidak ada teks ({result.verdict})"
+    lines = result.cleaned.splitlines()
+    offset = max(int(args.get("offset", 1) or 1), 1)
+    limit = args.get("limit")
+    start = offset - 1
+    selected = lines[start : start + int(limit)] if limit is not None else lines[start:]
+    if offset > 1 or limit is not None:
+        result = replace(result, cleaned="\n".join(selected))
+    return guard.format_for_llm(f"File: {path}", result, max_chars=MAX_READ_CHARS)
+
+
 def read(agent: "Agent", args: dict[str, Any]) -> str:
     path = _path(agent, args.get("file_path"))
     if path.is_dir():
@@ -68,8 +90,16 @@ def read(agent: "Agent", args: dict[str, Any]) -> str:
         return f"Directory: {path}\n" + "\n".join(entries[:400])
     if not path.exists():
         return f"ERROR: file tidak ditemukan: {path}"
+    posting = guard.is_posting_path(agent.root, path)
+    if path.suffix.lower() in {".html", ".htm"} and posting:
+        result = guard.guard_html_file(agent.root, path, agent.scratchpad)
+        if result.no_text:
+            return f"ERROR: posting_guard menolak {path}: tidak ada teks ({result.verdict})"
+        return guard.format_for_llm(f"File: {path}", result, max_chars=MAX_READ_CHARS)
     if path.suffix.lower() == ".pdf":
         text = _pdf_text(agent, path)
+        if posting:
+            return _guarded_read(agent, path, text, args)
         heading = f"PDF text layer: {path}\n\n"
         return (heading + text)[:MAX_READ_CHARS]
 
@@ -77,6 +107,8 @@ def read(agent: "Agent", args: dict[str, Any]) -> str:
     if b"\x00" in data[:4096]:
         return f"ERROR: {path} terlihat seperti file biner."
     text = data.decode("utf-8", errors="replace")
+    if posting:
+        return _guarded_read(agent, path, text, args)
     lines = text.splitlines()
     offset = max(int(args.get("offset", 1) or 1), 1)
     limit = args.get("limit")
