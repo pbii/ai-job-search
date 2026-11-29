@@ -51,15 +51,77 @@ window.addEventListener("pageshow", (event) => {
   const backdrop = document.querySelector("[data-sidebar-backdrop]");
   if (!toggle || !sidebar || !backdrop) return;
 
+  const desktop = window.matchMedia("(min-width: 769px)");
+  const STORAGE_KEY = "jobsearch.portal.sidebarCollapsed";
+
+  function readCollapsed() {
+    try {
+      return window.localStorage.getItem(STORAGE_KEY) === "1";
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function storeCollapsed(collapsed) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, collapsed ? "1" : "0");
+    } catch (error) {
+      // Storage can be unavailable (private mode); keep the in-memory state.
+    }
+  }
+
+  let collapsed = readCollapsed();
+
   function setOpen(open) {
     document.body.classList.toggle("drawer-open", open);
     sidebar.classList.toggle("is-open", open);
-    toggle.setAttribute("aria-expanded", String(open));
-    toggle.setAttribute("aria-label", open ? "Tutup navigasi" : "Buka navigasi");
     backdrop.hidden = !open;
+    if (!desktop.matches) {
+      toggle.setAttribute("aria-expanded", String(open));
+      toggle.setAttribute(
+        "aria-label",
+        open ? "Tutup navigasi" : "Buka navigasi"
+      );
+    }
+  }
+
+  function syncLinkTitles(isCollapsed) {
+    sidebar.querySelectorAll(".nav-link").forEach((link) => {
+      const label = link.querySelector(".nav-label");
+      if (!label) return;
+      if (isCollapsed) {
+        link.setAttribute("title", label.textContent.trim());
+      } else {
+        link.removeAttribute("title");
+      }
+    });
+  }
+
+  function applyDesktopState() {
+    if (!desktop.matches) {
+      document.body.classList.remove("sidebar-collapsed");
+      setOpen(false);
+      toggle.setAttribute("aria-expanded", "false");
+      toggle.setAttribute("aria-label", "Buka navigasi");
+      syncLinkTitles(false);
+      return;
+    }
+    document.body.classList.toggle("sidebar-collapsed", collapsed);
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    toggle.setAttribute(
+      "aria-label",
+      collapsed ? "Bentangkan navigasi" : "Ciutkan navigasi"
+    );
+    syncLinkTitles(collapsed);
   }
 
   toggle.addEventListener("click", () => {
+    if (desktop.matches) {
+      collapsed = !collapsed;
+      storeCollapsed(collapsed);
+      applyDesktopState();
+      return;
+    }
     setOpen(!sidebar.classList.contains("is-open"));
   });
   backdrop.addEventListener("click", () => setOpen(false));
@@ -69,7 +131,10 @@ window.addEventListener("pageshow", (event) => {
   sidebar.querySelectorAll("a").forEach((link) => {
     link.addEventListener("click", () => setOpen(false));
   });
-  window.matchMedia("(min-width: 769px)").addEventListener("change", (event) => {
-    if (event.matches) setOpen(false);
+  desktop.addEventListener("change", () => {
+    setOpen(false);
+    applyDesktopState();
   });
+
+  applyDesktopState();
 })();
