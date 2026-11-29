@@ -274,6 +274,134 @@ a:hover {
   color: var(--sidebar-800);
 }
 
+.user-menu {
+  position: relative;
+}
+
+.user-chip {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.3rem 0.7rem 0.3rem 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.user-chip:hover,
+.user-chip[aria-expanded="true"] {
+  border-color: var(--sidebar-700);
+  background: var(--surface-alt);
+}
+
+.user-avatar {
+  display: grid;
+  width: 2.1rem;
+  height: 2.1rem;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sidebar-700);
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.user-chip-label {
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-chip-chevron {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  transition: transform 0.16s ease;
+}
+
+.user-chip[aria-expanded="true"] .user-chip-chevron {
+  transform: rotate(180deg);
+}
+
+.user-menu-panel {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 50;
+  width: min(16rem, calc(100vw - 1.5rem));
+  padding: 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.user-menu-head {
+  margin-bottom: 0.35rem;
+  padding: 0.55rem 0.7rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.user-menu-name {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.user-menu-caption {
+  margin: 0.1rem 0 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.user-menu-list {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.user-menu-item {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  padding: 0.5rem 0.7rem;
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  font-size: 0.86rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.user-menu-item:hover {
+  background: var(--surface-alt);
+  color: var(--ink);
+}
+
+.user-menu-sep {
+  height: 0;
+  margin: 0.35rem 0.2rem;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.user-menu-item--danger {
+  color: var(--danger-ink);
+  font-weight: 600;
+}
+
+.user-menu-item--danger:hover {
+  background: var(--danger-bg);
+  color: var(--danger-ink);
+}
+
 .nav-toggle {
   display: flex;
   width: 2.75rem;
@@ -1133,7 +1261,9 @@ tbody tr:last-child td {
     animation-duration: 2.4s;
   }
 
-  .card--feature {
+  .card--feature,
+  .user-chip,
+  .user-chip-chevron {
     transition: none;
   }
 }
@@ -1145,6 +1275,15 @@ tbody tr:last-child td {
 
   .topbar {
     padding-inline: 0.75rem;
+  }
+
+  .user-chip {
+    gap: 0.25rem;
+    padding: 0.25rem 0.5rem;
+  }
+
+  .user-chip-label {
+    display: none;
   }
 
   .steps li {

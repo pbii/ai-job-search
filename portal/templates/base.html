@@ -107,7 +107,25 @@
       </div>
       <div class="topbar-actions">
         {% if authenticated %}
-        <a class="button button--secondary button--small" href="/logout">Keluar</a>
+        <div class="user-menu" data-user-menu>
+          <button class="user-chip" id="user-chip" type="button" data-user-menu-toggle aria-haspopup="true" aria-expanded="false" aria-controls="user-menu" aria-label="Menu pengguna Administrator">
+            <span class="user-avatar" aria-hidden="true">A</span>
+            <span class="user-chip-label">Administrator</span>
+            <svg class="user-chip-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="user-menu-panel" hidden>
+            <div class="user-menu-head">
+              <p class="user-menu-name">Administrator</p>
+              <p class="user-menu-caption">Portal pribadi</p>
+            </div>
+            <div class="user-menu-list" id="user-menu" role="menu" aria-labelledby="user-chip">
+              <a class="user-menu-item" role="menuitem" tabindex="-1" href="/setup">Profil saya</a>
+              <a class="user-menu-item" role="menuitem" tabindex="-1" href="/settings">Pengaturan</a>
+              <hr class="user-menu-sep">
+              <a class="user-menu-item user-menu-item--danger" role="menuitem" tabindex="-1" href="/logout">Keluar</a>
+            </div>
+          </div>
+        </div>
         {% elif request.url.path != '/login' %}
         <a class="button button--small" href="/login">Masuk</a>
         {% endif %}

@@ -138,3 +138,112 @@ window.addEventListener("pageshow", (event) => {
 
   applyDesktopState();
 })();
+
+(function () {
+  const menu = document.querySelector("[data-user-menu]");
+  if (!menu) return;
+  const toggle = menu.querySelector("[data-user-menu-toggle]");
+  const panel = menu.querySelector(".user-menu-panel");
+  if (!toggle || !panel) return;
+
+  const items = Array.from(menu.querySelectorAll('[role="menuitem"]'));
+  if (!items.length) return;
+
+  let activeIndex = 0;
+
+  function setActive(index) {
+    activeIndex = (index + items.length) % items.length;
+    items.forEach((item, position) => {
+      item.tabIndex = position === activeIndex ? 0 : -1;
+    });
+  }
+
+  function isOpen() {
+    return toggle.getAttribute("aria-expanded") === "true";
+  }
+
+  function open() {
+    panel.hidden = false;
+    toggle.setAttribute("aria-expanded", "true");
+    setActive(activeIndex);
+  }
+
+  function close(restoreFocus) {
+    panel.hidden = true;
+    toggle.setAttribute("aria-expanded", "false");
+    setActive(activeIndex);
+    if (restoreFocus) toggle.focus();
+  }
+
+  toggle.addEventListener("click", () => {
+    if (isOpen()) {
+      close(false);
+    } else {
+      open();
+    }
+  });
+
+  items.forEach((item) => {
+    item.addEventListener("click", () => close(false));
+    item.addEventListener("keydown", (event) => {
+      if (event.key === " " || event.key === "Spacebar") {
+        event.preventDefault();
+        item.click();
+      }
+    });
+  });
+
+  panel.addEventListener("keydown", (event) => {
+    const current = items.indexOf(document.activeElement);
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActive(current < 0 ? 0 : current + 1);
+      items[activeIndex].focus();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActive(current < 0 ? items.length - 1 : current - 1);
+      items[activeIndex].focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      setActive(0);
+      items[0].focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      setActive(items.length - 1);
+      items[items.length - 1].focus();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      close(true);
+    } else if (event.key === "Tab") {
+      event.preventDefault();
+      close(false);
+      toggle.focus();
+    }
+  });
+
+  toggle.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      open();
+      setActive(0);
+      items[0].focus();
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && isOpen() && !panel.contains(document.activeElement)) {
+      close(true);
+    }
+  });
+
+  document.addEventListener("click", (event) => {
+    if (isOpen() && !menu.contains(event.target)) close(false);
+  });
+
+  const navToggle = document.querySelector("[data-nav-toggle]");
+  if (navToggle) {
+    navToggle.addEventListener("click", () => {
+      if (isOpen()) close(false);
+    });
+  }
+})();
