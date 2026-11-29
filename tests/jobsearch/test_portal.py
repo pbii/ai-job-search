@@ -15,6 +15,8 @@ except ModuleNotFoundError:  # pragma: no cover - exercised in minimal installs
     create_app = None  # type: ignore[assignment]
     PORTAL_READY = False
 
+from .helpers import csrf_token, post_csrf
+
 TEST_PASSWORD = "test-password"
 TEST_SECRET = "test-secret"
 
@@ -27,14 +29,17 @@ class PortalTest(unittest.TestCase):
     def setUp(self):
         self.app = create_app(password=TEST_PASSWORD, secret=TEST_SECRET)
         self.client = TestClient(self.app)
+        self.csrf = csrf_token(self.client)
 
     def tearDown(self):
         self.client.close()
 
     def login(self):
-        return self.client.post(
+        return post_csrf(
+            self.client,
             "/login",
-            data={"password": TEST_PASSWORD},
+            self.csrf,
+            {"password": TEST_PASSWORD},
             follow_redirects=False,
         )
 

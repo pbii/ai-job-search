@@ -9,6 +9,7 @@
   <p class="section-copy">Skill portal pencarian dari .claude/skills dan .agents/skills.</p>
   {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
   <form class="apply-form" method="post" action="/portals">
+    {% include "_csrf.html" %}
     <label for="url">URL portal baru</label>
     <input id="url" name="url" type="url" placeholder="https://portal.example/search" required>
     <button class="button" type="submit">Tambah portal</button>

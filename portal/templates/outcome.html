@@ -9,6 +9,7 @@
   <p class="section-copy">Catat hasil lamaran. Tracker diperbarui lewat writer yang sama dengan finalizer CLI.</p>
   {% if message %}<p class="notice" role="status">{{ message }}</p>{% endif %}
   <form class="apply-form" method="post" action="/outcome">
+    {% include "_csrf.html" %}
     <label for="company">Perusahaan</label>
     <input id="company" name="company" required>
     <label for="role">Role</label>

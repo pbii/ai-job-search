@@ -8,6 +8,7 @@
   <h1>Scrape</h1>
   <p class="section-copy">Kandidat dari seen_jobs.json. Jalankan scrape sebagai background job; state ditulis oleh finalizer CLI, bukan oleh halaman ini.</p>
   <form method="post" action="/scrape">
+    {% include "_csrf.html" %}
     <button class="button" type="submit">Jalankan scrape</button>
   </form>
 </section>

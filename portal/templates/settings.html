@@ -15,6 +15,7 @@
 {% if cfg %}
 <section class="section">
   <form class="apply-form" method="post" action="/settings">
+    {% include "_csrf.html" %}
     <label for="base_url">Base URL LLM</label>
     <input id="base_url" name="base_url" value="{{ cfg.llm.base_url }}" required>
     <label for="model">Model</label>
@@ -48,7 +49,8 @@
 <section class="section danger-zone">
   <h2>Danger zone</h2>
   <p class="notice">Reset tidak bisa dibatalkan. Ketik literal <code>RESET</code> dan konfirmasi sekali lagi.</p>
-  <form class="apply-form" method="post" action="/settings/reset" onsubmit="return confirm('Reset data ini? Tindakan tidak bisa dibatalkan.');">
+  <form class="apply-form" method="post" action="/settings/reset" data-confirm="Reset data ini? Tindakan tidak bisa dibatalkan.">
+    {% include "_csrf.html" %}
     <label for="scope">Scope</label>
     <select id="scope" name="scope">
       <option value="profile">profile</option>

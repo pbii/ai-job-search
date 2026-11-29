@@ -10,6 +10,7 @@
   {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
   {% if applications %}
   <form class="apply-form" method="post" action="/interview">
+    {% include "_csrf.html" %}
     <label for="application">Lamaran</label>
     <select id="application" name="application" required>
       {% for row in applications %}

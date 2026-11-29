@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import sys
 
 from .errors import PortalDependencyError, PortalError
 
@@ -43,8 +44,22 @@ def resolve_settings(host: str | None = None, port: int | str | None = None) -> 
     return resolved_host, resolved_port
 
 
+def public_bind_warning(host: str) -> str | None:
+    normalized = host.strip().lower()
+    if normalized in {"0.0.0.0", "::", "0:0:0:0:0:0:0:0", "*", "[::]"}:
+        return (
+            "PERINGATAN: portal di-bind ke "
+            + host
+            + " dan terbuka ke jaringan. Jalankan hanya di belakang reverse proxy + TLS."
+        )
+    return None
+
+
 def serve(host: str | None = None, port: int | str | None = None) -> None:
     resolved_host, resolved_port = resolve_settings(host, port)
+    warning = public_bind_warning(resolved_host)
+    if warning:
+        print(warning, file=sys.stderr)
     require_dependencies()
     from .auth import password_from_env, session_days_from_env
     from .secret import resolve_secret

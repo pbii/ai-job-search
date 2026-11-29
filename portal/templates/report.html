@@ -9,6 +9,7 @@
   <p class="section-copy">Regenerate dashboard HTML dari tracker dan arsip aplikasi menggunakan tools/html_report.py.</p>
   {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
   <form method="post" action="/report">
+    {% include "_csrf.html" %}
     <button class="button" type="submit">Regenerate</button>
   </form>
   {% if report_exists %}

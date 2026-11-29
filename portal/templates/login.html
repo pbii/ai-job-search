@@ -11,6 +11,7 @@
   <p class="form-error" role="alert">{{ error }}</p>
   {% endif %}
   <form class="auth-form" method="post" action="/login">
+    {% include "_csrf.html" %}
     <label for="password">Password</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
     <button class="button" type="submit">Masuk</button>

@@ -45,6 +45,29 @@ class PortalSettingsTest(unittest.TestCase):
                 server.serve(host="127.0.0.1", port=8000)
         self.assertIn("pip install -r portal/requirements.txt", str(raised.exception))
 
+    def test_public_bind_warning(self):
+        for host in ("0.0.0.0", "::", "*", "[::]"):
+            with self.subTest(host=host):
+                warning = server.public_bind_warning(host)
+                self.assertIsNotNone(warning)
+                self.assertIn("terbuka ke jaringan", warning)
+                self.assertIn("reverse proxy + TLS", warning)
+        for host in ("127.0.0.1", "localhost"):
+            with self.subTest(host=host):
+                self.assertIsNone(server.public_bind_warning(host))
+
+    def test_serve_prints_warning_for_public_bind(self):
+        err = io.StringIO()
+        with mock.patch.object(
+            server,
+            "require_dependencies",
+            side_effect=server.PortalDependencyError("stop"),
+        ), contextlib.redirect_stderr(err):
+            with self.assertRaises(server.PortalDependencyError):
+                server.serve(host="0.0.0.0", port=8000)
+        self.assertIn("PERINGATAN", err.getvalue())
+        self.assertIn("reverse proxy + TLS", err.getvalue())
+
     def test_portal_cli_missing_dependency_is_friendly(self):
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.object(

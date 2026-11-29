@@ -26,8 +26,11 @@ from jobsearch.errors import ConfigError
 from jobsearch.repo import find_root
 
 from . import auth, pipeline, profile, state_views
-from .errors import PortalPasswordError
+from .csrf import CSRFMiddleware
+from .errors import PortalPasswordError, UnsafePathError
+from .headers import REPORT_CONTENT_SECURITY_POLICY, SecurityHeadersMiddleware
 from .jobs import JobRunner
+from .paths import DOWNLOAD_DIRS, VERIFY_DIRS, resolve_repo_path
 from .secret import resolve_secret
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -62,6 +65,7 @@ def create_app(
     session_days: int | None = None,
     root: str | Path | None = None,
     config_path: str | Path | None = None,
+    secure_cookies: bool | None = None,
 ) -> FastAPI:
     if password is None:
         password_value = auth.password_from_env()
@@ -74,6 +78,7 @@ def create_app(
         password_value = password
     salt, digest = auth.hash_password(password_value)
     days = auth.session_days_from_env(session_days)
+    secure_cookie_flag = auth.secure_cookies_from_env(secure_cookies)
     secret_value = secret if secret and secret.strip() else resolve_secret()
     root_value = Path(root).expanduser().resolve() if root is not None else find_root()
 
@@ -82,6 +87,7 @@ def create_app(
     app.state.password_salt = salt
     app.state.password_hash = digest
     app.state.session_days = days
+    app.state.secure_cookies = secure_cookie_flag
     app.state.root = root_value
     app.state.config_path = (
         Path(config_path).expanduser()
@@ -117,14 +123,16 @@ def create_app(
         )
 
     app.add_middleware(RequireLoginMiddleware)
+    app.add_middleware(CSRFMiddleware)
     app.add_middleware(
         SessionMiddleware,
         secret_key=secret_value,
         session_cookie="jobsearch_session",
         max_age=days * 86400,
         same_site="lax",
-        https_only=False,
+        https_only=secure_cookie_flag,
     )
+    app.add_middleware(SecurityHeadersMiddleware)
 
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request) -> HTMLResponse:
@@ -201,6 +209,8 @@ def create_app(
     def setup_profile(file: str = Form(""), content: str = Form("")) -> RedirectResponse:
         try:
             message = profile.save_profile(app.state.root, file, content)
+        except UnsafePathError as exc:
+            raise HTTPException(status_code=404, detail="file not found") from exc
         except ValueError as exc:
             return RedirectResponse(
                 f"/setup?edit={quote(file)}&error={quote(str(exc))}",
@@ -552,10 +562,16 @@ def create_app(
 
     @app.get("/report/view")
     def report_view() -> FileResponse:
-        target = state_views.safe_download_path(app.state.root, pipeline.REPORT_PATH)
+        target = resolve_repo_path(
+            app.state.root, pipeline.REPORT_PATH, allowed_files=(pipeline.REPORT_PATH,)
+        )
         if target is None:
             raise HTTPException(status_code=404, detail="report not found")
-        return FileResponse(target, media_type="text/html")
+        return FileResponse(
+            target,
+            media_type="text/html",
+            headers={"Content-Security-Policy": REPORT_CONTENT_SECURITY_POLICY},
+        )
 
     @app.get("/salary", response_class=HTMLResponse)
     def salary_page(request: Request, error: str | None = None) -> HTMLResponse:
@@ -618,7 +634,9 @@ def create_app(
                 if total == 0:
                     raise HTTPException(status_code=400, detail="File kosong.")
             elif existing:
-                target = state_views.safe_pdf_path(app.state.root, existing)
+                target = resolve_repo_path(
+                    app.state.root, existing, allowed_dirs=VERIFY_DIRS
+                )
                 if target is None:
                     raise HTTPException(status_code=404, detail="PDF tidak ditemukan.")
             else:
@@ -699,7 +717,7 @@ def create_app(
 
     @app.get("/download")
     def download(path: str = Query("")) -> FileResponse:
-        target = state_views.safe_download_path(app.state.root, path)
+        target = resolve_repo_path(app.state.root, path, allowed_dirs=DOWNLOAD_DIRS)
         if target is None:
             raise HTTPException(status_code=404, detail="file not found")
         return FileResponse(target, filename=target.name)

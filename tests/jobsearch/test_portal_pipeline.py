@@ -23,10 +23,13 @@ from jobsearch.agent_tools import web
 
 from .helpers import (
     COMMAND_PROMPTS,
+    REPO_ROOT,
     ScriptedProvider,
     assistant_call,
     copy_tools,
+    csrf_token,
     make_repo,
+    post_csrf,
 )
 
 PASSWORD = "pipeline-password"
@@ -121,6 +124,7 @@ class PortalPipelineTest(unittest.TestCase):
             config_path=self.config,
         )
         self.client = TestClient(self.app)
+        self.csrf = csrf_token(self.client)
         self.login()
 
     def tearDown(self):
@@ -128,13 +132,13 @@ class PortalPipelineTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def login(self):
-        response = self.client.post(
-            "/login", data={"password": PASSWORD}, follow_redirects=False
+        response = post_csrf(
+            self.client, "/login", self.csrf, {"password": PASSWORD}, follow_redirects=False
         )
         self.assertEqual(response.status_code, 303)
 
     def submit_and_wait(self, path, data=None, timeout=8):
-        response = self.client.post(path, data=data or {}, follow_redirects=False)
+        response = post_csrf(self.client, path, self.csrf, data=data or {}, follow_redirects=False)
         self.assertEqual(response.status_code, 303)
         job = job_id(response.headers["location"])
         deadline = time.monotonic() + timeout
@@ -348,8 +352,12 @@ class PortalPipelineTest(unittest.TestCase):
             page = self.client.get(f"/scrape?job={job}")
             self.assertEqual(page.status_code, 200)
             self.assertIn(f'data-job-id="{job}"', page.text)
-            self.assertIn("/api/jobs/", page.text)
-            self.assertIn("setTimeout", page.text)
+            self.assertIn("static/job.js", page.text)
+            script = (REPO_ROOT / "portal" / "static" / "job.js").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn("/api/jobs/", script)
+            self.assertIn("setTimeout", script)
         finally:
             release.set()
 

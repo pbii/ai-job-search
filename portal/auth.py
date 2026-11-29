@@ -116,3 +116,16 @@ class LoginRateLimiter:
     def reset(self, key: str) -> None:
         with self._lock:
             self._failures.pop(key, None)
+
+
+def secure_cookies_from_env(value: bool | str | None = None) -> bool:
+    if value is None:
+        value = os.environ.get("JOBSEARCH_PORTAL_SECURE_COOKIES", "false")
+    if isinstance(value, bool):
+        return value
+    lowered = str(value).strip().lower()
+    if lowered in {"1", "true", "yes", "on"}:
+        return True
+    if lowered in {"0", "false", "no", "off", ""}:
+        return False
+    raise PortalError("JOBSEARCH_PORTAL_SECURE_COOKIES harus boolean")

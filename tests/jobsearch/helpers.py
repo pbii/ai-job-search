@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -140,3 +141,19 @@ def run_cli(root, config_path, command, replies, extra=None):
             ]
         )
     return code, out.getvalue(), err.getvalue(), provider
+
+
+def csrf_token(client, path="/login"):
+    response = client.get(path)
+    match = re.search(r'name="csrf_token" value="([^"]+)"', response.text)
+    if not match:
+        raise AssertionError(
+            f"CSRF token tidak ditemukan di {path} (status {response.status_code})"
+        )
+    return match.group(1)
+
+
+def post_csrf(client, path, token, data=None, **kwargs):
+    values = dict(data or {})
+    values["csrf_token"] = token
+    return client.post(path, data=values, **kwargs)

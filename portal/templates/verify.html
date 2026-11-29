@@ -9,6 +9,7 @@
   <p class="section-copy">Verifikasi halaman dan text layer PDF dengan tools/verify_pdf.py + verify_layout.py.</p>
   {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
   <form class="apply-form" method="post" action="/verify" enctype="multipart/form-data">
+    {% include "_csrf.html" %}
     <label for="upload">Upload PDF (maks 10 MB)</label>
     <input id="upload" name="upload" type="file" accept="application/pdf,.pdf">
     <label for="existing">Atau pilih PDF dari repo</label>

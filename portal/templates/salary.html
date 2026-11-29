@@ -9,6 +9,7 @@
   <p class="section-copy">Cari benchmark gaji dari data lokal Anda.</p>
   {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
   <form class="apply-form" method="post" action="/salary">
+    {% include "_csrf.html" %}
     <label for="company">Perusahaan</label>
     <input id="company" name="company" required>
     <label for="city">Kota (opsional)</label>

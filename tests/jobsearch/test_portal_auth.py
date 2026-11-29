@@ -15,6 +15,8 @@ except ModuleNotFoundError:  # pragma: no cover
     PortalPasswordError = RuntimeError  # type: ignore[assignment]
     PORTAL_READY = False
 
+from .helpers import csrf_token, post_csrf
+
 PASSWORD = "correct-horse-battery-staple"
 SECRET = "test-session-secret"
 
@@ -27,6 +29,7 @@ class PortalAuthTest(unittest.TestCase):
     def setUp(self):
         self.app = create_app(password=PASSWORD, secret=SECRET)
         self.client = TestClient(self.app)
+        self.csrf = csrf_token(self.client)
 
     def tearDown(self):
         self.client.close()
@@ -43,8 +46,7 @@ class PortalAuthTest(unittest.TestCase):
         self.assertIn('action="/login"', response.text)
 
     def test_wrong_password_shows_error_without_session(self):
-        response = self.client.post(
-            "/login",
+        response = post_csrf(self.client, "/login", self.csrf,
             data={"password": "wrong-password"},
             follow_redirects=False,
         )
@@ -56,8 +58,7 @@ class PortalAuthTest(unittest.TestCase):
         self.assertEqual(dashboard.headers["location"], "/login")
 
     def test_correct_password_sets_session_cookie_and_dashboard(self):
-        response = self.client.post(
-            "/login",
+        response = post_csrf(self.client, "/login", self.csrf,
             data={"password": PASSWORD},
             follow_redirects=False,
         )
@@ -72,7 +73,7 @@ class PortalAuthTest(unittest.TestCase):
         self.assertIn("Dashboard", dashboard.text)
 
     def test_logout_clears_session(self):
-        self.client.post("/login", data={"password": PASSWORD})
+        post_csrf(self.client, "/login", self.csrf, data={"password": PASSWORD})
         response = self.client.get("/logout", follow_redirects=False)
         self.assertEqual(response.status_code, 303)
         self.assertEqual(response.headers["location"], "/")
@@ -82,14 +83,12 @@ class PortalAuthTest(unittest.TestCase):
 
     def test_six_failed_logins_are_rate_limited(self):
         for attempt in range(5):
-            response = self.client.post(
-                "/login",
+            response = post_csrf(self.client, "/login", self.csrf,
                 data={"password": "wrong-password"},
                 follow_redirects=False,
             )
             self.assertEqual(response.status_code, 200, f"attempt {attempt + 1}")
-        blocked = self.client.post(
-            "/login",
+        blocked = post_csrf(self.client, "/login", self.csrf,
             data={"password": "wrong-password"},
             follow_redirects=False,
         )
@@ -98,15 +97,16 @@ class PortalAuthTest(unittest.TestCase):
 
     def test_success_resets_failed_login_counter(self):
         for _ in range(4):
-            self.client.post("/login", data={"password": "wrong-password"})
-        success = self.client.post(
-            "/login", data={"password": PASSWORD}, follow_redirects=False
+            post_csrf(self.client, "/login", self.csrf, data={"password": "wrong-password"})
+        success = post_csrf(self.client, "/login", self.csrf,
+            data={"password": PASSWORD}, follow_redirects=False
         )
         self.assertEqual(success.status_code, 303)
         self.client.get("/logout")
+        self.csrf = csrf_token(self.client)
         for attempt in range(5):
-            response = self.client.post(
-                "/login", data={"password": "wrong-password"}, follow_redirects=False
+            response = post_csrf(self.client, "/login", self.csrf,
+                data={"password": "wrong-password"}, follow_redirects=False
             )
             self.assertEqual(response.status_code, 200, f"attempt {attempt + 1}")
 
@@ -136,8 +136,8 @@ class PortalAuthTest(unittest.TestCase):
         handler = Capture()
         logger.addHandler(handler)
         try:
-            response = self.client.post(
-                "/login", data={"password": PASSWORD + "-wrong"}, follow_redirects=False
+            response = post_csrf(self.client, "/login", self.csrf,
+                data={"password": PASSWORD + "-wrong"}, follow_redirects=False
             )
         finally:
             logger.removeHandler(handler)
@@ -160,8 +160,12 @@ class PortalAuthTest(unittest.TestCase):
         app = create_app(password=PASSWORD, secret=SECRET, session_days=1)
         client = TestClient(app)
         try:
-            response = client.post(
-                "/login", data={"password": PASSWORD}, follow_redirects=False
+            response = post_csrf(
+                client,
+                "/login",
+                csrf_token(client),
+                {"password": PASSWORD},
+                follow_redirects=False,
             )
             cookie = response.headers.get("set-cookie", "").lower()
             self.assertIn("max-age=86400", cookie)

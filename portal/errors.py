@@ -17,3 +17,7 @@ class PortalPasswordError(PortalError):
 
 class PortalSecretError(PortalError):
     pass
+
+
+class UnsafePathError(ValueError):
+    pass

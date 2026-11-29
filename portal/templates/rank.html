@@ -8,6 +8,7 @@
   <h1>Rank</h1>
   <p class="section-copy">Skor dan veto dari scoring deterministik. Jalankan rank sebagai background job; hasil disimpan lewat rank_state.</p>
   <form method="post" action="/rank">
+    {% include "_csrf.html" %}
     <button class="button" type="submit">Jalankan rank</button>
   </form>
 </section>

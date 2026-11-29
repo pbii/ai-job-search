@@ -10,6 +10,7 @@
   <p class="notice">Lamaran dikirim manual oleh Anda. Portal ini tidak memiliki tombol kirim otomatis dan tidak mengirim email atau aplikasi apa pun.</p>
   {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
   <form class="apply-form" method="post" action="/apply">
+    {% include "_csrf.html" %}
     <label for="url">URL posting</label>
     <input id="url" name="url" type="url" placeholder="https://..." required>
     <button class="button" type="submit">Jalankan apply</button>

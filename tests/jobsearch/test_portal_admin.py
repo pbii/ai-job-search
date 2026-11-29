@@ -24,7 +24,7 @@ from jobsearch.cli import CommandExecution
 from portal import pipeline
 from .helpers import ScriptedProvider, assistant_call
 
-from .helpers import make_repo
+from .helpers import csrf_token, post_csrf, make_repo
 
 PASSWORD = "admin-password"
 SECRET = "admin-secret"
@@ -82,7 +82,8 @@ class PortalAdminTest(unittest.TestCase):
             config_path=self.config,
         )
         self.client = TestClient(self.app)
-        self.client.post("/login", data={"password": PASSWORD})
+        self.csrf = csrf_token(self.client)
+        post_csrf(self.client, "/login", self.csrf, {"password": PASSWORD})
 
     def tearDown(self):
         self.client.close()
@@ -108,8 +109,7 @@ class PortalAdminTest(unittest.TestCase):
         self.assertIn("English", page.text)
 
         content = "# Profile\n\n### Languages\n\n" + LANGUAGES
-        response = self.client.post(
-            "/setup/profile",
+        response = post_csrf(self.client, "/setup/profile", self.csrf,
             data={"file": "CLAUDE.md", "content": content},
             follow_redirects=False,
         )
@@ -121,18 +121,16 @@ class PortalAdminTest(unittest.TestCase):
         )
 
         before = (self.root / "CLAUDE.md").read_text()
-        rejected = self.client.post(
-            "/setup/profile",
+        rejected = post_csrf(self.client, "/setup/profile", self.csrf,
             data={"file": "../README.md", "content": "bad"},
             follow_redirects=True,
         )
-        self.assertEqual(rejected.status_code, 200)
+        self.assertEqual(rejected.status_code, 404)
         self.assertEqual((self.root / "CLAUDE.md").read_text(), before)
 
     def test_settings_invalid_keeps_config(self):
         before = self.config.read_bytes()
-        response = self.client.post(
-            "/settings",
+        response = post_csrf(self.client, "/settings", self.csrf,
             data={
                 "base_url": "https://api.openai.com/v1",
                 "model": "gpt-4o-mini",
@@ -148,8 +146,7 @@ class PortalAdminTest(unittest.TestCase):
         self.assertIn("send_temperature", response.text)
 
     def test_settings_valid_saves_and_doctor_runs(self):
-        response = self.client.post(
-            "/settings",
+        response = post_csrf(self.client, "/settings", self.csrf,
             data={
                 "base_url": "https://example.test/v1",
                 "model": "model-x",
@@ -173,8 +170,7 @@ class PortalAdminTest(unittest.TestCase):
 
     def test_reset_requires_literal_confirmation(self):
         before = (self.root / "CLAUDE.md").read_text()
-        response = self.client.post(
-            "/settings/reset",
+        response = post_csrf(self.client, "/settings/reset", self.csrf,
             data={"scope": "profile", "confirm": "reset"},
         )
         self.assertEqual(response.status_code, 400)
@@ -205,8 +201,7 @@ class PortalAdminTest(unittest.TestCase):
         ), mock.patch(
             "jobsearch.cli.OpenAICompatibleProvider", side_effect=lambda cfg: provider
         ):
-            response = self.client.post(
-                "/settings/reset",
+            response = post_csrf(self.client, "/settings/reset", self.csrf,
                 data={"scope": "documents", "confirm": "RESET"},
                 follow_redirects=False,
             )

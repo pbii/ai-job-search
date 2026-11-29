@@ -27,7 +27,9 @@ from .helpers import (
     ScriptedProvider,
     assistant_call,
     copy_tools,
+    csrf_token,
     make_repo,
+    post_csrf,
 )
 
 PASSWORD = "tracking-password"
@@ -90,7 +92,8 @@ class PortalTrackingTest(unittest.TestCase):
             config_path=self.config,
         )
         self.client = TestClient(self.app)
-        self.client.post("/login", data={"password": PASSWORD})
+        self.csrf = csrf_token(self.client)
+        post_csrf(self.client, "/login", self.csrf, {"password": PASSWORD})
 
     def tearDown(self):
         self.client.close()
@@ -114,8 +117,7 @@ class PortalTrackingTest(unittest.TestCase):
 
     def test_outcome_updates_tracker(self):
         seed_application(self.root)
-        response = self.client.post(
-            "/outcome",
+        response = post_csrf(self.client, "/outcome", self.csrf,
             data={
                 "company": "Acme",
                 "role": "ML Engineer",
@@ -134,7 +136,7 @@ class PortalTrackingTest(unittest.TestCase):
 
     def test_report_regenerate_and_view(self):
         seed_application(self.root)
-        response = self.client.post("/report", follow_redirects=False)
+        response = post_csrf(self.client, "/report", self.csrf, follow_redirects=False)
         self.assertEqual(response.status_code, 303)
         self.assertEqual(response.headers["location"], "/report/view")
         report = self.root / "reports" / "application-dashboard.html"
@@ -150,8 +152,8 @@ class PortalTrackingTest(unittest.TestCase):
         self.assertIn("Kota (opsional)", page.text)
         self.assertNotIn('for="role"', page.text)
 
-        response = self.client.post(
-            "/salary", data={"company": "Acme", "city": "Jakarta"}
+        response = post_csrf(self.client, "/salary", self.csrf,
+            data={"company": "Acme", "city": "Jakarta"}
         )
         self.assertEqual(response.status_code, 200)
         self.assertIn("Data gaji belum ada", response.text)
@@ -175,8 +177,8 @@ class PortalTrackingTest(unittest.TestCase):
             ),
             encoding="utf-8",
         )
-        response = self.client.post(
-            "/salary", data={"company": "Acme", "city": "Jakarta"}
+        response = post_csrf(self.client, "/salary", self.csrf,
+            data={"company": "Acme", "city": "Jakarta"}
         )
         self.assertEqual(response.status_code, 200)
         self.assertIn("Acme", response.text)
@@ -186,24 +188,22 @@ class PortalTrackingTest(unittest.TestCase):
         (self.root / "cv").mkdir(exist_ok=True)
         (self.root / "cv" / "dummy.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
 
-        existing = self.client.post("/verify", data={"existing": "cv/dummy.pdf"})
+        existing = post_csrf(self.client, "/verify", self.csrf, data={"existing": "cv/dummy.pdf"})
         self.assertEqual(existing.status_code, 200)
         self.assertIn("Hasil verifikasi", existing.text)
 
-        upload = self.client.post(
-            "/verify",
+        upload = post_csrf(self.client, "/verify", self.csrf,
             files={"upload": ("dummy.pdf", b"%PDF-1.4\n%%EOF\n", "application/pdf")},
         )
         self.assertEqual(upload.status_code, 200)
         self.assertIn("Hasil verifikasi", upload.text)
 
-        bad_upload = self.client.post(
-            "/verify",
+        bad_upload = post_csrf(self.client, "/verify", self.csrf,
             files={"upload": ("bad.exe", b"MZ", "application/octet-stream")},
         )
         self.assertEqual(bad_upload.status_code, 400)
 
-        traversal = self.client.post("/verify", data={"existing": "../README.md"})
+        traversal = post_csrf(self.client, "/verify", self.csrf, data={"existing": "../README.md"})
         self.assertEqual(traversal.status_code, 404)
 
     def test_interview_job_generates_prep_pack(self):
@@ -226,8 +226,7 @@ class PortalTrackingTest(unittest.TestCase):
         ), mock.patch(
             "jobsearch.cli.OpenAICompatibleProvider", side_effect=lambda cfg: provider
         ):
-            response = self.client.post(
-                "/interview",
+            response = post_csrf(self.client, "/interview", self.csrf,
                 data={"application": "0", "stage": "technical"},
                 follow_redirects=False,
             )

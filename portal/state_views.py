@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 from jobsearch import tracker, workflow_state
 from jobsearch.errors import JobSearchError
 
 PIPELINE_KEYS = ("new", "ranked", "shortlisted")
 APPLICATION_KEYS = ("applied", "interview", "offer", "hired", "rejected", "no_response")
-DOWNLOAD_DIRS = ("cv", "cover_letters", "documents", "reports")
 
 
 def load_seen(root: Path) -> dict:
@@ -114,25 +113,6 @@ def rank_rows(root: Path, shortlisted_only: bool = False) -> list[dict]:
     return rows
 
 
-def safe_download_path(root: Path, raw_path: str) -> Path | None:
-    if not raw_path or raw_path.startswith(("/", "\\")):
-        return None
-    if ".." in PurePosixPath(raw_path).parts:
-        return None
-    try:
-        candidate = (root / raw_path).resolve()
-    except OSError:
-        return None
-    for directory in DOWNLOAD_DIRS:
-        try:
-            base = (root / directory).resolve()
-        except OSError:
-            continue
-        if candidate.is_relative_to(base) and candidate.is_file():
-            return candidate
-    return None
-
-
 def tracker_applications(root: Path) -> list[dict]:
     rows = load_tracker_rows(root)
     rows.sort(
@@ -165,25 +145,6 @@ def pdf_options(root: Path) -> list[dict]:
                 }
             )
     return options
-
-
-def safe_pdf_path(root: Path, raw_path: str) -> Path | None:
-    if not raw_path or raw_path.startswith(("/", "\\")):
-        return None
-    if ".." in PurePosixPath(raw_path).parts:
-        return None
-    try:
-        candidate = (root / raw_path).resolve()
-    except OSError:
-        return None
-    for directory in ("cv", "cover_letters"):
-        try:
-            base = (root / directory).resolve()
-        except OSError:
-            continue
-        if candidate.is_relative_to(base) and candidate.is_file():
-            return candidate
-    return None
 
 
 def portal_skills(root: Path) -> list[dict]:

@@ -9,6 +9,7 @@
   <p class="section-copy">Template CV/cover letter yang terdaftar di templates/*/*/TEMPLATE.md.</p>
   {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
   <form class="apply-form" method="post" action="/templates">
+    {% include "_csrf.html" %}
     <label for="name">Nama template</label>
     <input id="name" name="name" placeholder="awesome-cv" required>
     <label for="type">Tipe</label>

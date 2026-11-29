@@ -8,6 +8,9 @@ from types import SimpleNamespace
 from jobsearch import scoring
 from jobsearch.agent_tools import files
 
+from .errors import UnsafePathError
+from .paths import resolve_repo_path
+
 PROFILE_PATHS = (
     "CLAUDE.md",
     ".claude/skills/job-application-assistant/01-candidate-profile.md",
@@ -45,14 +48,17 @@ def _write(root: Path, relative: str, content: str) -> None:
 
 def save_profile(root: Path, relative: str, content: str) -> str:
     if relative not in PROFILE_PATHS:
-        raise ValueError("Hanya file profil yang diizinkan yang bisa diedit.")
+        raise UnsafePathError("Hanya file profil yang diizinkan yang bisa diedit.")
+    path = resolve_repo_path(
+        root,
+        relative,
+        allowed_files=PROFILE_PATHS,
+        must_exist=False,
+    )
+    if path is None:
+        raise UnsafePathError("Path profil tidak diizinkan.")
     if not content.strip():
         raise ValueError("Isi profil tidak boleh kosong.")
-    path = (root / relative).resolve()
-    try:
-        path.relative_to(root.resolve())
-    except ValueError as exc:
-        raise ValueError("Path profil di luar repo.") from exc
     try:
         old_text = path.read_text(encoding="utf-8")
     except OSError:

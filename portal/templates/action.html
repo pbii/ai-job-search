@@ -8,6 +8,7 @@
   <h1>{{ title }}</h1>
   <p class="section-copy">{{ description }}</p>
   <form method="post" action="{{ action }}">
+    {% include "_csrf.html" %}
     <button class="button" type="submit">Jalankan {{ title|lower }}</button>
   </form>
   <p class="source-note">Jika command membutuhkan jawaban interaktif, jalankan command terkait dari terminal.</p>
