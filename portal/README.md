@@ -91,6 +91,14 @@ Portal modules:
 - `secret.py` resolves or creates the session secret.
 - `server.py` handles startup, dependency checks, and bind warnings.
 
+## Live LLM smoke test
+
+The portal exercises the same CLI workflows with deterministic tests. To verify
+the real provider path for scrape → rank → apply against one posting without
+changing the working repo, use the manual procedure in
+[../docs/live-smoke-test.md](../docs/live-smoke-test.md). It costs real tokens and
+is not run by CI.
+
 ## Security defaults
 
 Binding to `0.0.0.0`, `::`, or `*` prints an explicit warning at startup. Do not

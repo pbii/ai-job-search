@@ -210,6 +210,8 @@ jobsearch apply https://boards.greenhouse.io/acme/jobs/1234567
 
 `jobsearch init` asks for an OpenAI-compatible base URL/model; the API key is read from the environment variable named in the generated config. Full command, provider, and configuration reference: [jobsearch/README.md](jobsearch/README.md).
 
+To verify the real LLM path end to end with one posting (scrape → rank → apply) without touching your working state, follow [docs/live-smoke-test.md](docs/live-smoke-test.md). It uses a real provider and costs tokens; CI does not run it.
+
 ## Commands
 
 `/setup`, `/scrape`, and `/apply` form the core workflow. Ten more commands extend it once your profile is in place.
