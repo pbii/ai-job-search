@@ -168,6 +168,24 @@ class PortalAdminTest(unittest.TestCase):
         self.assertEqual(cfg.search.fallback_providers, ["tavily", "duckduckgo"])
         self.assertIn("Status:", response.text)
 
+    def test_settings_doctor_shows_in_process_output(self):
+        response = self.client.get("/settings")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Doctor", response.text)
+        self.assertIn("Python &gt;= 3.11", response.text)
+        self.assertIn("Status:", response.text)
+
+    def test_settings_doctor_import_failure_shows_install_hint(self):
+        with mock.patch(
+            "portal.pipeline.importlib.import_module",
+            side_effect=ModuleNotFoundError("No module named 'jobsearch'"),
+        ):
+            response = self.client.get("/settings")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(pipeline.DOCTOR_MISSING_MESSAGE, response.text)
+        self.assertNotIn("No module named 'jobsearch'", response.text)
+        self.assertNotIn("Traceback", response.text)
+
     def test_reset_requires_literal_confirmation(self):
         before = (self.root / "CLAUDE.md").read_text()
         response = post_csrf(self.client, "/settings/reset", self.csrf,

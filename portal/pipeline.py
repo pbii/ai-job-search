@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import subprocess
-import sys
+import contextlib
+import importlib
+import io
 from types import SimpleNamespace
 from typing import Any
 
@@ -21,6 +22,10 @@ SALARY_NO_DATA = (
 INTERACTIVE_HINT = (
     "Command ini membutuhkan jawaban interaktif. Jalankan command terkait dari "
     "terminal, misalnya `jobsearch setup`; portal tidak bisa menjawab prompt interaktif."
+)
+DOCTOR_MISSING_MESSAGE = (
+    "Paket jobsearch belum terpasang di environment portal ini. Jalankan: "
+    "pip install -e . dari root repo, lalu muat ulang halaman."
 )
 
 
@@ -248,19 +253,30 @@ def run_reset(state: Any, scope: str, log) -> dict:
 
 
 def run_doctor(state: Any) -> dict:
-    command = [sys.executable, "-m", "jobsearch", "--root", str(state.root)]
-    if getattr(state, "config_path", None):
-        command.extend(["--config", str(state.config_path)])
-    command.append("doctor")
-    result = subprocess.run(
-        command,
-        cwd=str(state.root),
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
+    try:
+        doctor_module = importlib.import_module("jobsearch.doctor")
+    except (ImportError, ModuleNotFoundError):
+        return {
+            "returncode": 1,
+            "stdout": DOCTOR_MISSING_MESSAGE,
+            "stderr": "",
+        }
+
+    out, err = io.StringIO(), io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = doctor_module.run(
+                root=state.root,
+                config_path=getattr(state, "config_path", None),
+            )
+    except Exception as exc:  # noqa: BLE001 - show a safe message, not a traceback
+        return {
+            "returncode": 1,
+            "stdout": f"Doctor gagal dijalankan: {type(exc).__name__}",
+            "stderr": "",
+        }
     return {
-        "returncode": result.returncode,
-        "stdout": result.stdout or "",
-        "stderr": result.stderr or "",
+        "returncode": code,
+        "stdout": out.getvalue(),
+        "stderr": err.getvalue(),
     }
