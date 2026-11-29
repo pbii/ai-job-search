@@ -10,9 +10,14 @@
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/portals">
     {% include "_csrf.html" %}
-    <label for="url">URL portal baru</label>
-    <input id="url" name="url" type="url" placeholder="https://portal.example/search" required>
-    <button class="button" type="submit">Tambah portal</button>
+    <div class="field field--wide">
+      <label for="url">Alamat halaman portal <span class="field-flag">wajib</span></label>
+      <input id="url" name="url" type="url" placeholder="https://portal.example/search" required aria-describedby="url-help">
+      <p class="field-help" id="url-help">Tempel URL halaman pencarian portal.</p>
+    </div>
+    <div class="form-actions">
+      <button class="button" type="submit" data-busy-label="Menambahkan portal…">Tambah portal</button>
+    </div>
   </form>
 </section>
 

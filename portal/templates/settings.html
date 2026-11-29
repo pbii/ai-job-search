@@ -6,64 +6,114 @@
 {% block content %}
 <section class="page-head">
   <p class="eyebrow">Setup & admin</p>
-  <p class="section-copy">Konfigurasi LLM dan pencarian. Perubahan divalidasi dengan aturan Config yang sama.</p>
+  <p class="section-copy">Atur koneksi model dan sumber pencarian. Perubahan divalidasi dengan aturan konfigurasi yang sama seperti CLI.</p>
   {% if message %}<p class="alert alert--info" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
-  {% if config_error %}<p class="alert alert--error">Config error: {{ config_error }}</p>{% endif %}
+  {% if config_error %}<p class="alert alert--error" role="alert">Konfigurasi belum bisa dibaca: {{ config_error }}</p>{% endif %}
 </section>
 
 {% if cfg %}
 <section class="section card">
   <form class="form" method="post" action="/settings">
     {% include "_csrf.html" %}
-    <label for="base_url">Base URL LLM</label>
-    <input id="base_url" name="base_url" value="{{ cfg.llm.base_url }}" required>
-    <label for="model">Model</label>
-    <input id="model" name="model" value="{{ cfg.llm.model }}" required>
-    <label for="send_temperature">Kirim temperature</label>
-    <select id="send_temperature" name="send_temperature">
-      <option value="true" {% if cfg.llm.send_temperature %}selected{% endif %}>true</option>
-      <option value="false" {% if not cfg.llm.send_temperature %}selected{% endif %}>false</option>
-    </select>
-    <label for="send_max_tokens">Kirim max_tokens</label>
-    <select id="send_max_tokens" name="send_max_tokens">
-      <option value="true" {% if cfg.llm.send_max_tokens %}selected{% endif %}>true</option>
-      <option value="false" {% if not cfg.llm.send_max_tokens %}selected{% endif %}>false</option>
-    </select>
-    <label for="max_completion_tokens">max_completion_tokens (opsional)</label>
-    <input id="max_completion_tokens" name="max_completion_tokens" value="{{ cfg.llm.max_completion_tokens or '' }}">
-    <label for="provider">Search provider</label>
-    <input id="provider" name="provider" value="{{ cfg.search.provider }}" required>
-    <label for="fallback_providers">Fallback providers (pisah koma)</label>
-    <input id="fallback_providers" name="fallback_providers" value="{{ cfg.search.fallback_providers|join(', ') }}">
-    <button class="button" type="submit">Simpan konfigurasi</button>
+    <fieldset>
+      <legend>Koneksi model</legend>
+      <p class="fieldset-copy">Server model yang dipakai untuk scrape, rank, dan apply.</p>
+      <div class="field field--wide">
+        <label for="base_url">Alamat server model <span class="field-flag">wajib</span></label>
+        <input id="base_url" name="base_url" value="{{ cfg.llm.base_url }}" required aria-describedby="base_url-help">
+        <p class="field-help" id="base_url-help">Alamat endpoint yang kompatibel dengan OpenAI, misalnya https://api.openai.com/v1.</p>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <label for="model">Nama model <span class="field-flag">wajib</span></label>
+          <input id="model" name="model" value="{{ cfg.llm.model }}" required aria-describedby="model-help">
+          <p class="field-help" id="model-help">Contoh: gpt-4o-mini.</p>
+        </div>
+        <div class="field field--short">
+          <label for="max_completion_tokens">Batas token jawaban (opsional)</label>
+          <input id="max_completion_tokens" name="max_completion_tokens" inputmode="numeric" value="{{ cfg.llm.max_completion_tokens or '' }}" aria-describedby="max_completion_tokens-help">
+          <p class="field-help" id="max_completion_tokens-help">Isi angka bulat; kosongkan untuk memakai default server.</p>
+        </div>
+      </div>
+      <div class="field-grid">
+        <div class="field field--short">
+          <label for="send_temperature">Gunakan pengaturan suhu <span class="field-flag">wajib</span></label>
+          <select id="send_temperature" name="send_temperature" aria-describedby="send_temperature-help">
+            <option value="true" {% if cfg.llm.send_temperature %}selected{% endif %}>Aktif</option>
+            <option value="false" {% if not cfg.llm.send_temperature %}selected{% endif %}>Nonaktif</option>
+          </select>
+          <p class="field-help" id="send_temperature-help">Aktifkan jika server model mendukung pengaturan suhu.</p>
+        </div>
+        <div class="field field--short">
+          <label for="send_max_tokens">Batasi panjang jawaban <span class="field-flag">wajib</span></label>
+          <select id="send_max_tokens" name="send_max_tokens" aria-describedby="send_max_tokens-help">
+            <option value="true" {% if cfg.llm.send_max_tokens %}selected{% endif %}>Aktif</option>
+            <option value="false" {% if not cfg.llm.send_max_tokens %}selected{% endif %}>Nonaktif</option>
+          </select>
+          <p class="field-help" id="send_max_tokens-help">Kirim batas panjang jawaban ke server model.</p>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Pencarian</legend>
+      <p class="fieldset-copy">Sumber pencarian web yang dipakai saat mencari lowongan baru.</p>
+      <div class="field-grid">
+        <div class="field">
+          <label for="provider">Sumber pencarian <span class="field-flag">wajib</span></label>
+          <input id="provider" name="provider" value="{{ cfg.search.provider }}" required aria-describedby="provider-help">
+          <p class="field-help" id="provider-help">Contoh: duckduckgo, brave, tavily.</p>
+        </div>
+        <div class="field">
+          <label for="fallback_providers">Sumber cadangan (opsional)</label>
+          <input id="fallback_providers" name="fallback_providers" value="{{ cfg.search.fallback_providers|join(', ') }}" aria-describedby="fallback_providers-help">
+          <p class="field-help" id="fallback_providers-help">Pisahkan beberapa nama dengan koma; dicoba jika sumber utama gagal.</p>
+        </div>
+      </div>
+    </fieldset>
+
+    <div class="form-actions">
+      <button class="button" type="submit" data-busy-label="Menyimpan…">Simpan konfigurasi</button>
+    </div>
   </form>
 </section>
 {% endif %}
 
 <section class="section card">
   <div class="card-head">
-    <h2>Doctor</h2>
+    <h2>Pemeriksaan sistem</h2>
+    <span class="badge" data-status="{% if doctor.returncode == 0 %}configured{% else %}rejected{% endif %}">{% if doctor.returncode == 0 %}sehat{% else %}perlu perhatian{% endif %}</span>
   </div>
   <pre class="code-block code-block--dark">{{ doctor.stdout }}{% if doctor.stderr %}{{ '\n' }}{{ doctor.stderr }}{% endif %}</pre>
 </section>
 
 <section class="section card danger-zone">
   <div class="card-head">
-    <h2>Danger zone</h2>
+    <h2>Zona berbahaya</h2>
   </div>
-  <p class="alert alert--info">Reset tidak bisa dibatalkan. Ketik literal <code>RESET</code> dan konfirmasi sekali lagi.</p>
+  <p class="alert alert--info">Reset tidak bisa dibatalkan. Pilih data yang dihapus, ketik <code>RESET</code>, lalu konfirmasi sekali lagi.</p>
   <form class="form" method="post" action="/settings/reset" data-confirm="Reset data ini? Tindakan tidak bisa dibatalkan.">
     {% include "_csrf.html" %}
-    <label for="scope">Scope</label>
-    <select id="scope" name="scope">
-      <option value="profile">profile</option>
-      <option value="documents">documents</option>
-      <option value="all">all</option>
-    </select>
-    <label for="confirm">Ketik RESET</label>
-    <input id="confirm" name="confirm" placeholder="RESET" required>
-    <button class="button button--danger" type="submit">Reset</button>
+    <div class="field-grid">
+      <div class="field">
+        <label for="scope">Data yang direset <span class="field-flag">wajib</span></label>
+        <select id="scope" name="scope">
+          <option value="profile">Profil saja</option>
+          <option value="documents">Dokumen saja</option>
+          <option value="all">Profil dan dokumen</option>
+        </select>
+        <p class="field-help">Pilih cakupan data yang akan dihapus.</p>
+      </div>
+      <div class="field">
+        <label for="confirm">Ketik RESET untuk konfirmasi <span class="field-flag">wajib</span></label>
+        <input id="confirm" name="confirm" placeholder="RESET" required aria-describedby="confirm-help">
+        <p class="field-help" id="confirm-help">Huruf besar, tanpa spasi.</p>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="button button--danger" type="submit" data-busy-label="Mereset…">Reset</button>
+    </div>
   </form>
 </section>
 

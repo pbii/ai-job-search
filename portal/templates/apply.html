@@ -6,14 +6,19 @@
 {% block content %}
 <section class="page-head">
   <p class="eyebrow">Lamaran</p>
-  <p class="section-copy">Masukkan URL posting. Apply berjalan sebagai background job lewat WebFetch, guard, scoring, dan finalizer CLI.</p>
+  <p class="section-copy">Masukkan alamat lowongan. Apply berjalan sebagai background job lewat WebFetch, guard, scoring, dan finalizer CLI.</p>
   <p class="alert alert--info">Lamaran dikirim manual oleh Anda. Portal ini tidak memiliki tombol kirim otomatis dan tidak mengirim email atau aplikasi apa pun.</p>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/apply">
     {% include "_csrf.html" %}
-    <label for="url">URL posting</label>
-    <input id="url" name="url" type="url" placeholder="https://..." required>
-    <button class="button" type="submit">Jalankan apply</button>
+    <div class="field field--wide">
+      <label for="url">Alamat lowongan <span class="field-flag">wajib</span></label>
+      <input id="url" name="url" type="url" placeholder="https://..." required aria-describedby="url-help">
+      <p class="field-help" id="url-help">Tempel tautan halaman lowongan yang akan diproses.</p>
+    </div>
+    <div class="form-actions">
+      <button class="button" type="submit" data-busy-label="Memproses lamaran…">Jalankan apply</button>
+    </div>
   </form>
 </section>
 

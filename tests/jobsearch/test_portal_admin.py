@@ -171,7 +171,7 @@ class PortalAdminTest(unittest.TestCase):
     def test_settings_doctor_shows_in_process_output(self):
         response = self.client.get("/settings")
         self.assertEqual(response.status_code, 200)
-        self.assertIn("Doctor", response.text)
+        self.assertIn("Pemeriksaan sistem", response.text)
         self.assertIn("Python &gt;= 3.11", response.text)
         self.assertIn("Status:", response.text)
 

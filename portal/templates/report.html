@@ -6,18 +6,20 @@
 {% block content %}
 <section class="page-head">
   <p class="eyebrow">Insight</p>
-  <p class="section-copy">Regenerate dashboard HTML dari tracker dan arsip aplikasi menggunakan tools/html_report.py.</p>
+  <p class="section-copy">Buat ulang dashboard HTML dari tracker dan arsip aplikasi menggunakan tools/html_report.py.</p>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/report">
     {% include "_csrf.html" %}
-    <button class="button" type="submit">Regenerate</button>
+    <div class="form-actions">
+      <button class="button" type="submit" data-busy-label="Membuat ulang report…">Buat ulang report</button>
+    </div>
   </form>
   {% if report_exists %}
   <div class="actions">
     <a class="button button--secondary" href="/report/view">Buka report</a>
   </div>
   {% else %}
-  <p class="empty">Report belum tersedia. Klik Regenerate.</p>
+  <p class="empty">Report belum tersedia. Klik Buat ulang report.</p>
   {% endif %}
 </section>
 {% endblock %}

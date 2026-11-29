@@ -11,21 +11,43 @@
   {% if applications %}
   <form class="form" method="post" action="/interview">
     {% include "_csrf.html" %}
-    <label for="application">Lamaran</label>
-    <select id="application" name="application" required>
-      {% for row in applications %}
-      <option value="{{ loop.index0 }}">{{ row.company or '-' }} — {{ row.role or '-' }} ({{ row.status or '-' }})</option>
-      {% endfor %}
-    </select>
-    <label for="stage">Stage (opsional)</label>
-    <input id="stage" name="stage" placeholder="phone screen / technical / final">
-    <label for="date">Tanggal (opsional)</label>
-    <input id="date" name="date" type="date">
-    <label for="format">Format (opsional)</label>
-    <input id="format" name="format" placeholder="video / onsite / phone">
-    <label for="interviewers">Interviewer (opsional)</label>
-    <input id="interviewers" name="interviewers" placeholder="nama dan jabatan">
-    <button class="button" type="submit">Siapkan interview</button>
+    <div class="field field--wide">
+      <label for="application">Lamaran <span class="field-flag">wajib</span></label>
+      <select id="application" name="application" required>
+        {% for row in applications %}
+        <option value="{{ loop.index0 }}">{{ row.company or '-' }} — {{ row.role or '-' }} ({{ row.status or '-' }})</option>
+        {% endfor %}
+      </select>
+      <p class="field-help">Pilih satu baris dari job_search_tracker.csv.</p>
+    </div>
+    <fieldset>
+      <legend>Detail wawancara</legend>
+      <p class="fieldset-copy">Semua detail di bawah opsional. Isi jika sudah tersedia.</p>
+      <div class="field-grid">
+        <div class="field">
+          <label for="stage">Tahap wawancara (opsional)</label>
+          <input id="stage" name="stage" placeholder="phone screen / technical / final">
+          <p class="field-help">Contoh: phone screen, technical, final.</p>
+        </div>
+        <div class="field">
+          <label for="date">Tanggal wawancara (opsional)</label>
+          <input id="date" name="date" type="date">
+        </div>
+        <div class="field">
+          <label for="format">Format wawancara (opsional)</label>
+          <input id="format" name="format" placeholder="video / onsite / telepon">
+          <p class="field-help">Contoh: video, onsite, telepon.</p>
+        </div>
+        <div class="field">
+          <label for="interviewers">Pewawancara (opsional)</label>
+          <input id="interviewers" name="interviewers" placeholder="nama dan jabatan">
+          <p class="field-help">Nama dan jabatan; pisahkan dengan koma.</p>
+        </div>
+      </div>
+    </fieldset>
+    <div class="form-actions">
+      <button class="button" type="submit" data-busy-label="Menyiapkan interview…">Siapkan interview</button>
+    </div>
   </form>
   {% else %}
   <p class="empty">Belum ada lamaran di tracker. Tambahkan lewat Apply atau Outcome.</p>

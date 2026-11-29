@@ -645,3 +645,29 @@ Temuan yang **menambah atau memperjelas cakupan Prompt 18**:
    memicu background job.
 6. **Aksesibilitas** — samakan `role` notice/error dan naikkan target sentuh
    mobile ke minimal 44px.
+
+## Status implementasi (lanjutan)
+
+Perubahan setelah audit ini:
+
+- **P1/P3 — fixed.** `portal/static/style.css` menambah `.field-grid`, `.field`,
+  `.field--short`, `.field-help`, `.field-flag`, dan gaya `fieldset/legend`. Semua
+  form kini memakai grid dua kolom, field pendek dibatasi 13rem, dan setiap field
+  punya penanda wajib/opsional plus bantuan satu baris bila perlu.
+- **P2 — fixed.** Label mengikuti tabel penamaan: Kata sandi, Alamat lowongan,
+  Posisi, Status lamaran, Tahap wawancara, Data yang direset, dan seterusnya.
+  Nilai boolean di Settings tampil sebagai Aktif/Nonaktif dengan value tetap
+  `true`/`false`.
+- **P4 — fixed.** Pesan validasi Settings dan reset diterjemahkan di
+  `portal/app.py` (tidak lagi mengekspos `send_temperature`, `integer`, atau
+  `Scope`).
+- **P7 — fixed.** `portal/static/forms.js` menonaktifkan tombol saat submit
+  (`aria-busy`, label proses, guard anti-submit ganda); `portal/static/job.js`
+  menonaktifkan semua aksi halaman selama job berjalan.
+- **P8 — partial.** Target sentuh nav, tombol kecil, hamburger, dan pil filter
+  naik ke ≥44px; `--muted` dinaikkan ke `#5f7268` agar teks bantuan lolos
+  kontras ≥4.5:1; `role="alert"`/`role="status"` ditambahkan pada notice yang
+  berubah setelah aksi.
+- **Sisa.** Error backend halaman selain Settings masih dapat memuat istilah
+  teknis, dan nilai status domain di tabel (mis. `applied`, `no_response`)
+  masih ditampilkan apa adanya.

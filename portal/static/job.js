@@ -4,6 +4,12 @@
   const id = panel.dataset.jobId;
   const status = document.getElementById("job-status");
   const log = document.getElementById("job-log");
+
+  document.querySelectorAll('form button[type="submit"]').forEach((button) => {
+    button.disabled = true;
+    button.setAttribute("aria-disabled", "true");
+  });
+
   async function poll() {
     try {
       const response = await fetch("/api/jobs/" + encodeURIComponent(id), {

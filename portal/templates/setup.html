@@ -11,7 +11,9 @@
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/setup/run">
     {% include "_csrf.html" %}
-    <button class="button" type="submit">Jalankan setup</button>
+    <div class="form-actions">
+      <button class="button" type="submit" data-busy-label="Menjalankan setup…">Jalankan setup</button>
+    </div>
   </form>
   <p class="source-note">Command setup membutuhkan jawaban interaktif. Jika portal tidak bisa menjawabnya, jalankan `jobsearch setup` dari terminal.</p>
 </section>
@@ -34,17 +36,25 @@
   <div class="card-head">
     <h2>Edit profil</h2>
   </div>
-  <form class="form" method="post" action="/setup/profile">
+  <form class="form form--wide" method="post" action="/setup/profile">
     {% include "_csrf.html" %}
-    <label for="file">File</label>
-    <select id="file" name="file">
-      {% for item in profiles %}
-      <option value="{{ item.path }}" {% if item.path == selected %}selected{% endif %}>{{ item.label }}</option>
-      {% endfor %}
-    </select>
-    <label for="content">Isi markdown</label>
-    <textarea id="content" name="content" rows="20">{{ selected_text }}</textarea>
-    <button class="button" type="submit">Simpan profil</button>
+    <div class="field field--short">
+      <label for="file">File profil <span class="field-flag">wajib</span></label>
+      <select id="file" name="file" aria-describedby="file-help">
+        {% for item in profiles %}
+        <option value="{{ item.path }}" {% if item.path == selected %}selected{% endif %}>{{ item.label }}</option>
+        {% endfor %}
+      </select>
+      <p class="field-help" id="file-help">Pilih salah satu file profil yang diizinkan.</p>
+    </div>
+    <div class="field field--wide">
+      <label for="content">Isi profil</label>
+      <textarea id="content" name="content" rows="20" aria-describedby="content-help">{{ selected_text }}</textarea>
+      <p class="field-help" id="content-help">Format Markdown; pertahankan tabel bahasa.</p>
+    </div>
+    <div class="form-actions">
+      <button class="button" type="submit" data-busy-label="Menyimpan profil…">Simpan profil</button>
+    </div>
   </form>
 </section>
 {% endblock %}

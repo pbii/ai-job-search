@@ -6,15 +6,19 @@
 <section class="auth-card">
   <p class="eyebrow">Portal pribadi</p>
   <h1>Masuk</h1>
-  <p class="section-copy">Masukkan password portal untuk membuka dashboard.</p>
+  <p class="section-copy">Masukkan kata sandi portal untuk membuka dashboard.</p>
   {% if error %}
   <p class="alert alert--error" role="alert">{{ error }}</p>
   {% endif %}
   <form class="form" method="post" action="/login">
     {% include "_csrf.html" %}
-    <label for="password">Password</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
-    <button class="button" type="submit">Masuk</button>
+    <div class="field field--wide">
+      <label for="password">Kata sandi <span class="field-flag">wajib</span></label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+    </div>
+    <div class="form-actions">
+      <button class="button" type="submit" data-busy-label="Memeriksa…">Masuk</button>
+    </div>
   </form>
 </section>
 {% endblock %}

@@ -10,26 +10,42 @@
   {% if message %}<p class="alert alert--info" role="status">{{ message }}</p>{% endif %}
   <form class="form" method="post" action="/outcome">
     {% include "_csrf.html" %}
-    <label for="company">Perusahaan</label>
-    <input id="company" name="company" required>
-    <label for="role">Role</label>
-    <input id="role" name="role" required>
-    <label for="status">Status</label>
-    <select id="status" name="status" required>
-      <option value="applied">applied</option>
-      <option value="interview">interview</option>
-      <option value="offer">offer</option>
-      <option value="hired">hired</option>
-      <option value="rejected">rejected</option>
-      <option value="no_response">no_response</option>
-      <option value="offer_declined">offer_declined</option>
-      <option value="withdrawn">withdrawn</option>
-    </select>
-    <label for="date">Tanggal</label>
-    <input id="date" name="date" type="date">
-    <label for="notes">Notes</label>
-    <input id="notes" name="notes" placeholder="catatan singkat">
-    <button class="button" type="submit">Simpan outcome</button>
+    <div class="field-grid">
+      <div class="field">
+        <label for="company">Perusahaan <span class="field-flag">wajib</span></label>
+        <input id="company" name="company" required>
+      </div>
+      <div class="field">
+        <label for="role">Posisi <span class="field-flag">wajib</span></label>
+        <input id="role" name="role" required>
+      </div>
+      <div class="field">
+        <label for="status">Status lamaran <span class="field-flag">wajib</span></label>
+        <select id="status" name="status" required>
+          <option value="applied">applied</option>
+          <option value="interview">interview</option>
+          <option value="offer">offer</option>
+          <option value="hired">hired</option>
+          <option value="rejected">rejected</option>
+          <option value="no_response">no_response</option>
+          <option value="offer_declined">offer_declined</option>
+          <option value="withdrawn">withdrawn</option>
+        </select>
+        <p class="field-help">Nilai mengikuti kosakata tracker.</p>
+      </div>
+      <div class="field">
+        <label for="date">Tanggal perubahan status (opsional)</label>
+        <input id="date" name="date" type="date">
+      </div>
+    </div>
+    <div class="field field--wide">
+      <label for="notes">Catatan (opsional)</label>
+      <input id="notes" name="notes" placeholder="catatan singkat">
+      <p class="field-help">Ringkas hasil atau umpan balik.</p>
+    </div>
+    <div class="form-actions">
+      <button class="button" type="submit" data-busy-label="Menyimpan outcome…">Simpan outcome</button>
+    </div>
   </form>
 </section>
 
@@ -41,7 +57,7 @@
   {% if history %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Tanggal</th><th>Perusahaan</th><th>Role</th><th>Status</th><th>Notes</th></tr></thead>
+      <thead><tr><th>Tanggal</th><th>Perusahaan</th><th>Posisi</th><th>Status</th><th>Catatan</th></tr></thead>
       <tbody>
       {% for row in history %}
         <tr>

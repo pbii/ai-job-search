@@ -7,7 +7,7 @@
   <p>Status: <strong id="job-status">{{ job.status }}</strong></p>
   <pre class="code-block code-block--dark code-block--log" id="job-log">{{ job.log|join('\n') }}</pre>
   {% if job.status in ['queued', 'running'] %}
-  <p class="source-note">Memantau status dan log secara otomatis.</p>
+  <p class="source-note" role="status">Memantau status dan log secara otomatis. Tombol aksi dinonaktifkan sampai job selesai.</p>
   <script src="{{ url_for('static', path='job.js') }}" defer></script>
   {% endif %}
 </section>

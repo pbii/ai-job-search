@@ -10,16 +10,27 @@
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/templates">
     {% include "_csrf.html" %}
-    <label for="name">Nama template</label>
-    <input id="name" name="name" placeholder="awesome-cv" required>
-    <label for="type">Tipe</label>
-    <select id="type" name="type">
-      <option value="cv">CV</option>
-      <option value="cover_letters">Cover letter</option>
-    </select>
-    <label for="source">Sumber/file template</label>
-    <input id="source" name="source" placeholder="path atau URL sumber" required>
-    <button class="button" type="submit">Daftarkan template</button>
+    <div class="field-grid">
+      <div class="field">
+        <label for="name">Nama template <span class="field-flag">wajib</span></label>
+        <input id="name" name="name" placeholder="awesome-cv" required>
+      </div>
+      <div class="field">
+        <label for="type">Jenis <span class="field-flag">wajib</span></label>
+        <select id="type" name="type">
+          <option value="cv">CV</option>
+          <option value="cover_letters">Cover letter</option>
+        </select>
+      </div>
+    </div>
+    <div class="field field--wide">
+      <label for="source">Sumber template <span class="field-flag">wajib</span></label>
+      <input id="source" name="source" placeholder="path atau URL sumber" required aria-describedby="source-help">
+      <p class="field-help" id="source-help">Path file atau URL sumber template.</p>
+    </div>
+    <div class="form-actions">
+      <button class="button" type="submit" data-busy-label="Mendaftarkan template…">Daftarkan template</button>
+    </div>
   </form>
 </section>
 
@@ -32,7 +43,7 @@
   {% if templates %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Nama</th><th>Tipe</th><th>Path</th><th>Aktif</th></tr></thead>
+      <thead><tr><th>Nama</th><th>Jenis</th><th>Path</th><th>Aktif</th></tr></thead>
       <tbody>
       {% for item in templates %}
         <tr>

@@ -397,16 +397,23 @@ def create_app(
         try:
             cfg = config_module.load(app.state.config_path)
             if send_temperature not in {"true", "false"}:
-                raise ConfigError("send_temperature harus true atau false")
+                raise ConfigError(
+                    "Pilihan pengaturan suhu tidak valid. Pilih Aktif atau Nonaktif."
+                )
             if send_max_tokens not in {"true", "false"}:
-                raise ConfigError("send_max_tokens harus true atau false")
+                raise ConfigError(
+                    "Pilihan batas panjang jawaban tidak valid. "
+                    "Pilih Aktif atau Nonaktif."
+                )
             raw_completion = max_completion_tokens.strip()
             completion = None
             if raw_completion:
                 try:
                     completion = int(raw_completion)
                 except ValueError as exc:
-                    raise ConfigError("max_completion_tokens harus integer") from exc
+                    raise ConfigError(
+                        "Batas token jawaban harus berupa angka bulat."
+                    ) from exc
             cfg.llm.base_url = base_url.strip()
             cfg.llm.model = model.strip()
             cfg.llm.send_temperature = send_temperature == "true"
@@ -451,7 +458,9 @@ def create_app(
             return render(
                 request,
                 "settings.html",
-                _settings_context(error="Scope reset tidak valid."),
+                _settings_context(
+                    error="Cakupan reset tidak valid. Pilih profil, dokumen, atau keduanya."
+                ),
                 status_code=400,
             )
         job_id = app.state.jobs.submit(

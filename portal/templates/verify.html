@@ -10,16 +10,27 @@
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/verify" enctype="multipart/form-data">
     {% include "_csrf.html" %}
-    <label for="upload">Upload PDF (maks 10 MB)</label>
-    <input id="upload" name="upload" type="file" accept="application/pdf,.pdf">
-    <label for="existing">Atau pilih PDF dari repo</label>
-    <select id="existing" name="existing">
-      <option value="">- pilih -</option>
-      {% for option in options %}
-      <option value="{{ option.path }}">{{ option.path }}</option>
-      {% endfor %}
-    </select>
-    <button class="button" type="submit">Verifikasi</button>
+    <fieldset>
+      <legend>Sumber PDF</legend>
+      <p class="fieldset-copy">Gunakan salah satu: unggah file baru atau pilih PDF yang sudah ada di repo.</p>
+      <div class="field field--wide">
+        <label for="upload">Unggah PDF</label>
+        <input id="upload" name="upload" type="file" accept="application/pdf,.pdf" aria-describedby="upload-help">
+        <p class="field-help" id="upload-help">Maksimal 10 MB, hanya file .pdf.</p>
+      </div>
+      <div class="field field--wide">
+        <label for="existing">Pilih PDF dari repo</label>
+        <select id="existing" name="existing">
+          <option value="">- pilih -</option>
+          {% for option in options %}
+          <option value="{{ option.path }}">{{ option.path }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </fieldset>
+    <div class="form-actions">
+      <button class="button" type="submit" data-busy-label="Memverifikasi…">Verifikasi</button>
+    </div>
   </form>
 </section>
 
@@ -29,9 +40,9 @@
     <h2>Hasil verifikasi</h2>
   </div>
   {% if result.returncode == 0 %}
-  <p class="alert alert--success">Lolos</p>
+  <p class="alert alert--success" role="status">Lolos</p>
   {% else %}
-  <p class="alert alert--error">Gagal (exit {{ result.returncode }})</p>
+  <p class="alert alert--error" role="alert">Gagal (exit {{ result.returncode }})</p>
   {% endif %}
   <pre class="code-block code-block--dark">{{ result.stdout }}{% if result.stderr %}{{ '\n' }}{{ result.stderr }}{% endif %}</pre>
 </section>

@@ -10,11 +10,19 @@
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/salary">
     {% include "_csrf.html" %}
-    <label for="company">Perusahaan</label>
-    <input id="company" name="company" required>
-    <label for="city">Kota (opsional)</label>
-    <input id="city" name="city">
-    <button class="button" type="submit">Cari benchmark</button>
+    <div class="field-grid">
+      <div class="field">
+        <label for="company">Perusahaan <span class="field-flag">wajib</span></label>
+        <input id="company" name="company" required>
+      </div>
+      <div class="field">
+        <label for="city">Kota (opsional)</label>
+        <input id="city" name="city">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="button" type="submit" data-busy-label="Mencari benchmark…">Cari benchmark</button>
+    </div>
   </form>
   <p class="source-note">Benchmark dari data gaji milikmu sendiri (salary_data.json); perusahaan dicari dengan fuzzy matching.</p>
 </section>
@@ -25,11 +33,11 @@
     <h2>Hasil benchmark</h2>
   </div>
   {% if result.no_data %}
-  <p class="alert alert--info">{{ result.message }}</p>
+  <p class="alert alert--info" role="status">{{ result.message }}</p>
   {% elif result.returncode == 0 %}
   <pre class="code-block code-block--dark">{{ result.stdout }}</pre>
   {% else %}
-  <p class="alert alert--error">Lookup gagal.</p>
+  <p class="alert alert--error" role="alert">Lookup gagal.</p>
   <pre class="code-block code-block--dark">{{ result.stderr or result.stdout }}</pre>
   {% endif %}
 </section>
