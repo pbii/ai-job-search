@@ -5,11 +5,11 @@
 
 {% block content %}
 <section class="page-head">
-  <p class="eyebrow">Setup & admin</p>
-  <p class="section-copy">Atur koneksi model dan sumber pencarian. Perubahan divalidasi dengan aturan konfigurasi yang sama seperti CLI.</p>
+  <p class="eyebrow">Pengaturan</p>
+  <p class="section-copy">Atur model AI dan sumber pencarian.</p>
   {% if message %}<p class="alert alert--info" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
-  {% if config_error %}<p class="alert alert--error" role="alert">Konfigurasi belum bisa dibaca: {{ config_error }}</p>{% endif %}
+  {% if config_error %}<p class="alert alert--error" role="alert">Pengaturan belum bisa dibaca. Periksa kembali isian di bawah.</p>{% endif %}
 </section>
 
 {% if cfg %}
@@ -18,11 +18,11 @@
     {% include "_csrf.html" %}
     <fieldset>
       <legend>Koneksi model</legend>
-      <p class="fieldset-copy">Server model yang dipakai untuk scrape, rank, dan apply.</p>
+      <p class="fieldset-copy">Layanan model yang dipakai untuk mencari dan menilai lowongan.</p>
       <div class="field field--wide">
         <label for="base_url">Alamat server model <span class="field-flag">wajib</span></label>
         <input id="base_url" name="base_url" value="{{ cfg.llm.base_url }}" required aria-describedby="base_url-help">
-        <p class="field-help" id="base_url-help">Alamat endpoint yang kompatibel dengan OpenAI, misalnya https://api.openai.com/v1.</p>
+        <p class="field-help" id="base_url-help">Alamat layanan model AI yang digunakan.</p>
       </div>
       <div class="field-grid">
         <div class="field">
@@ -31,9 +31,9 @@
           <p class="field-help" id="model-help">Contoh: gpt-4o-mini.</p>
         </div>
         <div class="field field--short">
-          <label for="max_completion_tokens">Batas token jawaban (opsional)</label>
+          <label for="max_completion_tokens">Batas ukuran jawaban (opsional)</label>
           <input id="max_completion_tokens" name="max_completion_tokens" inputmode="numeric" value="{{ cfg.llm.max_completion_tokens or '' }}" aria-describedby="max_completion_tokens-help">
-          <p class="field-help" id="max_completion_tokens-help">Isi angka bulat; kosongkan untuk memakai default server.</p>
+          <p class="field-help" id="max_completion_tokens-help">Isi angka; kosongkan untuk memakai pengaturan bawaan.</p>
         </div>
       </div>
       <div class="field-grid">
@@ -43,7 +43,7 @@
             <option value="true" {% if cfg.llm.send_temperature %}selected{% endif %}>Aktif</option>
             <option value="false" {% if not cfg.llm.send_temperature %}selected{% endif %}>Nonaktif</option>
           </select>
-          <p class="field-help" id="send_temperature-help">Aktifkan jika server model mendukung pengaturan suhu.</p>
+          <p class="field-help" id="send_temperature-help">Aktifkan jika layanan mendukung pengaturan suhu.</p>
         </div>
         <div class="field field--short">
           <label for="send_max_tokens">Batasi panjang jawaban <span class="field-flag">wajib</span></label>
@@ -51,7 +51,7 @@
             <option value="true" {% if cfg.llm.send_max_tokens %}selected{% endif %}>Aktif</option>
             <option value="false" {% if not cfg.llm.send_max_tokens %}selected{% endif %}>Nonaktif</option>
           </select>
-          <p class="field-help" id="send_max_tokens-help">Kirim batas panjang jawaban ke server model.</p>
+          <p class="field-help" id="send_max_tokens-help">Batasi panjang jawaban dari model.</p>
         </div>
       </div>
     </fieldset>
@@ -74,7 +74,7 @@
     </fieldset>
 
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Menyimpan…">Simpan konfigurasi</button>
+      <button class="button" type="submit" data-busy-label="Menyimpan…">Simpan pengaturan</button>
     </div>
   </form>
 </section>
@@ -85,19 +85,19 @@
     <h2>Pemeriksaan sistem</h2>
     <span class="badge" data-status="{% if doctor.returncode == 0 %}configured{% else %}rejected{% endif %}">{% if doctor.returncode == 0 %}sehat{% else %}perlu perhatian{% endif %}</span>
   </div>
-  <pre class="code-block code-block--dark">{{ doctor.stdout }}{% if doctor.stderr %}{{ '\n' }}{{ doctor.stderr }}{% endif %}</pre>
+  <p class="source-note">{% if doctor.returncode == 0 %}Tidak ada masalah yang terdeteksi.{% else %}Ada hal yang perlu diperhatikan. Periksa kembali pengaturan Anda.{% endif %}</p>
 </section>
 
 <section class="section card danger-zone">
   <div class="card-head">
-    <h2>Zona berbahaya</h2>
+    <h2>Hapus data</h2>
   </div>
-  <p class="alert alert--info">Reset tidak bisa dibatalkan. Pilih data yang dihapus, ketik <code>RESET</code>, lalu konfirmasi sekali lagi.</p>
-  <form class="form" method="post" action="/settings/reset" data-confirm="Reset data ini? Tindakan tidak bisa dibatalkan.">
+  <p class="alert alert--info">Tindakan ini tidak bisa dibatalkan. Pilih data yang dihapus, ketik <code>RESET</code>, lalu konfirmasi sekali lagi.</p>
+  <form class="form" method="post" action="/settings/reset" data-confirm="Hapus data ini? Tindakan tidak bisa dibatalkan.">
     {% include "_csrf.html" %}
     <div class="field-grid">
       <div class="field">
-        <label for="scope">Data yang direset <span class="field-flag">wajib</span></label>
+        <label for="scope">Data yang dihapus <span class="field-flag">wajib</span></label>
         <select id="scope" name="scope">
           <option value="profile">Profil saja</option>
           <option value="documents">Dokumen saja</option>
@@ -112,7 +112,7 @@
       </div>
     </div>
     <div class="form-actions">
-      <button class="button button--danger" type="submit" data-busy-label="Mereset…">Reset</button>
+      <button class="button button--danger" type="submit" data-busy-label="Menghapus…">Hapus data</button>
     </div>
   </form>
 </section>

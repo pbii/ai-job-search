@@ -6,7 +6,7 @@
 {% block content %}
 <section class="page-head">
   <p class="eyebrow">Lamaran</p>
-  <p class="section-copy">Masukkan alamat lowongan. Apply berjalan sebagai background job lewat WebFetch, guard, scoring, dan finalizer CLI.</p>
+  <p class="section-copy">Siapkan CV dan cover letter untuk satu lowongan.</p>
   <p class="alert alert--info">Lamaran dikirim manual oleh Anda. Portal ini tidak memiliki tombol kirim otomatis dan tidak mengirim email atau aplikasi apa pun.</p>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/apply">
@@ -17,7 +17,7 @@
       <p class="field-help" id="url-help">Tempel tautan halaman lowongan yang akan diproses.</p>
     </div>
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Memproses lamaran…">Jalankan apply</button>
+      <button class="button" type="submit" data-busy-label="Menyiapkan lamaran…">Siapkan lamaran</button>
     </div>
   </form>
 </section>
@@ -27,20 +27,19 @@
 {% if job and job.status == 'done' and job.result %}
 <section class="card card--result">
   <div class="card-head">
-    <h2>Hasil apply</h2>
+    <h2>Hasil lamaran</h2>
   </div>
   {% if job.result.decision == 'applied' %}
-  <p>Lamaran untuk <strong>{{ job.result.role or '-' }}</strong> di <strong>{{ job.result.company or '-' }}</strong> dicatat sebagai <code>drafted</code> di tracker.</p>
+  <p>Lamaran untuk <strong>{{ job.result.role or '-' }}</strong> di <strong>{{ job.result.company or '-' }}</strong> berhasil disiapkan.</p>
   <div class="actions">
     {% if job.result.cv_file %}<a class="button" href="/download?path={{ job.result.cv_file|urlencode }}">Unduh CV</a>{% endif %}
     {% if job.result.cover_letter_file %}<a class="button button--secondary" href="/download?path={{ job.result.cover_letter_file|urlencode }}">Unduh cover letter</a>{% endif %}
   </div>
   {% elif job.result.decision == 'skipped_not_fit' %}
-  <p>Keputusan: <strong>tidak fit / tidak melamar</strong>. Tidak ada baris tracker baru; lowongan ditandai <code>skipped</code> di seen_jobs.json.</p>
+  <p>Lowongan ini tidak dilanjutkan karena dinilai kurang cocok.</p>
   {% else %}
-  <p>Hasil job tidak memuat keputusan RecordApplication.</p>
+  <p>Proses selesai tanpa keputusan lamaran.</p>
   {% endif %}
-  <p class="source-note">{{ job.result.summary or '' }}</p>
 </section>
 {% endif %}
 {% endblock %}

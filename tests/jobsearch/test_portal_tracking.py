@@ -148,7 +148,7 @@ class PortalTrackingTest(unittest.TestCase):
     def test_salary_page_help_and_missing_data(self):
         page = self.client.get("/salary")
         self.assertEqual(page.status_code, 200)
-        self.assertIn("Benchmark dari data gaji milikmu sendiri", page.text)
+        self.assertIn("Cari acuan gaji dari data yang Anda simpan.", page.text)
         self.assertIn("Kota (opsional)", page.text)
         self.assertNotIn('for="role"', page.text)
 
@@ -157,7 +157,7 @@ class PortalTrackingTest(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertIn("Data gaji belum ada", response.text)
-        self.assertIn("convert_salary_excel.py", response.text)
+        self.assertNotIn("convert_salary_excel.py", response.text)
 
     def test_salary_benchmark_renders(self):
         (self.root / "salary_data.json").write_text(

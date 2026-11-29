@@ -5,8 +5,8 @@
 
 {% block content %}
 <section class="page-head">
-  <p class="eyebrow">Setup & admin</p>
-  <p class="section-copy">Skill portal pencarian dari .claude/skills dan .agents/skills.</p>
+  <p class="eyebrow">Pengaturan</p>
+  <p class="section-copy">Kelola portal pencarian lowongan.</p>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/portals">
     {% include "_csrf.html" %}
@@ -30,13 +30,11 @@
   {% if skills %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Nama</th><th>Sumber</th><th>Path</th><th>Deskripsi</th></tr></thead>
+      <thead><tr><th>Nama</th><th>Deskripsi</th></tr></thead>
       <tbody>
       {% for skill in skills %}
         <tr>
           <td>{{ skill.name }}</td>
-          <td>{{ skill.source }}</td>
-          <td>{{ skill.path }}</td>
           <td>{{ skill.description or '-' }}</td>
         </tr>
       {% endfor %}
@@ -44,7 +42,7 @@
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada portal skill.</p>
+  <p class="empty">Belum ada portal.</p>
   {% endif %}
 </section>
 {% endblock %}

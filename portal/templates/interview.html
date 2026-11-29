@@ -5,8 +5,8 @@
 
 {% block content %}
 <section class="page-head">
-  <p class="eyebrow">Tracking</p>
-  <p class="section-copy">Pilih lamaran dari tracker dan siapkan paket interview lewat workflow CLI yang sama.</p>
+  <p class="eyebrow">Lamaran</p>
+  <p class="section-copy">Pilih lamaran, lalu siapkan paket wawancara.</p>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   {% if applications %}
   <form class="form" method="post" action="/interview">
@@ -18,7 +18,7 @@
         <option value="{{ loop.index0 }}">{{ row.company or '-' }} — {{ row.role or '-' }} ({{ row.status or '-' }})</option>
         {% endfor %}
       </select>
-      <p class="field-help">Pilih satu baris dari job_search_tracker.csv.</p>
+      <p class="field-help">Pilih lamaran yang ingin disiapkan.</p>
     </div>
     <fieldset>
       <legend>Detail wawancara</legend>
@@ -46,11 +46,11 @@
       </div>
     </fieldset>
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Menyiapkan interview…">Siapkan interview</button>
+      <button class="button" type="submit" data-busy-label="Menyiapkan wawancara…">Siapkan wawancara</button>
     </div>
   </form>
   {% else %}
-  <p class="empty">Belum ada lamaran di tracker. Tambahkan lewat Apply atau Outcome.</p>
+  <p class="empty">Belum ada lamaran. Tambahkan lamaran terlebih dahulu.</p>
   {% endif %}
 </section>
 
@@ -60,14 +60,13 @@
 <section class="card card--result">
   <h2>Paket persiapan</h2>
   {% if job.result.prep_file %}
-  <p><a href="/download?path={{ job.result.prep_file|urlencode }}">Unduh {{ job.result.prep_file }}</a></p>
+  <p><a href="/download?path={{ job.result.prep_file|urlencode }}">Unduh paket persiapan</a></p>
   {% endif %}
   {% if job.result.prep_text %}
   <pre class="code-block">{{ job.result.prep_text }}</pre>
   {% else %}
-  <p class="empty">Job selesai, tetapi tidak ada file interview_prep terbaru yang terdeteksi.</p>
+  <p class="empty">Paket persiapan belum tersedia.</p>
   {% endif %}
-  <p class="source-note">{{ job.result.summary or '' }}</p>
 </section>
 {% endif %}
 {% endblock %}

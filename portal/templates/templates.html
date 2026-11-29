@@ -5,8 +5,8 @@
 
 {% block content %}
 <section class="page-head">
-  <p class="eyebrow">Setup & admin</p>
-  <p class="section-copy">Template CV/cover letter yang terdaftar di templates/*/*/TEMPLATE.md.</p>
+  <p class="eyebrow">Pengaturan</p>
+  <p class="section-copy">Kelola template CV dan cover letter.</p>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/templates">
     {% include "_csrf.html" %}
@@ -26,7 +26,7 @@
     <div class="field field--wide">
       <label for="source">Sumber template <span class="field-flag">wajib</span></label>
       <input id="source" name="source" placeholder="path atau URL sumber" required aria-describedby="source-help">
-      <p class="field-help" id="source-help">Path file atau URL sumber template.</p>
+      <p class="field-help" id="source-help">Lokasi atau alamat file template.</p>
     </div>
     <div class="form-actions">
       <button class="button" type="submit" data-busy-label="Mendaftarkan template…">Daftarkan template</button>
@@ -43,13 +43,12 @@
   {% if templates %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Nama</th><th>Jenis</th><th>Path</th><th>Aktif</th></tr></thead>
+      <thead><tr><th>Nama</th><th>Jenis</th><th>Aktif</th></tr></thead>
       <tbody>
       {% for item in templates %}
         <tr>
           <td>{{ item.name }}</td>
-          <td>{{ item.type }}</td>
-          <td>{{ item.path }}</td>
+          <td>{% if item.type == 'cover_letters' %}Cover letter{% else %}{{ item.type }}{% endif %}</td>
           <td>{% if item.active %}<span class="badge" data-status="ya">ya</span>{% else %}<span class="badge" data-status="tidak">tidak</span>{% endif %}</td>
         </tr>
       {% endfor %}
@@ -57,7 +56,7 @@
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada template kustom.</p>
+  <p class="empty">Belum ada template.</p>
   {% endif %}
 </section>
 {% endblock %}

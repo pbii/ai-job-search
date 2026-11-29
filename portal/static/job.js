@@ -18,7 +18,7 @@
       if (!response.ok) return;
       const job = await response.json();
       status.textContent = job.status;
-      log.textContent = (job.log || []).join("\n");
+      if (log) log.textContent = (job.log || []).join("\n");
       if (job.status === "done" || job.status === "error") {
         window.location.reload();
         return;

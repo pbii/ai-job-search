@@ -5,31 +5,31 @@
 
 {% block content %}
 <section class="page-head">
-  <p class="eyebrow">Insight</p>
-  <p class="section-copy">Verifikasi halaman dan text layer PDF dengan tools/verify_pdf.py + verify_layout.py.</p>
+  <p class="eyebrow">Ringkasan</p>
+  <p class="section-copy">Periksa apakah PDF CV atau cover letter Anda sudah siap.</p>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/verify" enctype="multipart/form-data">
     {% include "_csrf.html" %}
     <fieldset>
       <legend>Sumber PDF</legend>
-      <p class="fieldset-copy">Gunakan salah satu: unggah file baru atau pilih PDF yang sudah ada di repo.</p>
+      <p class="fieldset-copy">Gunakan salah satu: unggah file baru atau pilih PDF yang sudah ada.</p>
       <div class="field field--wide">
         <label for="upload">Unggah PDF</label>
         <input id="upload" name="upload" type="file" accept="application/pdf,.pdf" aria-describedby="upload-help">
         <p class="field-help" id="upload-help">Maksimal 10 MB, hanya file .pdf.</p>
       </div>
       <div class="field field--wide">
-        <label for="existing">Pilih PDF dari repo</label>
+        <label for="existing">Pilih PDF yang sudah ada</label>
         <select id="existing" name="existing">
           <option value="">- pilih -</option>
           {% for option in options %}
-          <option value="{{ option.path }}">{{ option.path }}</option>
+          <option value="{{ option.path }}">{{ option.path.split('/')|last }}</option>
           {% endfor %}
         </select>
       </div>
     </fieldset>
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Memverifikasi…">Verifikasi</button>
+      <button class="button" type="submit" data-busy-label="Memeriksa PDF…">Periksa PDF</button>
     </div>
   </form>
 </section>
@@ -40,11 +40,10 @@
     <h2>Hasil verifikasi</h2>
   </div>
   {% if result.returncode == 0 %}
-  <p class="alert alert--success" role="status">Lolos</p>
+  <p class="alert alert--success" role="status">PDF lolos pemeriksaan.</p>
   {% else %}
-  <p class="alert alert--error" role="alert">Gagal (exit {{ result.returncode }})</p>
+  <p class="alert alert--error" role="alert">PDF perlu diperbaiki.</p>
   {% endif %}
-  <pre class="code-block code-block--dark">{{ result.stdout }}{% if result.stderr %}{{ '\n' }}{{ result.stderr }}{% endif %}</pre>
 </section>
 {% endif %}
 {% endblock %}

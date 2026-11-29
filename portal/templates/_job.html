@@ -1,13 +1,11 @@
 {% if job %}
 <section class="card card--job" id="job-panel" data-job-id="{{ job.id }}" data-job-status="{{ job.status }}">
   <div class="card-head">
-    <h2>Job: {{ job.name }}</h2>
-    <span class="card-meta">id {{ job.id[:8] }}</span>
+    <h2>Proses</h2>
   </div>
   <p>Status: <strong id="job-status">{{ job.status }}</strong></p>
-  <pre class="code-block code-block--dark code-block--log" id="job-log">{{ job.log|join('\n') }}</pre>
   {% if job.status in ['queued', 'running'] %}
-  <p class="source-note" role="status">Memantau status dan log secara otomatis. Tombol aksi dinonaktifkan sampai job selesai.</p>
+  <p class="source-note" role="status">Halaman diperbarui otomatis saat proses selesai. Tombol aksi dinonaktifkan sementara.</p>
   <script src="{{ url_for('static', path='job.js') }}" defer></script>
   {% endif %}
 </section>

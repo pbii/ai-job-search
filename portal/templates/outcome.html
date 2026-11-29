@@ -5,8 +5,8 @@
 
 {% block content %}
 <section class="page-head">
-  <p class="eyebrow">Tracking</p>
-  <p class="section-copy">Catat hasil lamaran. Tracker diperbarui lewat writer yang sama dengan finalizer CLI.</p>
+  <p class="eyebrow">Lamaran</p>
+  <p class="section-copy">Catat hasil lamaran agar riwayat Anda rapi.</p>
   {% if message %}<p class="alert alert--info" role="status">{{ message }}</p>{% endif %}
   <form class="form" method="post" action="/outcome">
     {% include "_csrf.html" %}
@@ -31,7 +31,6 @@
           <option value="offer_declined">offer_declined</option>
           <option value="withdrawn">withdrawn</option>
         </select>
-        <p class="field-help">Nilai mengikuti kosakata tracker.</p>
       </div>
       <div class="field">
         <label for="date">Tanggal perubahan status (opsional)</label>
@@ -44,15 +43,14 @@
       <p class="field-help">Ringkas hasil atau umpan balik.</p>
     </div>
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Menyimpan outcome…">Simpan outcome</button>
+      <button class="button" type="submit" data-busy-label="Menyimpan hasil…">Simpan hasil</button>
     </div>
   </form>
 </section>
 
 <section class="section card">
   <div class="card-head">
-    <h2>Riwayat outcome</h2>
-    <span class="card-meta">dari tracker</span>
+    <h2>Riwayat lamaran</h2>
   </div>
   {% if history %}
   <div class="table-wrap">
@@ -72,7 +70,7 @@
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada outcome di tracker.</p>
+  <p class="empty">Belum ada riwayat lamaran.</p>
   {% endif %}
 </section>
 {% endblock %}

@@ -5,17 +5,16 @@
 
 {% block content %}
 <section class="page-head">
-  <p class="eyebrow">Setup</p>
-  <p class="section-copy">Lihat dan edit profil kandidat. Perubahan hanya diizinkan pada dua file profil.</p>
+  <p class="eyebrow">Profil</p>
+  <p class="section-copy">Perbarui profil kandidat Anda.</p>
   {% if message %}<p class="alert alert--info" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/setup/run">
     {% include "_csrf.html" %}
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Menjalankan setup…">Jalankan setup</button>
+      <button class="button" type="submit" data-busy-label="Menjalankan setup…">Mulai setup</button>
     </div>
   </form>
-  <p class="source-note">Command setup membutuhkan jawaban interaktif. Jika portal tidak bisa menjawabnya, jalankan `jobsearch setup` dari terminal.</p>
 </section>
 
 {% include "_job.html" %}
@@ -45,12 +44,12 @@
         <option value="{{ item.path }}" {% if item.path == selected %}selected{% endif %}>{{ item.label }}</option>
         {% endfor %}
       </select>
-      <p class="field-help" id="file-help">Pilih salah satu file profil yang diizinkan.</p>
+      <p class="field-help" id="file-help">Pilih profil yang ingin diperbarui.</p>
     </div>
     <div class="field field--wide">
       <label for="content">Isi profil</label>
       <textarea id="content" name="content" rows="20" aria-describedby="content-help">{{ selected_text }}</textarea>
-      <p class="field-help" id="content-help">Format Markdown; pertahankan tabel bahasa.</p>
+      <p class="field-help" id="content-help">Gunakan format Markdown dan pertahankan tabel bahasa.</p>
     </div>
     <div class="form-actions">
       <button class="button" type="submit" data-busy-label="Menyimpan profil…">Simpan profil</button>

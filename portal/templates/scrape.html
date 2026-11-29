@@ -6,11 +6,11 @@
 {% block content %}
 <section class="page-head">
   <p class="eyebrow">Pipeline</p>
-  <p class="section-copy">Kandidat dari seen_jobs.json. Jalankan scrape sebagai background job; state ditulis oleh finalizer CLI, bukan oleh halaman ini.</p>
+  <p class="section-copy">Cari lowongan baru, lalu tinjau kandidat yang ditemukan.</p>
   <form class="form" method="post" action="/scrape">
     {% include "_csrf.html" %}
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Menjalankan scrape…">Jalankan scrape</button>
+      <button class="button" type="submit" data-busy-label="Mencari lowongan…">Cari lowongan</button>
     </div>
   </form>
 </section>
@@ -40,7 +40,7 @@
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada kandidat. Jalankan scrape untuk mulai.</p>
+  <p class="empty">Belum ada kandidat. Jalankan pencarian untuk mulai.</p>
   {% endif %}
 </section>
 {% endblock %}

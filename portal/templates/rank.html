@@ -6,11 +6,11 @@
 {% block content %}
 <section class="page-head">
   <p class="eyebrow">Pipeline</p>
-  <p class="section-copy">Skor dan veto dari scoring deterministik. Jalankan rank sebagai background job; hasil disimpan lewat rank_state.</p>
+  <p class="section-copy">Lihat skor kecocokan lowongan dan alasan di baliknya.</p>
   <form class="form" method="post" action="/rank">
     {% include "_csrf.html" %}
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Menjalankan rank…">Jalankan rank</button>
+      <button class="button" type="submit" data-busy-label="Menilai lowongan…">Nilai lowongan</button>
     </div>
   </form>
 </section>
@@ -19,16 +19,16 @@
 
 <section class="section card">
   <div class="card-head">
-    <h2>Lowongan ranked</h2>
+    <h2>Lowongan dinilai</h2>
     <div class="filter-links">
-      <a class="{% if shortlisted_only %}is-active{% endif %}" href="/rank?shortlisted=1">Hanya shortlisted</a>
+      <a class="{% if shortlisted_only %}is-active{% endif %}" href="/rank?shortlisted=1">Hanya favorit</a>
       <a class="{% if not shortlisted_only %}is-active{% endif %}" href="/rank">Semua</a>
     </div>
   </div>
   {% if rows %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Skor</th><th>Putusan</th><th>Posisi</th><th>Perusahaan</th><th>Alasan per dimensi</th><th>Veto</th><th>Shortlisted</th></tr></thead>
+      <thead><tr><th>Skor</th><th>Putusan</th><th>Posisi</th><th>Perusahaan</th><th>Alasan penilaian</th><th>Alasan gugur</th><th>Shortlisted</th></tr></thead>
       <tbody>
       {% for row in rows %}
         <tr>
@@ -57,7 +57,7 @@
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada lowongan ranked untuk filter ini.</p>
+  <p class="empty">Belum ada lowongan yang dinilai.</p>
   {% endif %}
 </section>
 {% endblock %}

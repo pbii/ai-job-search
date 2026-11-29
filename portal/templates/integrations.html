@@ -5,8 +5,8 @@
 
 {% block content %}
 <section class="page-head">
-  <p class="eyebrow">Setup & admin</p>
-  <p class="section-copy">Status koneksi dari config. Token dan password tidak pernah ditampilkan.</p>
+  <p class="eyebrow">Pengaturan</p>
+  <p class="section-copy">Hubungkan Gmail dan Notion untuk menyimpan lamaran.</p>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
 </section>
 
@@ -23,7 +23,7 @@
         <button class="button" type="submit" data-busy-label="Menyinkronkan…">Sinkronkan Gmail</button>
       </div>
     </form>
-    {% if last_gmail %}<p class="source-note">Sync terakhir: {{ last_gmail.status }} ({{ last_gmail.id[:8] }})</p>{% endif %}
+    {% if last_gmail %}<p class="source-note">Sinkronisasi terakhir: {{ last_gmail.status }}</p>{% endif %}
   </section>
   <section class="card">
     <div class="card-head">
@@ -37,7 +37,7 @@
         <button class="button" type="submit" data-busy-label="Menyinkronkan…">Sinkronkan Notion</button>
       </div>
     </form>
-    {% if last_notion %}<p class="source-note">Sync terakhir: {{ last_notion.status }} ({{ last_notion.id[:8] }})</p>{% endif %}
+    {% if last_notion %}<p class="source-note">Sinkronisasi terakhir: {{ last_notion.status }}</p>{% endif %}
   </section>
 </div>
 

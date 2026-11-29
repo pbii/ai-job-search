@@ -5,21 +5,21 @@
 
 {% block content %}
 <section class="page-head">
-  <p class="eyebrow">Insight</p>
-  <p class="section-copy">Buat ulang dashboard HTML dari tracker dan arsip aplikasi menggunakan tools/html_report.py.</p>
+  <p class="eyebrow">Ringkasan</p>
+  <p class="section-copy">Buat ringkasan lamaran Anda dalam bentuk halaman laporan.</p>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/report">
     {% include "_csrf.html" %}
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Membuat ulang report…">Buat ulang report</button>
+      <button class="button" type="submit" data-busy-label="Membuat ulang laporan…">Buat ulang laporan</button>
     </div>
   </form>
   {% if report_exists %}
   <div class="actions">
-    <a class="button button--secondary" href="/report/view">Buka report</a>
+    <a class="button button--secondary" href="/report/view">Buka laporan</a>
   </div>
   {% else %}
-  <p class="empty">Report belum tersedia. Klik Buat ulang report.</p>
+  <p class="empty">Laporan belum tersedia. Klik Buat ulang laporan.</p>
   {% endif %}
 </section>
 {% endblock %}

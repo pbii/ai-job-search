@@ -166,23 +166,24 @@ class PortalAdminTest(unittest.TestCase):
         self.assertEqual(cfg.llm.max_completion_tokens, 4096)
         self.assertEqual(cfg.search.provider, "brave")
         self.assertEqual(cfg.search.fallback_providers, ["tavily", "duckduckgo"])
-        self.assertIn("Status:", response.text)
+        self.assertIn("Konfigurasi disimpan", response.text)
 
-    def test_settings_doctor_shows_in_process_output(self):
+    def test_settings_doctor_shows_health_summary(self):
         response = self.client.get("/settings")
         self.assertEqual(response.status_code, 200)
         self.assertIn("Pemeriksaan sistem", response.text)
-        self.assertIn("Python &gt;= 3.11", response.text)
-        self.assertIn("Status:", response.text)
+        self.assertIn("Tidak ada masalah yang terdeteksi.", response.text)
+        self.assertNotIn("Python &gt;= 3.11", response.text)
 
-    def test_settings_doctor_import_failure_shows_install_hint(self):
+    def test_settings_doctor_import_failure_shows_attention_state(self):
         with mock.patch(
             "portal.pipeline.importlib.import_module",
             side_effect=ModuleNotFoundError("No module named 'jobsearch'"),
         ):
             response = self.client.get("/settings")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(pipeline.DOCTOR_MISSING_MESSAGE, response.text)
+        self.assertIn("perlu perhatian", response.text)
+        self.assertNotIn(pipeline.DOCTOR_MISSING_MESSAGE, response.text)
         self.assertNotIn("No module named 'jobsearch'", response.text)
         self.assertNotIn("Traceback", response.text)
 
