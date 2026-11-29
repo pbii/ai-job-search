@@ -175,7 +175,7 @@ This runs the full workflow: evaluate fit, draft CV + cover letter, review with 
 
 ## Python CLI without Claude Code
 
-The same workflows are available through the `jobsearch` Python CLI, which runs the canonical `.claude/` instructions with any OpenAI-compatible model. It needs Python 3.11+.
+The same workflows are available through the `jobsearch` Python CLI, which runs the canonical `.claude/` instructions with any OpenAI-compatible model. It needs Python 3.11+. There is also a local web UI: see [portal/README.md](portal/README.md) for setup, login, environment variables, and security notes.
 
 Run it from the repository root without installing:
 

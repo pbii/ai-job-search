@@ -1,32 +1,107 @@
 # Portal
 
-## Run
+Local FastAPI web portal for the AI Job Search workflows. It is a single-user
+UI over the same `jobsearch` CLI and state files, not a separate workflow
+engine.
+
+## Requirements
+
+- Python 3.11+
+- Portal dependencies: `fastapi`, `uvicorn`, `jinja2`, `itsdangerous`,
+  `python-multipart`, and `httpx`
 
 ```bash
 python -m pip install -r portal/requirements.txt
-export JOBSEARCH_PORTAL_PASSWORD='...'
+```
+
+If the package is installed with the optional extra, this provides the same
+dependencies:
+
+```bash
+python -m pip install -e ".[portal]"
+```
+
+## Run
+
+Set a portal password, then start the server:
+
+```bash
+export JOBSEARCH_PORTAL_PASSWORD='choose-a-strong-password'
 python -m portal
-# or
+```
+
+After installing the package, the same server is available through the CLI:
+
+```bash
 jobsearch portal --host 127.0.0.1 --port 8000
 ```
 
-`JOBSEARCH_PORTAL_PASSWORD` is required at startup. `JOBSEARCH_PORTAL_SECRET`
-uses `~/.config/jobsearch/portal_secret` (created once with mode 0600) when the
-env is empty. `JOBSEARCH_PORTAL_SESSION_DAYS` defaults to 7 days.
+`--host` and `--port` override the environment defaults. Open
+`http://127.0.0.1:8000/login` and sign in with the value of
+`JOBSEARCH_PORTAL_PASSWORD`. The session lasts for `JOBSEARCH_PORTAL_SESSION_DAYS`
+(7 days by default). Use the `Keluar` (logout) link to clear it.
 
-## Bind public
+## Environment variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `JOBSEARCH_PORTAL_PASSWORD` | required | Login password. Startup fails if it is empty. |
+| `JOBSEARCH_PORTAL_SECRET` | generated file | Signs session cookies. If unset, a secret is created once at `~/.config/jobsearch/portal_secret` with mode 0600. |
+| `JOBSEARCH_PORTAL_HOST` | `127.0.0.1` | Bind address. `--host` overrides it. |
+| `JOBSEARCH_PORTAL_PORT` | `8000` | Bind port. `--port` overrides it. |
+| `JOBSEARCH_PORTAL_SESSION_DAYS` | `7` | Session lifetime in days. |
+| `JOBSEARCH_PORTAL_SECURE_COOKIES` | `false` | Set to `true` behind HTTPS so the session cookie gets the `Secure` flag. |
+| `JOBSEARCH_CONFIG` | user config path | Optional jobsearch config file used by the portal's settings and integration pages. |
+
+Secrets and API keys used by the underlying workflows are read from the same
+environment variables as `jobsearch` (for example `OPENAI_API_KEY`); they are
+not stored in the portal.
+
+## Architecture
+
+The portal is a thin shell over `jobsearch/`. Pages read existing state and
+submit background jobs; the CLI and finalizers own the actual workflow rules and
+writes.
+
+Reused from `jobsearch/`:
+
+- `jobsearch.cli.execute_agent_command` for scrape, rank, apply, interview,
+  setup, expand, upskill, portals, templates, sync, and reset jobs.
+- `jobsearch.finalize` for outcome/tracker updates.
+- `jobsearch.deterministic` for report, salary, and PDF verification commands.
+- `jobsearch.tracker` and `jobsearch.workflow_state` for dashboard, pipeline,
+  rank, and application views.
+- `jobsearch.config` for loading, validating, and saving configuration.
+- `jobsearch.scoring` for profile language checks during profile edits.
+- `jobsearch.agent_tools.files` for guarded profile writes.
+- `jobsearch.repo.find_root` for repo discovery when no root is supplied.
+
+Portal modules:
+
+- `app.py` defines routes and wires middleware.
+- `auth.py` hashes the password, verifies logins, and rate-limits failures.
+- `csrf.py` issues and checks per-session CSRF tokens.
+- `headers.py` adds security headers and the report-specific CSP exception.
+- `paths.py` is the single file-path allowlist resolver.
+- `pipeline.py` adapts the CLI, finalizers, and deterministic tools to
+  background jobs.
+- `profile.py` reads and edits the two allowed profile files.
+- `state_views.py` turns tracker and workflow state into page data.
+- `jobs.py` runs in-memory background jobs and keeps their logs.
+- `secret.py` resolves or creates the session secret.
+- `server.py` handles startup, dependency checks, and bind warnings.
+
+## Security defaults
 
 Binding to `0.0.0.0`, `::`, or `*` prints an explicit warning at startup. Do not
 expose the portal directly to a network. Run it only behind a reverse proxy with
-TLS. The proxy should handle HTTPS termination, forwarding only to localhost.
-
-## Security defaults
+TLS; the proxy should terminate HTTPS and forward only to localhost. Set
+`JOBSEARCH_PORTAL_SECURE_COOKIES=true` in that setup.
 
 - All POST forms require a per-session CSRF token in a hidden field or the
   `X-CSRF-Token` header. Missing/wrong token → 403.
 - Session cookies are HttpOnly and `SameSite=lax`. They are not marked Secure by
-  default so localhost over HTTP works. Set
-  `JOBSEARCH_PORTAL_SECURE_COOKIES=true` when the portal is behind HTTPS.
+  default so localhost over HTTP works.
 - Responses include `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
   `Referrer-Policy: no-referrer`, and a CSP limited to self-hosted assets
   (`default-src 'self'; script-src 'self'`). JavaScript is loaded from

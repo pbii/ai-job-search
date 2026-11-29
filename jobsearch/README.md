@@ -190,6 +190,9 @@ python -m portal
 jobsearch portal --host 127.0.0.1 --port 8000
 ```
 
+Full setup, login, environment, architecture, and security details:
+[portal/README.md](../portal/README.md).
+
 The portal requires `JOBSEARCH_PORTAL_PASSWORD` and reads
 `JOBSEARCH_PORTAL_HOST`, `JOBSEARCH_PORTAL_PORT`,
 `JOBSEARCH_PORTAL_SECRET`, and `JOBSEARCH_PORTAL_SESSION_DAYS` (default 7).

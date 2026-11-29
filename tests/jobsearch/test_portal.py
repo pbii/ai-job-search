@@ -15,10 +15,31 @@ except ModuleNotFoundError:  # pragma: no cover - exercised in minimal installs
     create_app = None  # type: ignore[assignment]
     PORTAL_READY = False
 
-from .helpers import csrf_token, post_csrf
+from jobsearch import tracker
+
+from .helpers import csrf_token, make_repo, post_csrf
 
 TEST_PASSWORD = "test-password"
 TEST_SECRET = "test-secret"
+
+PAGES = (
+    "/dashboard",
+    "/scrape",
+    "/rank",
+    "/apply",
+    "/interview",
+    "/outcome",
+    "/report",
+    "/salary",
+    "/verify",
+    "/setup",
+    "/expand",
+    "/upskill",
+    "/portals",
+    "/templates",
+    "/integrations",
+    "/settings",
+)
 
 
 @unittest.skipUnless(
@@ -126,6 +147,118 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(record["status"], "error")
         self.assertIn("ERROR: ValueError: boom", record["log"])
         self.assertEqual(record["result"], {"error": "ValueError: boom"})
+
+
+@unittest.skipUnless(
+    PORTAL_READY,
+    "dependency portal belum terpasang; jalankan python -m pip install -r portal/requirements.txt",
+)
+class PortalFlowTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = make_repo(self.tmp.name)
+        self.config = self.root / "config.toml"
+        self.config.write_text('[llm]\nmodel = "fake"\n', encoding="utf-8")
+        self.app = create_app(
+            password=TEST_PASSWORD,
+            secret=TEST_SECRET,
+            root=self.root,
+            config_path=self.config,
+        )
+        self.client = TestClient(self.app)
+        self.addCleanup(self.client.close)
+        self.csrf = csrf_token(self.client)
+
+    def login(self, password=TEST_PASSWORD):
+        return post_csrf(
+            self.client,
+            "/login",
+            self.csrf,
+            {"password": password},
+            follow_redirects=False,
+        )
+
+    def test_landing_is_public_and_dashboard_requires_login(self):
+        landing = self.client.get("/")
+        self.assertEqual(landing.status_code, 200)
+
+        dashboard = self.client.get("/dashboard", follow_redirects=False)
+        self.assertEqual(dashboard.status_code, 303)
+        self.assertEqual(dashboard.headers["location"], "/login")
+
+    def test_wrong_password_shows_error_without_session(self):
+        response = self.login("wrong-password")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Password salah", response.text)
+
+        dashboard = self.client.get("/dashboard", follow_redirects=False)
+        self.assertEqual(dashboard.status_code, 303)
+        self.assertEqual(dashboard.headers["location"], "/login")
+
+    def test_correct_password_creates_session(self):
+        response = self.login()
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response.headers["location"], "/dashboard")
+
+        dashboard = self.client.get("/dashboard")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertIn("Dashboard", dashboard.text)
+
+    def test_logout_clears_session(self):
+        self.assertEqual(self.login().status_code, 303)
+        logout = self.client.get("/logout", follow_redirects=False)
+        self.assertEqual(logout.status_code, 303)
+        self.assertEqual(logout.headers["location"], "/")
+
+        dashboard = self.client.get("/dashboard", follow_redirects=False)
+        self.assertEqual(dashboard.status_code, 303)
+        self.assertEqual(dashboard.headers["location"], "/login")
+
+    def test_every_page_renders_when_logged_in(self):
+        self.assertEqual(self.login().status_code, 303)
+        for path in PAGES:
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200, path)
+                self.assertIn("text/html", response.headers["content-type"])
+
+    def test_outcome_submission_updates_tracker_and_dashboard(self):
+        tracker.upsert_application(
+            self.root,
+            {
+                "company": "Acme",
+                "role": "ML Engineer",
+                "cv_file": "cv/main_acme_ml.tex",
+                "cover_letter_file": "cover_letters/cover_acme_ml.tex",
+            },
+        )
+        self.assertEqual(self.login().status_code, 303)
+
+        response = post_csrf(
+            self.client,
+            "/outcome",
+            self.csrf,
+            {
+                "company": "Acme",
+                "role": "ML Engineer",
+                "status": "interview",
+                "date": "2026-06-21",
+                "notes": "technical interview scheduled",
+            },
+            follow_redirects=False,
+        )
+        self.assertEqual(response.status_code, 303)
+
+        rows = tracker.load_tracker(self.root)[1]
+        self.assertEqual(rows[0]["status"], "interview")
+        self.assertIn("technical interview scheduled", rows[0]["notes"])
+
+        dashboard = self.client.get("/dashboard")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertIn('data-count="interview">1<', dashboard.text)
+        self.assertIn("Acme", dashboard.text)
+        self.assertIn("ML Engineer", dashboard.text)
 
 
 if __name__ == "__main__":
