@@ -120,7 +120,8 @@ class PortalSecretTest(unittest.TestCase):
             )
             self.assertTrue(value)
             self.assertTrue(path.is_file())
-            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            if sys.platform != "win32":
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
             self.assertEqual(
                 secret.resolve_secret(path=path, env={"JOBSEARCH_PORTAL_SECRET": ""}),
                 value,

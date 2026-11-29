@@ -1,6 +1,7 @@
 import csv
 import json
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -68,6 +69,8 @@ class FinalizeTest(unittest.TestCase):
         self.assertEqual(len(state["seen"]), 1)
 
     def test_scrape_write_failure_exits_nonzero(self):
+        if sys.platform == "win32":
+            self.skipTest("Windows chmod does not make directories unwritable")
         if os.geteuid() == 0:
             self.skipTest("root bypasses directory permissions")
         root, config = make_command_repo(self.root, "scrape")
@@ -140,14 +143,13 @@ class FinalizeTest(unittest.TestCase):
             },
         )
         command = (
-            "mkdir -p documents/applications/acme_ml_engineer && "
-            "cat > documents/applications/acme_ml_engineer/outcome.md <<'EOF'\n"
-            "# Outcome: Acme — ML Engineer\n\n"
-            "**Status:** rejected\n\n"
-            "**Date resolved:** 2026-06-20\n\n"
-            "## Notes\n"
-            "No feedback.\n"
-            "EOF"
+            "python -c \"from pathlib import Path; "
+            "p = Path('documents/applications/acme_ml_engineer/outcome.md'); "
+            "p.parent.mkdir(parents=True, exist_ok=True); "
+            "p.write_text('# Outcome: Acme - ML Engineer\\n\\n"
+            "**Status:** rejected\\n\\n"
+            "**Date resolved:** 2026-06-20\\n\\n"
+            "## Notes\\nNo feedback.\\n', encoding='utf-8')\""
         )
         replies = [assistant_call("1", "Bash", {"command": command}), FINAL]
         code, out, err, _ = run_cli(root, config, "outcome", replies)
