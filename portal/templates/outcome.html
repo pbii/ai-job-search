@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 
 {% block title %}Outcome — Job Search Portal{% endblock %}
+{% block page_title %}Outcome{% endblock %}
 
 {% block content %}
 <section class="page-head">
   <p class="eyebrow">Tracking</p>
-  <h1>Outcome</h1>
   <p class="section-copy">Catat hasil lamaran. Tracker diperbarui lewat writer yang sama dengan finalizer CLI.</p>
-  {% if message %}<p class="notice" role="status">{{ message }}</p>{% endif %}
-  <form class="apply-form" method="post" action="/outcome">
+  {% if message %}<p class="alert alert--info" role="status">{{ message }}</p>{% endif %}
+  <form class="form" method="post" action="/outcome">
     {% include "_csrf.html" %}
     <label for="company">Perusahaan</label>
     <input id="company" name="company" required>
@@ -33,10 +33,10 @@
   </form>
 </section>
 
-<section class="section">
-  <div class="panel-head">
+<section class="section card">
+  <div class="card-head">
     <h2>Riwayat outcome</h2>
-    <span class="panel-source">dari tracker</span>
+    <span class="card-meta">dari tracker</span>
   </div>
   {% if history %}
   <div class="table-wrap">
@@ -48,7 +48,7 @@
           <td>{{ row.date or '-' }}</td>
           <td>{{ row.company or '-' }}</td>
           <td>{{ row.role or '-' }}</td>
-          <td><span class="badge">{{ row.status or '-' }}</span></td>
+          <td><span class="badge" data-status="{{ row.status or '-' }}">{{ row.status or '-' }}</span></td>
           <td>{{ row.notes or '-' }}</td>
         </tr>
       {% endfor %}

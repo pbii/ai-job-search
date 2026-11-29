@@ -1,20 +1,20 @@
 {% extends "base.html" %}
 
 {% block title %}Settings — Job Search Portal{% endblock %}
+{% block page_title %}Settings{% endblock %}
 
 {% block content %}
 <section class="page-head">
   <p class="eyebrow">Setup & admin</p>
-  <h1>Settings</h1>
   <p class="section-copy">Konfigurasi LLM dan pencarian. Perubahan divalidasi dengan aturan Config yang sama.</p>
-  {% if message %}<p class="notice" role="status">{{ message }}</p>{% endif %}
-  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
-  {% if config_error %}<p class="form-error">Config error: {{ config_error }}</p>{% endif %}
+  {% if message %}<p class="alert alert--info" role="status">{{ message }}</p>{% endif %}
+  {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
+  {% if config_error %}<p class="alert alert--error">Config error: {{ config_error }}</p>{% endif %}
 </section>
 
 {% if cfg %}
-<section class="section">
-  <form class="apply-form" method="post" action="/settings">
+<section class="section card">
+  <form class="form" method="post" action="/settings">
     {% include "_csrf.html" %}
     <label for="base_url">Base URL LLM</label>
     <input id="base_url" name="base_url" value="{{ cfg.llm.base_url }}" required>
@@ -41,15 +41,19 @@
 </section>
 {% endif %}
 
-<section class="section">
-  <h2>Doctor</h2>
-  <pre class="tool-output">{{ doctor.stdout }}{% if doctor.stderr %}{{ '\n' }}{{ doctor.stderr }}{% endif %}</pre>
+<section class="section card">
+  <div class="card-head">
+    <h2>Doctor</h2>
+  </div>
+  <pre class="code-block code-block--dark">{{ doctor.stdout }}{% if doctor.stderr %}{{ '\n' }}{{ doctor.stderr }}{% endif %}</pre>
 </section>
 
-<section class="section danger-zone">
-  <h2>Danger zone</h2>
-  <p class="notice">Reset tidak bisa dibatalkan. Ketik literal <code>RESET</code> dan konfirmasi sekali lagi.</p>
-  <form class="apply-form" method="post" action="/settings/reset" data-confirm="Reset data ini? Tindakan tidak bisa dibatalkan.">
+<section class="section card danger-zone">
+  <div class="card-head">
+    <h2>Danger zone</h2>
+  </div>
+  <p class="alert alert--info">Reset tidak bisa dibatalkan. Ketik literal <code>RESET</code> dan konfirmasi sekali lagi.</p>
+  <form class="form" method="post" action="/settings/reset" data-confirm="Reset data ini? Tindakan tidak bisa dibatalkan.">
     {% include "_csrf.html" %}
     <label for="scope">Scope</label>
     <select id="scope" name="scope">
@@ -59,7 +63,7 @@
     </select>
     <label for="confirm">Ketik RESET</label>
     <input id="confirm" name="confirm" placeholder="RESET" required>
-    <button class="button button-danger" type="submit">Reset</button>
+    <button class="button button--danger" type="submit">Reset</button>
   </form>
 </section>
 

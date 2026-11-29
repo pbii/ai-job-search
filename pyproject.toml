@@ -29,4 +29,4 @@ jobsearch = "jobsearch.cli:main"
 include = ["jobsearch*", "portal*"]
 
 [tool.setuptools.package-data]
-portal = ["templates/*", "static/*"]
+portal = ["templates/*", "static/*", "static/fonts/*"]

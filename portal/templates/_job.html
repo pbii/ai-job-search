@@ -1,11 +1,11 @@
 {% if job %}
-<section class="panel job-panel" id="job-panel" data-job-id="{{ job.id }}" data-job-status="{{ job.status }}">
-  <div class="panel-head">
+<section class="card card--job" id="job-panel" data-job-id="{{ job.id }}" data-job-status="{{ job.status }}">
+  <div class="card-head">
     <h2>Job: {{ job.name }}</h2>
-    <span class="panel-source">id {{ job.id[:8] }}</span>
+    <span class="card-meta">id {{ job.id[:8] }}</span>
   </div>
   <p>Status: <strong id="job-status">{{ job.status }}</strong></p>
-  <pre class="job-log" id="job-log">{{ job.log|join('\n') }}</pre>
+  <pre class="code-block code-block--dark code-block--log" id="job-log">{{ job.log|join('\n') }}</pre>
   {% if job.status in ['queued', 'running'] %}
   <p class="source-note">Memantau status dan log secara otomatis.</p>
   <script src="{{ url_for('static', path='job.js') }}" defer></script>

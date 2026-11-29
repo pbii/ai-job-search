@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 
 {% block title %}Templates — Job Search Portal{% endblock %}
+{% block page_title %}Templates{% endblock %}
 
 {% block content %}
 <section class="page-head">
   <p class="eyebrow">Setup & admin</p>
-  <h1>Templates</h1>
   <p class="section-copy">Template CV/cover letter yang terdaftar di templates/*/*/TEMPLATE.md.</p>
-  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
-  <form class="apply-form" method="post" action="/templates">
+  {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
+  <form class="form" method="post" action="/templates">
     {% include "_csrf.html" %}
     <label for="name">Nama template</label>
     <input id="name" name="name" placeholder="awesome-cv" required>
@@ -25,8 +25,10 @@
 
 {% include "_job.html" %}
 
-<section class="section">
-  <h2>Template terdaftar</h2>
+<section class="section card">
+  <div class="card-head">
+    <h2>Template terdaftar</h2>
+  </div>
   {% if templates %}
   <div class="table-wrap">
     <table>
@@ -37,7 +39,7 @@
           <td>{{ item.name }}</td>
           <td>{{ item.type }}</td>
           <td>{{ item.path }}</td>
-          <td>{% if item.active %}<span class="badge badge-good">ya</span>{% else %}<span class="badge">tidak</span>{% endif %}</td>
+          <td>{% if item.active %}<span class="badge" data-status="ya">ya</span>{% else %}<span class="badge" data-status="tidak">tidak</span>{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>

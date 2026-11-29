@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 
 {% block title %}Rank — Job Search Portal{% endblock %}
+{% block page_title %}Rank{% endblock %}
 
 {% block content %}
 <section class="page-head">
   <p class="eyebrow">Pipeline</p>
-  <h1>Rank</h1>
   <p class="section-copy">Skor dan veto dari scoring deterministik. Jalankan rank sebagai background job; hasil disimpan lewat rank_state.</p>
-  <form method="post" action="/rank">
+  <form class="form" method="post" action="/rank">
     {% include "_csrf.html" %}
     <button class="button" type="submit">Jalankan rank</button>
   </form>
@@ -15,8 +15,8 @@
 
 {% include "_job.html" %}
 
-<section class="section">
-  <div class="panel-head">
+<section class="section card">
+  <div class="card-head">
     <h2>Lowongan ranked</h2>
     <div class="filter-links">
       <a class="{% if shortlisted_only %}is-active{% endif %}" href="/rank?shortlisted=1">Hanya shortlisted</a>
@@ -31,7 +31,7 @@
       {% for row in rows %}
         <tr>
           <td><strong>{{ row.score if row.score is not none else '-' }}</strong></td>
-          <td><span class="badge">{{ row.verdict }}</span></td>
+          <td><span class="badge" data-status="{{ row.verdict }}">{{ row.verdict }}</span></td>
           <td>{{ row.title }}</td>
           <td>{{ row.company }}</td>
           <td>
@@ -48,7 +48,7 @@
             <ul class="reason-list">{% for reason in row.veto_reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
             {% else %}-{% endif %}
           </td>
-          <td>{% if row.shortlisted %}<span class="badge badge-good">ya</span>{% else %}<span class="badge">tidak</span>{% endif %}</td>
+          <td>{% if row.shortlisted %}<span class="badge" data-status="ya">ya</span>{% else %}<span class="badge" data-status="tidak">tidak</span>{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>

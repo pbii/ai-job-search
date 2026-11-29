@@ -91,6 +91,40 @@ Portal modules:
 - `secret.py` resolves or creates the session secret.
 - `server.py` handles startup, dependency checks, and bind warnings.
 
+## UI
+
+The portal uses a Spark-style admin layout: a fixed dark-green sidebar on the
+left, a light content area on the right, a sticky topbar with the page title and
+logout button, and white cards on a `#F4F6F5` background. At `768px` and below
+the sidebar becomes an off-canvas drawer opened from the topbar hamburger; the
+drawer closes from its backdrop, Escape, a navigation link, or a resize back to
+desktop.
+
+Design tokens live as CSS variables in `portal/static/style.css`:
+
+- Font: self-hosted Plus Jakarta Sans from `portal/static/fonts/`, body
+  `0.925rem`, weight `500`, letter-spacing `-0.01em`. There is no font CDN.
+- Sidebar: `#051C12`, `#072F1F`, `#1A3E30`, muted `#879A91`.
+- Content: `#F4F6F5`, cards `#FFFFFF`, borders `#E9EFEF`, text `#0B130F`,
+  muted `#6C7E75`, lime accent `#B4F105`.
+- Status: green `#22C55E`, orange `#F97316`, red `#EF4444` with matching pale
+  backgrounds.
+- Radius `6/10/14/18/24px` plus pill badges.
+
+Reusable components:
+
+- `card`, `card-head`, `card-meta`, `card--result`, `card--job`
+- `stat-grid`, `stat-card`, `stat-label`, `stat-value`, `stat-delta`
+- `table-wrap` with striped/hover rows
+- `badge` with `data-status` colour mapping
+- `button` plus `button--secondary`, `button--small`, `button--danger`
+- `form`, `alert` plus `alert--info/error/success`
+- `code-block`, `code-block--dark`, `code-block--log`
+
+All styling stays in `portal/static/style.css`; templates contain no inline
+styles. The generated `/report/view` dashboard keeps its separate CSP exception
+for inline style and script.
+
 ## Live LLM smoke test
 
 The portal exercises the same CLI workflows with deterministic tests. To verify

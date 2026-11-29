@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 
 {% block title %}Scrape — Job Search Portal{% endblock %}
+{% block page_title %}Scrape{% endblock %}
 
 {% block content %}
 <section class="page-head">
   <p class="eyebrow">Pipeline</p>
-  <h1>Scrape</h1>
   <p class="section-copy">Kandidat dari seen_jobs.json. Jalankan scrape sebagai background job; state ditulis oleh finalizer CLI, bukan oleh halaman ini.</p>
-  <form method="post" action="/scrape">
+  <form class="form" method="post" action="/scrape">
     {% include "_csrf.html" %}
     <button class="button" type="submit">Jalankan scrape</button>
   </form>
@@ -15,10 +15,10 @@
 
 {% include "_job.html" %}
 
-<section class="section">
-  <div class="panel-head">
+<section class="section card">
+  <div class="card-head">
     <h2>Kandidat</h2>
-    <span class="panel-source">{{ rows|length }} entri</span>
+    <span class="card-meta">{{ rows|length }} entri</span>
   </div>
   {% if rows %}
   <div class="table-wrap">
@@ -30,8 +30,8 @@
           <td>{{ row.portal }}</td>
           <td>{{ row.title }}</td>
           <td>{{ row.company }}</td>
-          <td><span class="badge">{{ row.fit }}</span></td>
-          <td><span class="badge">{{ row.status }}</span></td>
+          <td><span class="badge" data-status="{{ row.fit }}">{{ row.fit }}</span></td>
+          <td><span class="badge" data-status="{{ row.status }}">{{ row.status }}</span></td>
         </tr>
       {% endfor %}
       </tbody>

@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 
 {% block title %}Salary — Job Search Portal{% endblock %}
+{% block page_title %}Salary{% endblock %}
 
 {% block content %}
 <section class="page-head">
   <p class="eyebrow">Insight</p>
-  <h1>Salary</h1>
   <p class="section-copy">Cari benchmark gaji dari data lokal Anda.</p>
-  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
-  <form class="apply-form" method="post" action="/salary">
+  {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
+  <form class="form" method="post" action="/salary">
     {% include "_csrf.html" %}
     <label for="company">Perusahaan</label>
     <input id="company" name="company" required>
@@ -20,15 +20,17 @@
 </section>
 
 {% if result %}
-<section class="panel result-panel">
-  <h2>Hasil benchmark</h2>
+<section class="card card--result">
+  <div class="card-head">
+    <h2>Hasil benchmark</h2>
+  </div>
   {% if result.no_data %}
-  <p class="notice">{{ result.message }}</p>
+  <p class="alert alert--info">{{ result.message }}</p>
   {% elif result.returncode == 0 %}
-  <pre class="tool-output">{{ result.stdout }}</pre>
+  <pre class="code-block code-block--dark">{{ result.stdout }}</pre>
   {% else %}
-  <p class="form-error">Lookup gagal.</p>
-  <pre class="tool-output">{{ result.stderr or result.stdout }}</pre>
+  <p class="alert alert--error">Lookup gagal.</p>
+  <pre class="code-block code-block--dark">{{ result.stderr or result.stdout }}</pre>
   {% endif %}
 </section>
 {% endif %}

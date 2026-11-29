@@ -4,48 +4,89 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Job Search Portal{% endblock %}</title>
+  <link rel="preload" href="{{ url_for('static', path='fonts/plus-jakarta-sans-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
   <script src="{{ url_for('static', path='forms.js') }}" defer></script>
 </head>
-<body>
-  <header class="site-header">
-    <div class="wrap header-inner">
-      <a class="brand" href="/">Job Search</a>
-      <nav class="site-nav" aria-label="Navigasi utama">
-        <a href="/">Beranda</a>
-        {% if request.session.get('authenticated') %}
-        <a href="/dashboard">Dashboard</a>
-        <a href="/scrape">Scrape</a>
-        <a href="/rank">Rank</a>
-        <a href="/apply">Apply</a>
-        <a href="/interview">Interview</a>
-        <a href="/outcome">Outcome</a>
-        <a href="/report">Report</a>
-        <a href="/salary">Salary</a>
-        <a href="/verify">Verify</a>
-        <a href="/setup">Setup</a>
-        <a href="/expand">Expand</a>
-        <a href="/upskill">Upskill</a>
-        <a href="/portals">Portals</a>
-        <a href="/templates">Templates</a>
-        <a href="/integrations">Integrations</a>
-        <a href="/settings">Settings</a>
-        <a class="button button-small" href="/logout">Keluar</a>
+<body class="{% if not request.session.get('authenticated') %}public-body{% endif %}">
+  {% set authenticated = request.session.get('authenticated') %}
+  {% macro nav_link(href, label) -%}
+    {%- set active = request.url.path == href or (href == '/report' and request.url.path.startswith('/report/')) -%}
+    <a class="nav-link{% if active %} is-active{% endif %}" href="{{ href }}"{% if active %} aria-current="page"{% endif %}>{{ label }}</a>
+  {%- endmacro %}
+
+  {% if authenticated %}
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-head">
+      <a class="sidebar-brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Job Search</a>
+      <p class="sidebar-caption">Portal pribadi</p>
+    </div>
+    <nav class="sidebar-nav" aria-label="Navigasi utama">
+      <div class="nav-group">
+        <p class="nav-heading">Pipeline</p>
+        {{ nav_link('/dashboard', 'Dashboard') }}
+        {{ nav_link('/scrape', 'Scrape') }}
+        {{ nav_link('/rank', 'Rank') }}
+        {{ nav_link('/apply', 'Apply') }}
+      </div>
+      <div class="nav-group">
+        <p class="nav-heading">Lamaran</p>
+        {{ nav_link('/interview', 'Interview') }}
+        {{ nav_link('/outcome', 'Outcome') }}
+        {{ nav_link('/report', 'Report') }}
+      </div>
+      <div class="nav-group">
+        <p class="nav-heading">Data</p>
+        {{ nav_link('/salary', 'Salary') }}
+        {{ nav_link('/verify', 'Verify') }}
+      </div>
+      <div class="nav-group">
+        <p class="nav-heading">Pengaturan</p>
+        {{ nav_link('/setup', 'Setup') }}
+        {{ nav_link('/expand', 'Expand') }}
+        {{ nav_link('/upskill', 'Upskill') }}
+        {{ nav_link('/portals', 'Portals') }}
+        {{ nav_link('/templates', 'Templates') }}
+        {{ nav_link('/integrations', 'Integrations') }}
+        {{ nav_link('/settings', 'Settings') }}
+      </div>
+    </nav>
+  </aside>
+  <button class="sidebar-backdrop" type="button" data-sidebar-backdrop aria-label="Tutup navigasi" hidden></button>
+  {% endif %}
+
+  <div class="app-main">
+    <header class="topbar">
+      <div class="topbar-left">
+        {% if authenticated %}
+        <button class="nav-toggle" type="button" data-nav-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Buka navigasi">
+          <span></span><span></span><span></span>
+        </button>
+        <h1 class="topbar-title">{% block page_title %}Job Search{% endblock %}</h1>
         {% else %}
-        <a class="button button-small" href="/login">Masuk</a>
+        <a class="topbar-brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Job Search</a>
         {% endif %}
-      </nav>
-    </div>
-  </header>
+      </div>
+      <div class="topbar-actions">
+        {% if authenticated %}
+        <a class="button button--secondary button--small" href="/logout">Keluar</a>
+        {% elif request.url.path != '/login' %}
+        <a class="button button--small" href="/login">Masuk</a>
+        {% endif %}
+      </div>
+    </header>
 
-  <main class="wrap main">
-    {% block content %}{% endblock %}
-  </main>
+    <main class="content">
+      <div class="content-inner">
+        {% block content %}{% endblock %}
+      </div>
+    </main>
 
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p>Portal lokal untuk pencarian kerja pribadi. Dibangun di atas framework AI Job Search.</p>
-    </div>
-  </footer>
+    <footer class="footer">
+      <div class="content-inner footer-inner">
+        <p>Portal lokal untuk pencarian kerja pribadi. Dibangun di atas framework AI Job Search.</p>
+      </div>
+    </footer>
+  </div>
 </body>
 </html>

@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 
 {% block title %}{{ title }} — Job Search Portal{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
 
 {% block content %}
 <section class="page-head">
   <p class="eyebrow">Setup & growth</p>
-  <h1>{{ title }}</h1>
   <p class="section-copy">{{ description }}</p>
-  <form method="post" action="{{ action }}">
+  <form class="form" method="post" action="{{ action }}">
     {% include "_csrf.html" %}
     <button class="button" type="submit">Jalankan {{ title|lower }}</button>
   </form>

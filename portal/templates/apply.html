@@ -1,15 +1,15 @@
 {% extends "base.html" %}
 
 {% block title %}Apply — Job Search Portal{% endblock %}
+{% block page_title %}Apply{% endblock %}
 
 {% block content %}
 <section class="page-head">
   <p class="eyebrow">Lamaran</p>
-  <h1>Apply</h1>
   <p class="section-copy">Masukkan URL posting. Apply berjalan sebagai background job lewat WebFetch, guard, scoring, dan finalizer CLI.</p>
-  <p class="notice">Lamaran dikirim manual oleh Anda. Portal ini tidak memiliki tombol kirim otomatis dan tidak mengirim email atau aplikasi apa pun.</p>
-  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
-  <form class="apply-form" method="post" action="/apply">
+  <p class="alert alert--info">Lamaran dikirim manual oleh Anda. Portal ini tidak memiliki tombol kirim otomatis dan tidak mengirim email atau aplikasi apa pun.</p>
+  {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
+  <form class="form" method="post" action="/apply">
     {% include "_csrf.html" %}
     <label for="url">URL posting</label>
     <input id="url" name="url" type="url" placeholder="https://..." required>
@@ -20,13 +20,15 @@
 {% include "_job.html" %}
 
 {% if job and job.status == 'done' and job.result %}
-<section class="panel result-panel">
-  <h2>Hasil apply</h2>
+<section class="card card--result">
+  <div class="card-head">
+    <h2>Hasil apply</h2>
+  </div>
   {% if job.result.decision == 'applied' %}
   <p>Lamaran untuk <strong>{{ job.result.role or '-' }}</strong> di <strong>{{ job.result.company or '-' }}</strong> dicatat sebagai <code>drafted</code> di tracker.</p>
-  <div class="hero-actions">
+  <div class="actions">
     {% if job.result.cv_file %}<a class="button" href="/download?path={{ job.result.cv_file|urlencode }}">Unduh CV</a>{% endif %}
-    {% if job.result.cover_letter_file %}<a class="button button-secondary" href="/download?path={{ job.result.cover_letter_file|urlencode }}">Unduh cover letter</a>{% endif %}
+    {% if job.result.cover_letter_file %}<a class="button button--secondary" href="/download?path={{ job.result.cover_letter_file|urlencode }}">Unduh cover letter</a>{% endif %}
   </div>
   {% elif job.result.decision == 'skipped_not_fit' %}
   <p>Keputusan: <strong>tidak fit / tidak melamar</strong>. Tidak ada baris tracker baru; lowongan ditandai <code>skipped</code> di seen_jobs.json.</p>

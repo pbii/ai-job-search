@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 
 {% block title %}Verify — Job Search Portal{% endblock %}
+{% block page_title %}Verify PDF{% endblock %}
 
 {% block content %}
 <section class="page-head">
   <p class="eyebrow">Insight</p>
-  <h1>Verify PDF</h1>
   <p class="section-copy">Verifikasi halaman dan text layer PDF dengan tools/verify_pdf.py + verify_layout.py.</p>
-  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
-  <form class="apply-form" method="post" action="/verify" enctype="multipart/form-data">
+  {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
+  <form class="form" method="post" action="/verify" enctype="multipart/form-data">
     {% include "_csrf.html" %}
     <label for="upload">Upload PDF (maks 10 MB)</label>
     <input id="upload" name="upload" type="file" accept="application/pdf,.pdf">
@@ -24,14 +24,16 @@
 </section>
 
 {% if result %}
-<section class="panel result-panel">
-  <h2>Hasil verifikasi</h2>
+<section class="card card--result">
+  <div class="card-head">
+    <h2>Hasil verifikasi</h2>
+  </div>
   {% if result.returncode == 0 %}
-  <p class="notice notice-good">Lolos</p>
+  <p class="alert alert--success">Lolos</p>
   {% else %}
-  <p class="form-error">Gagal (exit {{ result.returncode }})</p>
+  <p class="alert alert--error">Gagal (exit {{ result.returncode }})</p>
   {% endif %}
-  <pre class="tool-output">{{ result.stdout }}{% if result.stderr %}{{ '\n' }}{{ result.stderr }}{% endif %}</pre>
+  <pre class="code-block code-block--dark">{{ result.stdout }}{% if result.stderr %}{{ '\n' }}{{ result.stderr }}{% endif %}</pre>
 </section>
 {% endif %}
 {% endblock %}

@@ -1,15 +1,15 @@
 {% extends "base.html" %}
 
 {% block title %}Interview — Job Search Portal{% endblock %}
+{% block page_title %}Interview{% endblock %}
 
 {% block content %}
 <section class="page-head">
   <p class="eyebrow">Tracking</p>
-  <h1>Interview</h1>
   <p class="section-copy">Pilih lamaran dari tracker dan siapkan paket interview lewat workflow CLI yang sama.</p>
-  {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+  {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   {% if applications %}
-  <form class="apply-form" method="post" action="/interview">
+  <form class="form" method="post" action="/interview">
     {% include "_csrf.html" %}
     <label for="application">Lamaran</label>
     <select id="application" name="application" required>
@@ -35,13 +35,13 @@
 {% include "_job.html" %}
 
 {% if job and job.status == 'done' and job.result %}
-<section class="panel result-panel">
+<section class="card card--result">
   <h2>Paket persiapan</h2>
   {% if job.result.prep_file %}
   <p><a href="/download?path={{ job.result.prep_file|urlencode }}">Unduh {{ job.result.prep_file }}</a></p>
   {% endif %}
   {% if job.result.prep_text %}
-  <pre class="prep-text">{{ job.result.prep_text }}</pre>
+  <pre class="code-block">{{ job.result.prep_text }}</pre>
   {% else %}
   <p class="empty">Job selesai, tetapi tidak ada file interview_prep terbaru yang terdeteksi.</p>
   {% endif %}
