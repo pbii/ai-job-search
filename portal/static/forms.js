@@ -247,3 +247,46 @@ window.addEventListener("pageshow", (event) => {
     });
   }
 })();
+
+(function () {
+  const fab = document.querySelector("[data-fab]");
+  if (!fab) return;
+  const toggle = fab.querySelector("[data-fab-toggle]");
+  const actions = fab.querySelector("[data-fab-actions]");
+  if (!toggle || !actions) return;
+  const links = Array.from(actions.querySelectorAll("a"));
+
+  function isOpen() {
+    return fab.classList.contains("is-open");
+  }
+
+  function setOpen(open) {
+    fab.classList.toggle("is-open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.setAttribute(
+      "aria-label",
+      open ? "Tutup aksi cepat" : "Buka aksi cepat"
+    );
+    actions.toggleAttribute("inert", !open);
+    actions.setAttribute("aria-hidden", String(!open));
+    links.forEach((link) => {
+      link.tabIndex = open ? 0 : -1;
+    });
+  }
+
+  toggle.addEventListener("click", () => setOpen(!isOpen()));
+  links.forEach((link) => {
+    link.addEventListener("click", () => setOpen(false));
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && isOpen()) {
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+  document.addEventListener("click", (event) => {
+    if (isOpen() && !fab.contains(event.target)) setOpen(false);
+  });
+
+  setOpen(false);
+})();

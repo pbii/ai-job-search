@@ -205,6 +205,25 @@ class PortalFlowTest(unittest.TestCase):
         self.assertEqual(dashboard.status_code, 200)
         self.assertIn("Dashboard", dashboard.text)
 
+    def test_dashboard_uses_expandable_fab_not_quick_actions_section(self):
+        self.assertEqual(self.login().status_code, 303)
+        dashboard = self.client.get("/dashboard")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertNotIn("<h2>Aksi cepat</h2>", dashboard.text)
+        self.assertNotIn('<div class="actions">', dashboard.text)
+        self.assertIn("data-fab", dashboard.text)
+        self.assertIn('data-fab-toggle aria-expanded="false"', dashboard.text)
+        for href, label in (
+            ("/scrape", "Cari lowongan"),
+            ("/rank", "Nilai lowongan"),
+            ("/apply", "Siapkan lamaran"),
+        ):
+            with self.subTest(href=href):
+                self.assertIn(f'href="{href}" aria-label="{label}"', dashboard.text)
+
+        other = self.client.get("/scrape")
+        self.assertNotIn("data-fab", other.text)
+
     def test_logout_clears_session(self):
         self.assertEqual(self.login().status_code, 303)
         logout = self.client.get("/logout", follow_redirects=False)

@@ -86,12 +86,29 @@
   {% endif %}
 </section>
 
-<section class="section">
-  <h2>Aksi cepat</h2>
-  <div class="actions">
-    <a class="button" href="/scrape">Cari lowongan</a>
-    <a class="button" href="/rank">Nilai lowongan</a>
-    <a class="button" href="/apply">Siapkan lamaran</a>
-  </div>
-</section>
+<div class="fab" data-fab>
+  <nav class="fab-actions" id="fab-actions" data-fab-actions aria-label="Aksi cepat" aria-hidden="true" inert>
+    <a class="fab-action" href="/scrape" aria-label="Cari lowongan" tabindex="-1">
+      <span class="fab-label" aria-hidden="true">Cari lowongan</span>
+      <span class="fab-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/><path d="M10.5 7.5v6M7.5 10.5h6"/></svg>
+      </span>
+    </a>
+    <a class="fab-action" href="/rank" aria-label="Nilai lowongan" tabindex="-1">
+      <span class="fab-label" aria-hidden="true">Nilai lowongan</span>
+      <span class="fab-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 7h12M4 12h8M4 17h4"/><path d="M17.5 8.5v10"/><path d="M15 16l2.5 2.5L20 16"/></svg>
+      </span>
+    </a>
+    <a class="fab-action" href="/apply" aria-label="Siapkan lamaran" tabindex="-1">
+      <span class="fab-label" aria-hidden="true">Siapkan lamaran</span>
+      <span class="fab-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M20.5 3.5 10 14"/><path d="M20.5 3.5 14 21l-4-7-7-4 17.5-6.5Z"/></svg>
+      </span>
+    </a>
+  </nav>
+  <button class="fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Buka aksi cepat">
+    <svg class="fab-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+</div>
 {% endblock %}
