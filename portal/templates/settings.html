@@ -28,14 +28,14 @@
           <input id="model" name="model" value="{{ cfg.llm.model }}" required aria-describedby="model-help">
           <p class="field-help" id="model-help">Contoh: gpt-4o-mini.</p>
         </div>
-        <div class="field field--short">
+        <div class="field">
           <label for="max_completion_tokens">Batas ukuran jawaban (opsional)</label>
           <input id="max_completion_tokens" name="max_completion_tokens" inputmode="numeric" value="{{ cfg.llm.max_completion_tokens or '' }}" aria-describedby="max_completion_tokens-help">
           <p class="field-help" id="max_completion_tokens-help">Isi angka; kosongkan untuk memakai pengaturan bawaan.</p>
         </div>
       </div>
       <div class="field-grid">
-        <div class="field field--short">
+        <div class="field">
           <label for="send_temperature">Gunakan pengaturan suhu <span class="field-flag">wajib</span></label>
           <select id="send_temperature" name="send_temperature" aria-describedby="send_temperature-help">
             <option value="true" {% if cfg.llm.send_temperature %}selected{% endif %}>Aktif</option>
@@ -43,7 +43,7 @@
           </select>
           <p class="field-help" id="send_temperature-help">Aktifkan jika layanan mendukung pengaturan suhu.</p>
         </div>
-        <div class="field field--short">
+        <div class="field">
           <label for="send_max_tokens">Batasi panjang jawaban <span class="field-flag">wajib</span></label>
           <select id="send_max_tokens" name="send_max_tokens" aria-describedby="send_max_tokens-help">
             <option value="true" {% if cfg.llm.send_max_tokens %}selected{% endif %}>Aktif</option>

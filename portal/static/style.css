@@ -726,7 +726,8 @@ tbody tr:last-child td {
 
 .button {
   display: inline-flex;
-  min-height: 2.65rem;
+  min-width: 11rem;
+  min-height: 2.75rem;
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
@@ -761,12 +762,6 @@ tbody tr:last-child td {
   color: var(--sidebar-800);
 }
 
-.button--small {
-  min-height: 2.75rem;
-  padding: 0.4rem 0.8rem;
-  font-size: 0.8rem;
-}
-
 .button--danger {
   border-color: var(--danger);
   background: var(--danger);
@@ -781,13 +776,8 @@ tbody tr:last-child td {
 
 .form {
   display: grid;
-  max-width: 46rem;
   gap: 1.15rem;
   margin-top: 1rem;
-}
-
-.form--wide {
-  max-width: none;
 }
 
 .form fieldset {
@@ -825,6 +815,10 @@ tbody tr:last-child td {
   gap: 0.95rem 1.15rem;
 }
 
+.form .field-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .form .field {
   display: grid;
   min-width: 0;
@@ -834,10 +828,6 @@ tbody tr:last-child td {
 
 .form .field--wide {
   grid-column: 1 / -1;
-}
-
-.form .field--short {
-  max-width: 13rem;
 }
 
 .form label {
@@ -1447,12 +1437,9 @@ tbody tr:last-child td {
     grid-template-columns: 1fr;
   }
 
-  .form .field-grid {
+  .form .field-grid,
+  .form .field-grid--3 {
     grid-template-columns: 1fr;
-  }
-
-  .form .field--short {
-    max-width: none;
   }
 
   .stat-grid {
@@ -1467,10 +1454,6 @@ tbody tr:last-child td {
 
   .hero h1 {
     max-width: 100%;
-  }
-
-  .actions .button {
-    flex: 1 1 100%;
   }
 }
 

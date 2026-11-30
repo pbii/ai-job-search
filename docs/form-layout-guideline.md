@@ -1,0 +1,110 @@
+# Guideline Layout Form & Tombol
+
+Dokumen ini adalah acuan permanen untuk setiap perubahan atau penambahan
+screen ber-form di portal. Jika prompt baru bertentangan dengan aturan di sini,
+implementasi mengikuti guideline ini dan penyimpangan harus dilaporkan.
+
+## Aturan
+
+1. **Field sendirian = full-width container.**
+   Satu field dalam satu baris memakai lebar 100% container form. Di dalam
+   `.field-grid`, field seperti ini wajib memakai `.field--wide`
+   (`grid-column: 1 / -1`).
+
+2. **Field sebaris berbagi rata.**
+   Dua field dalam satu baris = 50% / 50%. Tiga field = 33% / 33% / 33%.
+   Tidak ada field yang dibatasi 80% atau persentase lain.
+   - Dua field: `.field-grid` (grid dua kolom bawaan).
+   - Tiga field: `.field-grid field-grid--3`.
+
+3. **Tidak ada field pendek.**
+   `.field--short` dan `max-width: 13rem` sudah dihapus. Field yang tampak
+   pendek hanya boleh terjadi karena berbagi baris dengan field lain.
+
+4. **Form selebar container halaman.**
+   `.form` tidak punya `max-width`. Form membentang selebar container yang
+   sama dengan kartu/section lain di halaman tersebut. Contoh: form Outcome
+   harus selebar kartu "Riwayat lamaran" di bawahnya.
+
+5. **Satu ukuran tombol standar.**
+   Semua `.button` dan variannya memakai ukuran yang sama:
+   - `min-width: 11rem`
+   - `min-height: 2.75rem`
+   - `padding: 0.65rem 1.1rem`
+   - `font-size: 0.86rem`
+
+   Varian (`--secondary`, `--danger`) hanya boleh berbeda warna. Gunakan
+   `min-width`, bukan `width` tetap, agar label panjang seperti
+   "Menyinkronkan…" atau "Cari acuan gaji" tidak terpotong. Tombol tidak
+   pernah dibuat full-width.
+
+6. **Pengecualian kartu auth.**
+   `.auth-card` (login) tetap kartu terpusat sempit, maksimal `30rem`.
+   Field di dalamnya tetap full-width terhadap kartu auth tersebut. Halaman
+   tanpa form (landing, dashboard) tidak mengikuti layout form.
+
+7. **Mobile.**
+   Pada `max-width: 768px`, semua `.field-grid` dan `.field-grid--3`
+   runtuh menjadi satu kolom; setiap field 100%. Tombol tetap ukuran standar
+   dan tidak full-width. Tidak boleh ada overflow horizontal.
+
+## Contoh
+
+### Outcome — sebelum (salah)
+
+```css
+.form { max-width: 46rem; }
+```
+
+Form atas hanya 46rem, sedangkan kartu "Riwayat lamaran" selebar
+`.content-inner`. Field atas tidak pernah selebar kartu di bawahnya.
+
+### Outcome — sesudah (benar)
+
+```css
+.form { display: grid; gap: 1.15rem; margin-top: 1rem; }
+```
+
+```html
+<form class="form" method="post" action="/outcome">
+  <div class="field-grid">
+    <div class="field">...</div>
+    <div class="field">...</div>
+    <div class="field">...</div>
+    <div class="field">...</div>
+  </div>
+  <div class="field field--wide">...</div>
+  <div class="form-actions">
+    <button class="button" type="submit">Simpan hasil</button>
+  </div>
+</form>
+```
+
+Form dan kartu "Riwayat lamaran" sama-sama selebar container halaman.
+
+### Filter tanggal Min/Maks (benar)
+
+Dua field tanggal yang berdampingan memakai `.field-grid` tanpa pembatas
+tambahan sehingga masing-masing 50%:
+
+```html
+<div class="field-grid">
+  <div class="field">
+    <label for="date-min">Tanggal Min</label>
+    <input id="date-min" name="date_min" type="date">
+  </div>
+  <div class="field">
+    <label for="date-max">Tanggal Maks</label>
+    <input id="date-max" name="date_max" type="date">
+  </div>
+</div>
+```
+
+### Field sendirian (benar)
+
+```html
+<div class="field field--wide">
+  <label for="url">Alamat lowongan</label>
+  <input id="url" name="url" type="url">
+</div>
+```

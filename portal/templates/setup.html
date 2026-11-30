@@ -33,9 +33,9 @@
   <div class="card-head">
     <h2>Edit profil</h2>
   </div>
-  <form class="form form--wide" method="post" action="/setup/profile">
+  <form class="form" method="post" action="/setup/profile">
     {% include "_csrf.html" %}
-    <div class="field field--short">
+    <div class="field field--wide">
       <label for="file">File profil <span class="field-flag">wajib</span></label>
       <select id="file" name="file" aria-describedby="file-help">
         {% for item in profiles %}

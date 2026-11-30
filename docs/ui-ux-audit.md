@@ -671,3 +671,6 @@ Perubahan setelah audit ini:
 - **Sisa.** Error backend halaman selain Settings masih dapat memuat istilah
   teknis, dan nilai status domain di tabel (mis. `applied`, `no_response`)
   masih ditampilkan apa adanya.
+
+Aturan lebar field dan ukuran tombol sekarang mengikuti
+[docs/form-layout-guideline.md](form-layout-guideline.md).
