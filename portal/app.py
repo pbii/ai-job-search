@@ -13,6 +13,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFi
 from fastapi.responses import (
     FileResponse,
     HTMLResponse,
+    JSONResponse,
     PlainTextResponse,
     RedirectResponse,
 )
@@ -20,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.routing import Match
 
 from jobsearch import config as config_module
 from jobsearch.errors import ConfigError
@@ -38,12 +40,18 @@ PUBLIC_PATHS = {"/", "/health", "/login"}
 STATIC_PREFIX = "/static/"
 
 
+def _is_known_route(request: Request) -> bool:
+    return any(
+        route.matches(request.scope)[0] is not Match.NONE
+        for route in request.app.router.routes
+    )
+
 class RequireLoginMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
         if path in PUBLIC_PATHS or path.startswith(STATIC_PREFIX):
             return await call_next(request)
-        if not request.session.get("authenticated"):
+        if not request.session.get("authenticated") and _is_known_route(request):
             return RedirectResponse("/login", status_code=303)
         return await call_next(request)
 
@@ -121,6 +129,14 @@ def create_app(
             {"request": request, **values},
             status_code=status_code,
         )
+
+    @app.exception_handler(404)
+    async def not_found(request: Request, exc):
+        if request.url.path.startswith("/api/"):
+            return JSONResponse(
+                {"detail": getattr(exc, "detail", "Not Found")}, status_code=404
+            )
+        return render(request, "404.html", status_code=404)
 
     app.add_middleware(RequireLoginMiddleware)
     app.add_middleware(CSRFMiddleware)

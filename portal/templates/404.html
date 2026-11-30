@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Halaman Tidak Ditemukan — Job Search Portal</title>
+  <link rel="preload" href="{{ url_for('static', path='fonts/plus-jakarta-sans-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
+</head>
+<body class="notfound-body">
+  <main class="notfound">
+    <section class="notfound-card">
+      <a class="notfound-brand" href="/dashboard"><span class="brand-mark" aria-hidden="true"></span>Job Search</a>
+      <p class="notfound-code" aria-label="404">
+        <span aria-hidden="true">4</span>
+        <svg class="notfound-asterisk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true" focusable="false">
+          <path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/>
+        </svg>
+        <span aria-hidden="true">4</span>
+      </p>
+      <h1 class="notfound-title">Halaman Tidak Ditemukan</h1>
+      <p class="notfound-copy">Halaman yang Anda cari mungkin sudah dihapus, namanya diubah, atau sementara tidak tersedia.</p>
+      <a class="button" href="/dashboard">
+        <svg class="notfound-home-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3.5 10.5 8.5-7 8.5 7"/><path d="M5.5 9.5v10h13v-10"/><path d="M9.5 19.5v-6h5v6"/></svg>
+        Kembali ke Dashboard
+      </a>
+    </section>
+  </main>
+</body>
+</html>
