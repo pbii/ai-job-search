@@ -4,9 +4,7 @@
 {% block page_title %}Templates{% endblock %}
 
 {% block content %}
-<section class="page-head">
-  <p class="eyebrow">Pengaturan</p>
-  <p class="section-copy">Kelola template CV dan cover letter.</p>
+<section class="section">
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/templates">
     {% include "_csrf.html" %}

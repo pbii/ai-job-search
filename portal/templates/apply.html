@@ -4,9 +4,7 @@
 {% block page_title %}Apply{% endblock %}
 
 {% block content %}
-<section class="page-head">
-  <p class="eyebrow">Lamaran</p>
-  <p class="section-copy">Siapkan CV dan cover letter untuk satu lowongan.</p>
+<section class="section">
   <p class="alert alert--info">Lamaran dikirim manual oleh Anda. Portal ini tidak memiliki tombol kirim otomatis dan tidak mengirim email atau aplikasi apa pun.</p>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/apply">

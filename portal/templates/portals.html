@@ -4,9 +4,7 @@
 {% block page_title %}Portals{% endblock %}
 
 {% block content %}
-<section class="page-head">
-  <p class="eyebrow">Pengaturan</p>
-  <p class="section-copy">Kelola portal pencarian lowongan.</p>
+<section class="section">
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/portals">
     {% include "_csrf.html" %}

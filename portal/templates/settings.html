@@ -4,9 +4,7 @@
 {% block page_title %}Settings{% endblock %}
 
 {% block content %}
-<section class="page-head">
-  <p class="eyebrow">Pengaturan</p>
-  <p class="section-copy">Atur model AI dan sumber pencarian.</p>
+<section class="section">
   {% if message %}<p class="alert alert--info" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   {% if config_error %}<p class="alert alert--error" role="alert">Pengaturan belum bisa dibaca. Periksa kembali isian di bawah.</p>{% endif %}

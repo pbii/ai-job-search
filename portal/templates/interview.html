@@ -4,9 +4,7 @@
 {% block page_title %}Interview{% endblock %}
 
 {% block content %}
-<section class="page-head">
-  <p class="eyebrow">Lamaran</p>
-  <p class="section-copy">Pilih lamaran, lalu siapkan paket wawancara.</p>
+<section class="section">
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   {% if applications %}
   <form class="form" method="post" action="/interview">

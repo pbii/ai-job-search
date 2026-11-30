@@ -4,9 +4,7 @@
 {% block page_title %}Salary{% endblock %}
 
 {% block content %}
-<section class="page-head">
-  <p class="eyebrow">Ringkasan</p>
-  <p class="section-copy">Cari acuan gaji dari data yang Anda simpan.</p>
+<section class="section">
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/salary">
     {% include "_csrf.html" %}

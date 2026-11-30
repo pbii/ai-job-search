@@ -4,9 +4,7 @@
 {% block page_title %}Report{% endblock %}
 
 {% block content %}
-<section class="page-head">
-  <p class="eyebrow">Ringkasan</p>
-  <p class="section-copy">Buat ringkasan lamaran Anda dalam bentuk halaman laporan.</p>
+<section class="section">
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/report">
     {% include "_csrf.html" %}

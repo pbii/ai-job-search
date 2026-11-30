@@ -460,21 +460,6 @@ a:hover {
   text-transform: uppercase;
 }
 
-.page-head {
-  display: grid;
-  gap: 0.35rem;
-  margin-bottom: clamp(1rem, 2.5vw, 1.5rem);
-}
-
-.page-head h1 {
-  margin: 0;
-  font-size: clamp(1.65rem, 4vw, 2.35rem);
-}
-
-.page-head form {
-  margin-top: 0.75rem;
-}
-
 .section {
   margin-top: clamp(1.25rem, 3vw, 2rem);
 }
@@ -1004,16 +989,20 @@ tbody tr:last-child td {
   max-width: none;
 }
 
-.steps {
+.flow {
+  margin-top: 1.15rem;
+}
+
+.flow-steps {
   display: grid;
   gap: 0.65rem;
-  margin: 1.15rem 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
   counter-reset: step;
 }
 
-.steps li {
+.flow-step {
   display: grid;
   grid-template-columns: 2.1rem minmax(0, 1fr);
   align-items: start;
@@ -1022,9 +1011,10 @@ tbody tr:last-child td {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
+  counter-increment: step;
 }
 
-.steps li::before {
+.flow-step::before {
   display: grid;
   width: 2.1rem;
   height: 2.1rem;
@@ -1033,18 +1023,170 @@ tbody tr:last-child td {
   background: var(--sidebar-700);
   color: var(--accent);
   content: counter(step);
-  counter-increment: step;
   font-weight: 700;
 }
 
-.steps strong {
+.flow-step .step-kicker {
+  display: none;
+}
+
+.flow-step .step-body strong {
   display: block;
   font-size: 0.92rem;
 }
 
-.steps span {
+.flow-step .step-body span {
   color: var(--muted);
   font-size: 0.86rem;
+}
+
+.flow-band {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .flow {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-rows: auto auto auto;
+    gap: 1.25rem 0.8rem;
+    margin-top: 1.5rem;
+  }
+
+  .flow-steps {
+    display: contents;
+  }
+
+  .flow-step {
+    display: block;
+    position: relative;
+    padding: 0.25rem;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    counter-increment: none;
+    text-align: center;
+  }
+
+  .flow-step::before {
+    display: none;
+  }
+
+  .flow-step .step-kicker {
+    display: block;
+    margin-bottom: 0.35rem;
+    color: var(--sidebar-700);
+    font-size: clamp(1.6rem, 2.4vw, 2.2rem);
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    line-height: 1;
+  }
+
+  .flow-step .step-body strong {
+    font-size: 0.95rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .flow-step .step-body span {
+    display: block;
+    margin-top: 0.4rem;
+    font-size: 0.82rem;
+    line-height: 1.5;
+  }
+
+  .flow-step:nth-child(1) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .flow-step:nth-child(2) {
+    grid-column: 2;
+    grid-row: 3;
+  }
+
+  .flow-step:nth-child(3) {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .flow-step:nth-child(4) {
+    grid-column: 4;
+    grid-row: 3;
+  }
+
+  .flow-step:nth-child(5) {
+    grid-column: 5;
+    grid-row: 1;
+  }
+
+  .flow-step::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    width: 2px;
+    height: 0.75rem;
+    transform: translateX(-50%);
+    border-radius: 2px;
+    background: linear-gradient(var(--sidebar-700), var(--sidebar-900));
+    opacity: 0.5;
+  }
+
+  .flow-step:nth-child(odd)::after {
+    top: 100%;
+  }
+
+  .flow-step:nth-child(even)::after {
+    bottom: 100%;
+  }
+
+  .flow-band {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: subgrid;
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+    background: linear-gradient(90deg, var(--sidebar-700), var(--sidebar-900));
+    color: #ffffff;
+  }
+
+  .flow-band-cell {
+    position: relative;
+    display: grid;
+    min-height: 4.75rem;
+    place-items: center;
+    padding: 0.85rem;
+  }
+
+  .flow-band-cell + .flow-band-cell::before {
+    content: "";
+    position: absolute;
+    top: 0.9rem;
+    bottom: 0.9rem;
+    left: 0;
+    width: 1px;
+    background: rgba(255, 255, 255, 0.16);
+  }
+
+  .flow-band-cell:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 0.55rem;
+    width: 0.42rem;
+    height: 0.42rem;
+    border-top: 2px solid rgba(255, 255, 255, 0.55);
+    border-right: 2px solid rgba(255, 255, 255, 0.55);
+    transform: translateY(-50%) rotate(45deg);
+  }
+
+  .flow-icon {
+    width: 1.65rem;
+    height: 1.65rem;
+  }
 }
 
 .filter-links {
@@ -1286,12 +1428,12 @@ tbody tr:last-child td {
     display: none;
   }
 
-  .steps li {
+  .flow-step {
     grid-template-columns: 1.8rem minmax(0, 1fr);
     padding: 0.75rem 0.8rem;
   }
 
-  .steps li::before {
+  .flow-step::before {
     width: 1.8rem;
     height: 1.8rem;
   }

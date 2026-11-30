@@ -4,9 +4,7 @@
 {% block page_title %}{{ title }}{% endblock %}
 
 {% block content %}
-<section class="page-head">
-  <p class="eyebrow">Pengaturan</p>
-  <p class="section-copy">{{ description }}</p>
+<section class="section">
   <form class="form" method="post" action="{{ action }}">
     {% include "_csrf.html" %}
     <div class="form-actions">

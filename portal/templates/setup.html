@@ -4,9 +4,7 @@
 {% block page_title %}Setup profil{% endblock %}
 
 {% block content %}
-<section class="page-head">
-  <p class="eyebrow">Profil</p>
-  <p class="section-copy">Perbarui profil kandidat Anda.</p>
+<section class="section">
   {% if message %}<p class="alert alert--info" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/setup/run">

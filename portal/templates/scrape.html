@@ -4,9 +4,7 @@
 {% block page_title %}Scrape{% endblock %}
 
 {% block content %}
-<section class="page-head">
-  <p class="eyebrow">Pipeline</p>
-  <p class="section-copy">Cari lowongan baru, lalu tinjau kandidat yang ditemukan.</p>
+<section class="section">
   <form class="form" method="post" action="/scrape">
     {% include "_csrf.html" %}
     <div class="form-actions">

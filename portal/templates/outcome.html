@@ -4,9 +4,7 @@
 {% block page_title %}Outcome{% endblock %}
 
 {% block content %}
-<section class="page-head">
-  <p class="eyebrow">Lamaran</p>
-  <p class="section-copy">Catat hasil lamaran agar riwayat Anda rapi.</p>
+<section class="section">
   {% if message %}<p class="alert alert--info" role="status">{{ message }}</p>{% endif %}
   <form class="form" method="post" action="/outcome">
     {% include "_csrf.html" %}

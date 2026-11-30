@@ -4,42 +4,39 @@
 {% block page_title %}Integrations{% endblock %}
 
 {% block content %}
-<section class="page-head">
-  <p class="eyebrow">Pengaturan</p>
-  <p class="section-copy">Hubungkan Gmail dan Notion untuk menyimpan lamaran.</p>
+<section class="section">
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
+  <div class="grid grid--2">
+    <section class="card">
+      <div class="card-head">
+        <h2>Gmail</h2>
+        {% if status.gmail %}<span class="badge" data-status="configured">terkonfigurasi</span>{% else %}<span class="badge" data-status="tidak">belum</span>{% endif %}
+      </div>
+      <form class="form" method="post" action="/integrations">
+        {% include "_csrf.html" %}
+        <input type="hidden" name="action" value="gmail-sync">
+        <div class="form-actions">
+          <button class="button" type="submit" data-busy-label="Menyinkronkan…">Sinkronkan Gmail</button>
+        </div>
+      </form>
+      {% if last_gmail %}<p class="source-note">Sinkronisasi terakhir: {{ last_gmail.status }}</p>{% endif %}
+    </section>
+    <section class="card">
+      <div class="card-head">
+        <h2>Notion</h2>
+        {% if status.notion %}<span class="badge" data-status="configured">terkonfigurasi</span>{% else %}<span class="badge" data-status="tidak">belum</span>{% endif %}
+      </div>
+      <form class="form" method="post" action="/integrations">
+        {% include "_csrf.html" %}
+        <input type="hidden" name="action" value="notion-sync">
+        <div class="form-actions">
+          <button class="button" type="submit" data-busy-label="Menyinkronkan…">Sinkronkan Notion</button>
+        </div>
+      </form>
+      {% if last_notion %}<p class="source-note">Sinkronisasi terakhir: {{ last_notion.status }}</p>{% endif %}
+    </section>
+  </div>
 </section>
-
-<div class="grid grid--2">
-  <section class="card">
-    <div class="card-head">
-      <h2>Gmail</h2>
-      {% if status.gmail %}<span class="badge" data-status="configured">terkonfigurasi</span>{% else %}<span class="badge" data-status="tidak">belum</span>{% endif %}
-    </div>
-    <form class="form" method="post" action="/integrations">
-      {% include "_csrf.html" %}
-      <input type="hidden" name="action" value="gmail-sync">
-      <div class="form-actions">
-        <button class="button" type="submit" data-busy-label="Menyinkronkan…">Sinkronkan Gmail</button>
-      </div>
-    </form>
-    {% if last_gmail %}<p class="source-note">Sinkronisasi terakhir: {{ last_gmail.status }}</p>{% endif %}
-  </section>
-  <section class="card">
-    <div class="card-head">
-      <h2>Notion</h2>
-      {% if status.notion %}<span class="badge" data-status="configured">terkonfigurasi</span>{% else %}<span class="badge" data-status="tidak">belum</span>{% endif %}
-    </div>
-    <form class="form" method="post" action="/integrations">
-      {% include "_csrf.html" %}
-      <input type="hidden" name="action" value="notion-sync">
-      <div class="form-actions">
-        <button class="button" type="submit" data-busy-label="Menyinkronkan…">Sinkronkan Notion</button>
-      </div>
-    </form>
-    {% if last_notion %}<p class="source-note">Sinkronisasi terakhir: {{ last_notion.status }}</p>{% endif %}
-  </section>
-</div>
 
 {% include "_job.html" %}
 {% endblock %}

@@ -4,9 +4,7 @@
 {% block page_title %}Verify PDF{% endblock %}
 
 {% block content %}
-<section class="page-head">
-  <p class="eyebrow">Ringkasan</p>
-  <p class="section-copy">Periksa apakah PDF CV atau cover letter Anda sudah siap.</p>
+<section class="section">
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/verify" enctype="multipart/form-data">
     {% include "_csrf.html" %}
