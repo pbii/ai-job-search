@@ -301,6 +301,27 @@ a:hover {
   background: var(--surface-alt);
 }
 
+.topbar-login {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  padding: 0.3rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.topbar-login:hover {
+  border-color: var(--sidebar-700);
+  background: var(--surface-alt);
+  color: var(--sidebar-800);
+}
+
 .user-avatar {
   display: grid;
   width: 2.1rem;

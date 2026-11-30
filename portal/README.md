@@ -117,7 +117,7 @@ Reusable components:
 - `stat-grid`, `stat-card`, `stat-label`, `stat-value`, `stat-delta`
 - `table-wrap` with striped/hover rows
 - `badge` with `data-status` colour mapping
-- `button` plus `button--secondary`, `button--small`, `button--danger`
+- `button` plus `button--secondary`, `button--danger`
 - `form`, `alert` plus `alert--info/error/success`
 - `code-block`, `code-block--dark`, `code-block--log`
 
