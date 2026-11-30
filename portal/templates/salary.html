@@ -5,6 +5,7 @@
 
 {% block content %}
 <section class="section">
+  <p class="section-copy">Cari acuan gaji dari data yang Anda simpan.</p>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/salary">
     {% include "_csrf.html" %}
