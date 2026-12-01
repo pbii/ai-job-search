@@ -450,12 +450,17 @@ a:hover {
 
 .content {
   flex: 1;
-  padding: clamp(1.25rem, 3vw, 2.25rem) 0 clamp(2rem, 5vw, 3.5rem);
+  padding: 0 0 clamp(2rem, 5vw, 3.5rem);
 }
 
 .content-inner {
   width: min(100% - clamp(2rem, 5vw, 4rem), var(--content-max));
   margin-inline: auto;
+}
+
+.content-inner > .section:first-child,
+.content-inner > .stat-section:first-child {
+  margin-top: 0;
 }
 
 .footer {

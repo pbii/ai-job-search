@@ -59,6 +59,19 @@ implementasi mengikuti guideline ini dan penyimpangan harus dilaporkan.
    `.button`, sehingga tidak ikut ukuran standar 11rem. Halaman yang memakai
    FAB: dashboard, scrape, rank, report, setup.
 
+9. **Konten langsung di bawah topbar.**
+   `main.content` tidak punya `padding-top`; konten halaman langsung di
+   bawah topbar tanpa pita kosong. Section pertama di setiap halaman
+   (`.section:first-child` dan `.stat-section:first-child`) tidak punya
+   `margin-top`; jarak antar-section berikutnya tetap
+   `clamp(1.25rem, 3vw, 2rem)`.
+   - Padding bawah `.content` tetap `clamp(2rem, 5vw, 3.5rem)`; halaman
+     ber-FAB tetap menambah `padding-bottom: 5.5rem`.
+   - Batas lebar dan pemusatan kiri-kanan lewat `.content-inner`
+     (`--content-max: 82rem`) TIDAK berubah.
+   - Pengecualian: `.hero` di landing memakai `padding-block` sendiri, dan
+     `.auth-card` login memakai `margin: … auto`; keduanya dipertahankan.
+
 ## Contoh
 
 ### Outcome — sebelum (salah)

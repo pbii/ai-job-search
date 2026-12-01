@@ -83,7 +83,17 @@ class PortalTest(unittest.TestCase):
         response = self.client.get("/static/style.css")
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/css", response.headers["content-type"])
-        self.assertIn("@media", response.text)
+        css = response.text
+        self.assertIn("@media", css)
+        self.assertIn("padding: 0 0 clamp(2rem, 5vw, 3.5rem);", css)
+        self.assertIn(".content-inner > .section:first-child", css)
+        self.assertIn(".content-inner > .stat-section:first-child", css)
+        self.assertIn("--content-max: 82rem;", css)
+        self.assertIn(
+            "width: min(100% - clamp(2rem, 5vw, 4rem), var(--content-max));", css
+        )
+        self.assertIn(".content:has(.fab) .content-inner", css)
+        self.assertIn("padding-bottom: 5.5rem;", css)
 
     def test_job_runner_reports_running_then_done(self):
         started = threading.Event()
