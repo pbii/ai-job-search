@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import importlib
 import io
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -211,9 +212,37 @@ def run_expand(state: Any, log) -> dict:
     return {"summary": _summary(execution), "text": execution.text}
 
 
+def _upskill_snapshot(root) -> dict[str, tuple[int, int]]:
+    base = root / "upskill"
+    result = {}
+    if not base.is_dir():
+        return result
+    for path in base.glob("report-*.md"):
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        result[str(path)] = (stat.st_mtime_ns, stat.st_size)
+    return result
+
+
+def _latest_upskill_report(root, before: dict[str, tuple[int, int]]) -> str | None:
+    after = _upskill_snapshot(root)
+    changed = [path for path, signature in after.items() if before.get(path) != signature]
+    if not changed:
+        return None
+    path = max(changed, key=lambda item: after[item][0])
+    return (Path(path)).relative_to(Path(root)).as_posix()
+
+
 def run_upskill(state: Any, log) -> dict:
+    before = _upskill_snapshot(state.root)
     execution = _execute("upskill", [], state, log)
-    return {"summary": _summary(execution), "text": execution.text}
+    return {
+        "summary": _summary(execution),
+        "text": execution.text,
+        "report_path": _latest_upskill_report(state.root, before),
+    }
 
 
 def run_add_portal(state: Any, url: str, log) -> dict:

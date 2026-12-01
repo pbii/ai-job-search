@@ -33,8 +33,6 @@ PAGES = (
     "/salary",
     "/verify",
     "/setup",
-    "/expand",
-    "/upskill",
     "/portals",
     "/templates",
     "/integrations",
@@ -108,6 +106,102 @@ class PortalTest(unittest.TestCase):
         self.assertIn("padding-bottom: 5.5rem;", css)
         self.assertIn("justify-content: flex-end;", css)
         self.assertIn(".actions--end", css)
+
+    def test_expand_and_upskill_pages_are_gone(self):
+        for logged_in in (False, True):
+            if logged_in:
+                self.assertEqual(self.login().status_code, 303)
+            for path in ("/expand", "/upskill"):
+                with self.subTest(path=path, logged_in=logged_in):
+                    response = self.client.get(path)
+                    self.assertEqual(response.status_code, 404)
+                    self.assertIn("text/html", response.headers["content-type"])
+                    self.assertIn("Halaman Tidak Ditemukan", response.text)
+
+    def test_sidebar_has_no_expand_or_upskill_links(self):
+        self.assertEqual(self.login().status_code, 303)
+        html = self.client.get("/setup").text
+        self.assertNotIn('href="/expand"', html)
+        self.assertNotIn('href="/upskill"', html)
+
+    def test_expand_and_upskill_post_return_job_json(self):
+        self.assertEqual(self.login().status_code, 303)
+        for path, name in (("/expand", "expand"), ("/upskill", "upskill")):
+            with self.subTest(path=path), mock.patch(
+                f"portal.pipeline.run_{name}", return_value={"summary": "ok"}
+            ):
+                response = self.client.post(
+                    path,
+                    headers={
+                        "X-CSRF-Token": self.csrf,
+                        "Accept": "application/json",
+                    },
+                )
+                self.assertEqual(response.status_code, 202)
+                job_id = response.json()["job_id"]
+                deadline = time.monotonic() + 5
+                record = None
+                while time.monotonic() < deadline:
+                    record = self.client.get(f"/api/jobs/{job_id}").json()
+                    if record["status"] in {"done", "error"}:
+                        break
+                    time.sleep(0.02)
+                self.assertEqual(record["status"], "done", record)
+
+    def test_expand_and_upskill_post_require_csrf(self):
+        self.assertEqual(self.login().status_code, 303)
+        for path in ("/expand", "/upskill"):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.post(path).status_code, 403)
+
+    def test_latest_job_endpoint_filters_by_name(self):
+        self.assertEqual(self.login().status_code, 303)
+        self.assertEqual(
+            self.client.get("/api/jobs/latest?name=expand").status_code, 404
+        )
+        job_id = self.app.state.jobs.submit(
+            "expand", lambda log: {"summary": "ok"}
+        )
+        response = self.client.get("/api/jobs/latest?name=expand")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["id"], job_id)
+        self.assertEqual(
+            self.client.get("/api/jobs/latest?name=upskill").status_code, 404
+        )
+
+    def test_setup_fab_exposes_expand_upskill_modal(self):
+        self.assertEqual(self.login().status_code, 303)
+        html = self.client.get("/setup").text
+        self.assertIn('type="button" data-action="expand"', html)
+        self.assertIn('type="button" data-action="upskill"', html)
+        self.assertIn('role="dialog"', html)
+        self.assertIn('aria-modal="true"', html)
+        self.assertIn("setup-actions.js", html)
+        self.assertIn('id="profil"', html)
+
+    def test_download_dirs_include_upskill(self):
+        from portal.paths import DOWNLOAD_DIRS
+
+        self.assertIn("upskill", DOWNLOAD_DIRS)
+
+    def test_upskill_result_links_report_from_that_run(self):
+        from pathlib import Path
+        from types import SimpleNamespace
+
+        from portal import pipeline
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state = SimpleNamespace(root=root)
+
+            def fake_execute(name, extra, current_state, log):
+                (root / "upskill").mkdir(exist_ok=True)
+                (root / "upskill" / "report-2026-12-01.md").write_text("x")
+                return SimpleNamespace(finalizer=None, text="ok")
+
+            with mock.patch("portal.pipeline._execute", side_effect=fake_execute):
+                result = pipeline.run_upskill(state, lambda message: None)
+            self.assertEqual(result["report_path"], "upskill/report-2026-12-01.md")
 
     def test_job_runner_reports_running_then_done(self):
         started = threading.Event()

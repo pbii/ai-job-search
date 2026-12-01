@@ -66,7 +66,9 @@ writes.
 Reused from `jobsearch/`:
 
 - `jobsearch.cli.execute_agent_command` for scrape, rank, apply, interview,
-  setup, expand, upskill, portals, templates, sync, and reset jobs.
+  setup, expand, upskill, portals, templates, sync, and reset jobs. Expand and
+  Upskill have no standalone pages; both run from the Setup FAB modal and
+  return a background job id.
 - `jobsearch.finalize` for outcome/tracker updates.
 - `jobsearch.deterministic` for report, salary, and PDF verification commands.
 - `jobsearch.tracker` and `jobsearch.workflow_state` for dashboard, pipeline,
@@ -120,6 +122,8 @@ Reusable components:
 - `button` plus `button--secondary`, `button--danger`
 - `form`, `alert` plus `alert--info/error/success`
 - `code-block`, `code-block--dark`, `code-block--log`
+- `modal` with `modal-dialog`, `modal-status`, `modal-log`, and `modal-result`
+  (Setup FAB actions Expand/Upskill)
 
 All styling stays in `portal/static/style.css`; templates contain no inline
 styles. The generated `/report/view` dashboard keeps its separate CSP exception

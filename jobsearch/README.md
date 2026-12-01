@@ -198,8 +198,8 @@ The portal requires `JOBSEARCH_PORTAL_PASSWORD` and reads
 `JOBSEARCH_PORTAL_SECRET`, and `JOBSEARCH_PORTAL_SESSION_DAYS` (default 7).
 If the secret env is unset, a session secret is created once at
 `~/.config/jobsearch/portal_secret` with mode 0600. After login, the portal
-serves `/dashboard`, `/scrape`, `/rank`, `/apply`, `/interview`, `/outcome`, `/report`, `/salary`, `/verify`, `/setup`, `/expand`, `/upskill`, `/portals`, `/templates`, `/integrations`, and `/settings`; downloads are restricted
-to `cv/`, `cover_letters/`, `documents/`, and `reports/`. Without the portal
+serves `/dashboard`, `/scrape`, `/rank`, `/apply`, `/interview`, `/outcome`, `/report`, `/salary`, `/verify`, `/setup`, `/portals`, `/templates`, `/integrations`, and `/settings`; Expand and Upskill run from the Setup FAB modal instead of their own pages, and downloads are restricted
+to `cv/`, `cover_letters/`, `documents/`, `reports/`, and `upskill/`. Without the portal
 dependencies, both entrypoints fail with the `pip install -r
 portal/requirements.txt` hint.
 

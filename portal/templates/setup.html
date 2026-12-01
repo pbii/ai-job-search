@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import nav_icon %}
 
 {% block title %}Setup — Job Search Portal{% endblock %}
 {% block page_title %}Setup profil{% endblock %}
@@ -17,6 +18,14 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.4 2.7-6 6-6 1 0 2 .2 2.8.7"/><circle cx="18" cy="16.5" r="2.3"/><path d="M18 12.5v1.2M18 19.3v1.2M14.4 14.4l1 .8M20.6 17.8l1 .8M14.4 18.6l1-.8M20.6 15.2l1-.8"/></svg>
           </span>
         </button>
+        <button class="fab-action" type="button" data-action="expand" aria-label="Expand" tabindex="-1">
+          <span class="fab-label" aria-hidden="true">Expand</span>
+          <span class="fab-icon" aria-hidden="true">{{ nav_icon('expand') }}</span>
+        </button>
+        <button class="fab-action" type="button" data-action="upskill" aria-label="Upskill" tabindex="-1">
+          <span class="fab-label" aria-hidden="true">Upskill</span>
+          <span class="fab-icon" aria-hidden="true">{{ nav_icon('upskill') }}</span>
+        </button>
       </nav>
       <button class="fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Buka aksi cepat">
         <svg class="fab-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
@@ -27,7 +36,7 @@
 
 {% include "_job.html" %}
 
-<section class="section card">
+<section class="section card" id="profil">
   <div class="card-head">
     <h2>Profil saat ini</h2>
   </div>
@@ -64,4 +73,10 @@
     </div>
   </form>
 </section>
+
+{% include "_action_modal.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='setup-actions.js') }}" defer></script>
 {% endblock %}

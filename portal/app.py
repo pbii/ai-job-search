@@ -38,6 +38,7 @@ from .secret import resolve_secret
 BASE_DIR = Path(__file__).resolve().parent
 PUBLIC_PATHS = {"/", "/health", "/login"}
 STATIC_PREFIX = "/static/"
+REMOVED_PAGES = {"/expand", "/upskill"}
 
 
 def _is_known_route(request: Request) -> bool:
@@ -50,6 +51,8 @@ class RequireLoginMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
         if path in PUBLIC_PATHS or path.startswith(STATIC_PREFIX):
+            return await call_next(request)
+        if request.method == "GET" and path in REMOVED_PAGES:
             return await call_next(request)
         if not request.session.get("authenticated") and _is_known_route(request):
             return RedirectResponse("/login", status_code=303)
@@ -137,6 +140,16 @@ def create_app(
                 {"detail": getattr(exc, "detail", "Not Found")}, status_code=404
             )
         return render(request, "404.html", status_code=404)
+
+    @app.exception_handler(405)
+    async def method_not_allowed(request: Request, exc):
+        if request.url.path in REMOVED_PAGES:
+            return render(request, "404.html", status_code=404)
+        return JSONResponse(
+            {"detail": getattr(exc, "detail", "Method Not Allowed")},
+            status_code=405,
+            headers=getattr(exc, "headers", None),
+        )
 
     app.add_middleware(RequireLoginMiddleware)
     app.add_middleware(CSRFMiddleware)
@@ -237,39 +250,19 @@ def create_app(
             status_code=303,
         )
 
-    @app.get("/expand", response_class=HTMLResponse)
-    def expand_page(request: Request) -> HTMLResponse:
-        return render(
-            request,
-            "action.html",
-            {
-                "title": "Expand",
-                "description": "Perkaya profil dari dokumen dan sumber publik yang sudah Anda tautkan.",
-                "action": "/expand",
-                "job": _job_record(app, request),
-            },
-        )
-
     @app.post("/expand")
-    def expand_run() -> RedirectResponse:
-        return _submit(app, "expand", lambda log: pipeline.run_expand(app.state, log))
-
-    @app.get("/upskill", response_class=HTMLResponse)
-    def upskill_page(request: Request) -> HTMLResponse:
-        return render(
-            request,
-            "action.html",
-            {
-                "title": "Upskill",
-                "description": "Petakan skill gap dan susun rencana belajar dari profil serta lowongan.",
-                "action": "/upskill",
-                "job": _job_record(app, request),
-            },
+    def expand_run() -> JSONResponse:
+        job_id = app.state.jobs.submit(
+            "expand", lambda log: pipeline.run_expand(app.state, log)
         )
+        return JSONResponse({"job_id": job_id}, status_code=202)
 
     @app.post("/upskill")
-    def upskill_run() -> RedirectResponse:
-        return _submit(app, "upskill", lambda log: pipeline.run_upskill(app.state, log))
+    def upskill_run() -> JSONResponse:
+        job_id = app.state.jobs.submit(
+            "upskill", lambda log: pipeline.run_upskill(app.state, log)
+        )
+        return JSONResponse({"job_id": job_id}, status_code=202)
 
     @app.get("/portals", response_class=HTMLResponse)
     def portals_page(request: Request, error: str | None = None) -> HTMLResponse:
@@ -746,6 +739,13 @@ def create_app(
         if target is None:
             raise HTTPException(status_code=404, detail="file not found")
         return FileResponse(target, filename=target.name)
+
+    @app.get("/api/jobs/latest")
+    def latest_job(name: str = Query("")) -> dict:
+        record = app.state.jobs.latest(name or None)
+        if record is None:
+            raise HTTPException(status_code=404, detail="job not found")
+        return record
 
     @app.get("/api/jobs/{job_id}")
     def job(job_id: str) -> dict:

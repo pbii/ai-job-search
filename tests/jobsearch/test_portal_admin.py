@@ -92,8 +92,6 @@ class PortalAdminTest(unittest.TestCase):
     def test_admin_pages_render_when_logged_in(self):
         for path in (
             "/setup",
-            "/expand",
-            "/upskill",
             "/portals",
             "/templates",
             "/integrations",

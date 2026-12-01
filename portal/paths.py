@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Sequence
 
-DOWNLOAD_DIRS = ("cv", "cover_letters", "documents", "reports")
+DOWNLOAD_DIRS = ("cv", "cover_letters", "documents", "reports", "upskill")
 VERIFY_DIRS = ("cv", "cover_letters")
 
 
