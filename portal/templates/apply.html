@@ -29,7 +29,7 @@
   </div>
   {% if job.result.decision == 'applied' %}
   <p>Lamaran untuk <strong>{{ job.result.role or '-' }}</strong> di <strong>{{ job.result.company or '-' }}</strong> berhasil disiapkan.</p>
-  <div class="actions">
+  <div class="actions actions--end">
     {% if job.result.cv_file %}<a class="button" href="/download?path={{ job.result.cv_file|urlencode }}">Unduh CV</a>{% endif %}
     {% if job.result.cover_letter_file %}<a class="button button--secondary" href="/download?path={{ job.result.cover_letter_file|urlencode }}">Unduh cover letter</a>{% endif %}
   </div>

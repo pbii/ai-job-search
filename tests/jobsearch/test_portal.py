@@ -88,12 +88,26 @@ class PortalTest(unittest.TestCase):
         self.assertIn("padding: 0 0 clamp(2rem, 5vw, 3.5rem);", css)
         self.assertIn(".content-inner > .section:first-child", css)
         self.assertIn(".content-inner > .stat-section:first-child", css)
+        self.assertIn(
+            ".content-inner > .section:first-child > :first-child", css
+        )
+        self.assertIn(
+            ".content-inner > .stat-section:first-child > :first-child", css
+        )
+        self.assertIn(
+            ".content-inner > .section:first-child:not(:has(> *)) + *", css
+        )
+        self.assertIn(
+            ".content-inner > .section:first-child:has(.fab) + .section", css
+        )
         self.assertIn("--content-max: 82rem;", css)
         self.assertIn(
             "width: min(100% - clamp(2rem, 5vw, 4rem), var(--content-max));", css
         )
         self.assertIn(".content:has(.fab) .content-inner", css)
         self.assertIn("padding-bottom: 5.5rem;", css)
+        self.assertIn("justify-content: flex-end;", css)
+        self.assertIn(".actions--end", css)
 
     def test_job_runner_reports_running_then_done(self):
         started = threading.Event()
@@ -269,8 +283,11 @@ class PortalFlowTest(unittest.TestCase):
 
         setup = self.client.get("/setup").text
         self.assertIn('action="/setup/profile"', setup)
-        self.assertIn('data-busy-label="Menyimpan profil…"', setup)
-        self.assertIn(">Simpan profil</button>", setup)
+        for path in ("/setup", "/settings", "/outcome"):
+            with self.subTest(save=path):
+                page = self.client.get(path).text
+                self.assertIn('data-busy-label="Menyimpan…"', page)
+                self.assertIn(">Simpan</button>", page)
 
         report_dir = self.root / "reports"
         report_dir.mkdir(exist_ok=True)

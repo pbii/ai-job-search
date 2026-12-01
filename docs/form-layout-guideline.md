@@ -65,12 +65,34 @@ implementasi mengikuti guideline ini dan penyimpangan harus dilaporkan.
    (`.section:first-child` dan `.stat-section:first-child`) tidak punya
    `margin-top`; jarak antar-section berikutnya tetap
    `clamp(1.25rem, 3vw, 2rem)`.
+   - Anak pertama di dalam section pertama juga tidak punya
+     `margin-top`, sehingga `margin-top: 1rem` milik `.form` tidak runtuh
+     ke atas menjadi pita 16px. `margin-top` `.form` di posisi lain tetap.
+   - Bila section pertama kosong (mis. hanya berisi alert kondisional yang
+     tidak muncul, seperti Settings), section berikutnya mengambil
+     `margin-top: 0`.
+   - Bila section pertama hanya berisi FAB (tidak ada konten terlihat,
+     seperti Scrape/Rank/Setup tanpa job aktif), section pertama yang
+     terlihat setelahnya juga mengambil `margin-top: 0`; saat panel job
+     tampil, panel itulah yang menempel ke topbar.
    - Padding bawah `.content` tetap `clamp(2rem, 5vw, 3.5rem)`; halaman
      ber-FAB tetap menambah `padding-bottom: 5.5rem`.
    - Batas lebar dan pemusatan kiri-kanan lewat `.content-inner`
      (`--content-max: 82rem`) TIDAK berubah.
    - Pengecualian: `.hero` di landing memakai `padding-block` sendiri, dan
      `.auth-card` login memakai `margin: … auto`; keduanya dipertahankan.
+
+10. **Tombol aksi rata kanan, label simpan lugas.**
+    `.form-actions` rata kanan (`justify-content: flex-end`), sehingga semua
+    tombol submit form berada di kanan bawah, termasuk "Masuk" di
+    `.auth-card` dan "Hapus data" di form danger-zone Settings.
+    - `.actions` global TIDAK diubah (hero landing tetap kiri). Baris hasil
+      Apply memakai `.actions--end`; "Buka laporan" di Report (secondary)
+      tetap kiri.
+    - Tombol simpan memakai label "Simpan" saja, dengan busy-label
+      "Menyimpan…". Tidak ada label penjelas tambahan.
+    - Pengecualian posisi: hero landing (kiri), halaman 404 (tengah), link
+      "Masuk" topbar, dan FAB (sudah kanan bawah).
 
 ## Contoh
 
@@ -99,7 +121,7 @@ Form atas hanya 46rem, sedangkan kartu "Riwayat lamaran" selebar
   </div>
   <div class="field field--wide">...</div>
   <div class="form-actions">
-    <button class="button" type="submit">Simpan hasil</button>
+    <button class="button" type="submit">Simpan</button>
   </div>
 </form>
 ```
