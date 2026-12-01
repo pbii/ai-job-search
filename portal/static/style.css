@@ -540,6 +540,10 @@ a:hover {
   margin-top: 1.35rem;
 }
 
+.content:has(.fab) .content-inner {
+  padding-bottom: 5.5rem;
+}
+
 .fab {
   position: fixed;
   right: clamp(1rem, 3vw, 1.5rem);
@@ -567,8 +571,13 @@ a:hover {
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--ink);
+  font: inherit;
   text-decoration: none;
+  cursor: pointer;
   opacity: 0;
   transform: translateY(0.5rem) scale(0.92);
   transition: opacity 0.18s ease, transform 0.18s ease;

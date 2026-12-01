@@ -7,8 +7,18 @@
 <section class="section">
   <form class="form" method="post" action="/rank">
     {% include "_csrf.html" %}
-    <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Menilai lowongan…">Nilai lowongan</button>
+    <div class="fab" data-fab>
+      <nav class="fab-actions" id="fab-actions" data-fab-actions aria-label="Aksi cepat" aria-hidden="true" inert>
+        <button class="fab-action" type="submit" data-busy-label="Menilai lowongan…" aria-label="Nilai lowongan" tabindex="-1">
+          <span class="fab-label" aria-hidden="true">Nilai lowongan</span>
+          <span class="fab-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 7h12M4 12h8M4 17h4"/><path d="M17.5 8.5v10"/><path d="M15 16l2.5 2.5L20 16"/></svg>
+          </span>
+        </button>
+      </nav>
+      <button class="fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Buka aksi cepat">
+        <svg class="fab-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
     </div>
   </form>
 </section>

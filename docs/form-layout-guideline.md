@@ -54,6 +54,11 @@ implementasi mengikuti guideline ini dan penyimpangan harus dilaporkan.
    runtuh menjadi satu kolom; setiap field 100%. Tombol tetap ukuran standar
    dan tidak full-width. Tidak boleh ada overflow horizontal.
 
+8. **Aksi utama FAB bukan `.button`.**
+   Aksi utama yang sudah dipindah ke FAB memakai class `.fab*`, bukan
+   `.button`, sehingga tidak ikut ukuran standar 11rem. Halaman yang memakai
+   FAB: dashboard, scrape, rank, report, setup.
+
 ## Contoh
 
 ### Outcome — sebelum (salah)

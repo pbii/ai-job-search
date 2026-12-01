@@ -7,8 +7,18 @@
 <section class="section">
   <form class="form" method="post" action="/scrape">
     {% include "_csrf.html" %}
-    <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Mencari lowongan…">Cari lowongan</button>
+    <div class="fab" data-fab>
+      <nav class="fab-actions" id="fab-actions" data-fab-actions aria-label="Aksi cepat" aria-hidden="true" inert>
+        <button class="fab-action" type="submit" data-busy-label="Mencari lowongan…" aria-label="Cari lowongan" tabindex="-1">
+          <span class="fab-label" aria-hidden="true">Cari lowongan</span>
+          <span class="fab-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/><path d="M10.5 7.5v6M7.5 10.5h6"/></svg>
+          </span>
+        </button>
+      </nav>
+      <button class="fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Buka aksi cepat">
+        <svg class="fab-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
     </div>
   </form>
 </section>

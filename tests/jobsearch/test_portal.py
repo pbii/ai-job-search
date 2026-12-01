@@ -221,8 +221,54 @@ class PortalFlowTest(unittest.TestCase):
             with self.subTest(href=href):
                 self.assertIn(f'href="{href}" aria-label="{label}"', dashboard.text)
 
-        other = self.client.get("/scrape")
+        other = self.client.get("/salary")
         self.assertNotIn("data-fab", other.text)
+
+    def test_primary_action_pages_use_fab_submit(self):
+        self.assertEqual(self.login().status_code, 303)
+        targets = (
+            ("/scrape", "/scrape", "Cari lowongan", "Mencari lowongan…"),
+            ("/rank", "/rank", "Nilai lowongan", "Menilai lowongan…"),
+            (
+                "/report",
+                "/report",
+                "Buat ulang laporan",
+                "Membuat ulang laporan…",
+            ),
+            ("/setup", "/setup/run", "Mulai setup", "Menjalankan setup…"),
+        )
+        for path, action, label, busy in targets:
+            with self.subTest(path=path):
+                page = self.client.get(path)
+                self.assertEqual(page.status_code, 200)
+                html = page.text
+                self.assertIn("data-fab", html)
+                self.assertIn('data-fab-toggle aria-expanded="false"', html)
+                self.assertIn(f'action="{action}"', html)
+                self.assertIn('name="csrf_token"', html)
+                self.assertIn(
+                    f'class="fab-action" type="submit" '
+                    f'data-busy-label="{busy}" aria-label="{label}"',
+                    html,
+                )
+                self.assertNotIn(
+                    f'<button class="button" type="submit" '
+                    f'data-busy-label="{busy}"',
+                    html,
+                )
+
+        setup = self.client.get("/setup").text
+        self.assertIn('action="/setup/profile"', setup)
+        self.assertIn('data-busy-label="Menyimpan profil…"', setup)
+        self.assertIn(">Simpan profil</button>", setup)
+
+        report_dir = self.root / "reports"
+        report_dir.mkdir(exist_ok=True)
+        (report_dir / "application-dashboard.html").write_text(
+            "<html></html>", encoding="utf-8"
+        )
+        report = self.client.get("/report").text
+        self.assertIn('href="/report/view">Buka laporan</a>', report)
 
     def test_logout_clears_session(self):
         self.assertEqual(self.login().status_code, 303)

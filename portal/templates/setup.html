@@ -9,8 +9,18 @@
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/setup/run">
     {% include "_csrf.html" %}
-    <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Menjalankan setup…">Mulai setup</button>
+    <div class="fab" data-fab>
+      <nav class="fab-actions" id="fab-actions" data-fab-actions aria-label="Aksi cepat" aria-hidden="true" inert>
+        <button class="fab-action" type="submit" data-busy-label="Menjalankan setup…" aria-label="Mulai setup" tabindex="-1">
+          <span class="fab-label" aria-hidden="true">Mulai setup</span>
+          <span class="fab-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="10" cy="8" r="3.2"/><path d="M4 20c0-3.4 2.7-6 6-6 1 0 2 .2 2.8.7"/><circle cx="18" cy="16.5" r="2.3"/><path d="M18 12.5v1.2M18 19.3v1.2M14.4 14.4l1 .8M20.6 17.8l1 .8M14.4 18.6l1-.8M20.6 15.2l1-.8"/></svg>
+          </span>
+        </button>
+      </nav>
+      <button class="fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Buka aksi cepat">
+        <svg class="fab-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
     </div>
   </form>
 </section>

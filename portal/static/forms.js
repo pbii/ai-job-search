@@ -22,8 +22,10 @@ document.addEventListener("submit", (event) => {
   button.setAttribute("aria-busy", "true");
   button.dataset.busy = "1";
   if (button.dataset.busyLabel) {
-    button.dataset.idleLabel = button.textContent.trim();
-    button.textContent = button.dataset.busyLabel;
+    const label = button.querySelector(".fab-label");
+    const target = label || button;
+    button.dataset.idleLabel = target.textContent.trim();
+    target.textContent = button.dataset.busyLabel;
   }
 });
 
@@ -34,7 +36,8 @@ window.addEventListener("pageshow", (event) => {
     button.removeAttribute("aria-busy");
     delete button.dataset.busy;
     if (button.dataset.idleLabel) {
-      button.textContent = button.dataset.idleLabel;
+      const label = button.querySelector(".fab-label");
+      (label || button).textContent = button.dataset.idleLabel;
       delete button.dataset.idleLabel;
     }
     const form = button.closest("form");
@@ -254,7 +257,7 @@ window.addEventListener("pageshow", (event) => {
   const toggle = fab.querySelector("[data-fab-toggle]");
   const actions = fab.querySelector("[data-fab-actions]");
   if (!toggle || !actions) return;
-  const links = Array.from(actions.querySelectorAll("a"));
+  const items = Array.from(actions.querySelectorAll(".fab-action"));
 
   function isOpen() {
     return fab.classList.contains("is-open");
@@ -269,14 +272,16 @@ window.addEventListener("pageshow", (event) => {
     );
     actions.toggleAttribute("inert", !open);
     actions.setAttribute("aria-hidden", String(!open));
-    links.forEach((link) => {
-      link.tabIndex = open ? 0 : -1;
+    items.forEach((item) => {
+      item.tabIndex = open ? 0 : -1;
     });
   }
 
   toggle.addEventListener("click", () => setOpen(!isOpen()));
-  links.forEach((link) => {
-    link.addEventListener("click", () => setOpen(false));
+  items.forEach((item) => {
+    if (item instanceof HTMLAnchorElement) {
+      item.addEventListener("click", () => setOpen(false));
+    }
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && isOpen()) {
