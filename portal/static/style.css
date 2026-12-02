@@ -1021,14 +1021,16 @@ tbody tr:last-child td {
 .badge[data-status="shortlisted"],
 .badge[data-status="high"],
 .badge[data-status="ya"],
-.badge[data-status="configured"] {
+.badge[data-status="configured"],
+.badge[data-status="active"] {
   background: var(--success-bg);
   color: var(--success-ink);
 }
 
 .badge[data-status="interview"],
 .badge[data-status="ranked"],
-.badge[data-status="medium"] {
+.badge[data-status="medium"],
+.badge[data-status="running"] {
   background: var(--warning-bg);
   color: var(--warning-ink);
 }
@@ -1036,9 +1038,35 @@ tbody tr:last-child td {
 .badge[data-status="rejected"],
 .badge[data-status="low"],
 .badge[data-status="expired"],
-.badge[data-status="unreachable"] {
+.badge[data-status="unreachable"],
+.badge[data-status="rate_limited"] {
   background: var(--danger-bg);
   color: var(--danger-ink);
+}
+
+.scheduler-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1.25rem;
+  margin: 0;
+}
+
+.scheduler-meta > div {
+  min-width: 0;
+}
+
+.scheduler-meta dt {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.scheduler-meta dd {
+  margin: 0.2rem 0 0;
+  color: var(--ink);
+  font-size: 0.88rem;
 }
 
 .button {
@@ -1737,7 +1765,8 @@ tbody tr:last-child td {
   }
 
   .form .field-grid,
-  .form .field-grid--3 {
+  .form .field-grid--3,
+  .scheduler-meta {
     grid-template-columns: 1fr;
   }
 

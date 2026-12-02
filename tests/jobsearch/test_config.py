@@ -28,6 +28,7 @@ ENV_KEYS = [
     "SEARCH_API_KEY",
     "JOBSEARCH_CV_ENGINE",
     "JOBSEARCH_COVER_ENGINE",
+    "JOBSEARCH_SCRAPE_INTERVAL_HOURS",
 ]
 
 
@@ -309,6 +310,37 @@ class ConfigTest(unittest.TestCase):
             with mock.patch.dict(os.environ, {"MY_TEST_KEY": "secret"}, clear=False):
                 cfg = config.load(path)
                 self.assertEqual(cfg.api_key(), "secret")
+
+    def test_schedule_interval_defaults_env_and_validation(self):
+        with tempfile.TemporaryDirectory() as tmp, clean_env():
+            path = Path(tmp) / "config.toml"
+            cfg = config.load(path)
+            self.assertEqual(cfg.schedule.interval_hours, 3)
+
+            with mock.patch.dict(
+                os.environ, {"JOBSEARCH_SCRAPE_INTERVAL_HOURS": "6"}, clear=False
+            ):
+                cfg = config.load(path)
+                self.assertEqual(cfg.schedule.interval_hours, 6)
+
+            cfg.schedule.interval_hours = 12
+            config.save(cfg)
+            self.assertEqual(config.load(path).schedule.interval_hours, 12)
+
+        for bad in (0, -1, 13, "abc", True):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    config.parse_interval_hours(bad)
+        for toml_body in (
+            "[schedule]\ninterval_hours = 0\n",
+            "[schedule]\ninterval_hours = 13\n",
+            "[schedule]\ninterval_hours = true\n",
+        ):
+            with self.subTest(toml_body=toml_body), tempfile.TemporaryDirectory() as tmp, clean_env():
+                path = Path(tmp) / "config.toml"
+                path.write_text(toml_body, encoding="utf-8")
+                with self.assertRaises(ConfigError):
+                    config.load(path)
 
 
 if __name__ == "__main__":

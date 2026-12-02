@@ -25,6 +25,51 @@
 
 {% include "_job.html" %}
 
+<section class="section card" id="scheduler">
+  <div class="card-head">
+    <h2>Penjadwal otomatis</h2>
+    <span class="badge" data-status="{{ scheduler.badge_status }}">{{ scheduler.badge_label }}</span>
+  </div>
+  {% if message %}
+    <p class="alert alert--info" role="status">{{ message }}</p>
+  {% endif %}
+  <dl class="scheduler-meta">
+    <div>
+      <dt>Interval</dt>
+      <dd>Setiap {{ scheduler.interval_hours }} jam (<a href="/settings#penjadwal">Ubah di Settings</a>)</dd>
+    </div>
+    <div>
+      <dt>Terakhir jalan</dt>
+      <dd>{{ scheduler.last_run_display }}</dd>
+    </div>
+    <div>
+      <dt>Berikutnya</dt>
+      <dd>{{ scheduler.next_run_display }}</dd>
+    </div>
+    <div>
+      <dt>Hasil run terakhir</dt>
+      <dd>{{ scheduler.last_result_display }}</dd>
+    </div>
+  </dl>
+  <div class="actions actions--end">
+    <form method="post" action="/scrape/scheduler/run">
+      {% include "_csrf.html" %}
+      <button class="button" type="submit" data-busy-label="Menjalankan…">Jalankan sekarang</button>
+    </form>
+    {% if scheduler.enabled %}
+    <form method="post" action="/scrape/scheduler/stop">
+      {% include "_csrf.html" %}
+      <button class="button button--danger" type="submit" data-busy-label="Menghentikan…">Hentikan</button>
+    </form>
+    {% else %}
+    <form method="post" action="/scrape/scheduler/start">
+      {% include "_csrf.html" %}
+      <button class="button button--secondary" type="submit" data-busy-label="Mengaktifkan…">Aktifkan</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+
 <section class="section card">
   <div class="card-head">
     <h2>Kandidat</h2>

@@ -9,8 +9,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from jobsearch import deterministic, finalize
+from jobsearch import deterministic, finalize, workflow_state
 from jobsearch.cli import execute_agent_command
+from jobsearch.errors import JobSearchError
 
 from .errors import PortalError
 
@@ -93,9 +94,22 @@ def _latest_prep(root, before: dict[str, tuple[int, int]]) -> tuple[str, str] | 
     return relative, text[:60000]
 
 
+def _seen_count(root: Path) -> int:
+    try:
+        _, seen = workflow_state.load_state(Path(root))
+    except JobSearchError:
+        return 0
+    return len(seen) if isinstance(seen, dict) else 0
+
+
 def run_scrape(state: Any, log) -> dict:
+    before = _seen_count(state.root)
     execution = _execute("scrape", [], state, log)
-    return {"summary": _summary(execution)}
+    after = _seen_count(state.root)
+    return {
+        "summary": _summary(execution),
+        "new_jobs": max(0, after - before),
+    }
 
 
 def run_rank(state: Any, log) -> dict:

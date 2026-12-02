@@ -98,6 +98,17 @@
       </div>
     </fieldset>
 
+    <fieldset id="penjadwal">
+      <legend>Penjadwal scrape</legend>
+      <p class="fieldset-copy">Atur frekuensi pencarian lowongan otomatis di latar belakang.</p>
+      <div class="field field--wide">
+        <label for="scrape_interval_hours">Interval refresh (jam) <span class="field-flag">wajib</span></label>
+        <input id="scrape_interval_hours" name="scrape_interval_hours" type="number" min="{{ scheduler.min_interval_hours }}" max="{{ scheduler.max_interval_hours }}" step="1" inputmode="numeric" value="{{ scheduler.interval_hours }}" required aria-describedby="scrape_interval_hours-help">
+        <p class="field-help" id="scrape_interval_hours-help">Rentang 1–12 jam (bawaan 3 jam). Minimum 1 jam untuk menghormati rate limit sumber pencarian.</p>
+      </div>
+      <p class="source-note">Status penjadwal saat ini: <strong>{{ scheduler.badge_label }}</strong> · Terakhir jalan: {{ scheduler.last_run_display }} · Berikutnya: {{ scheduler.next_run_display }}. <a href="/scrape#scheduler">Kelola penjadwal</a>.</p>
+    </fieldset>
+
     <div class="form-actions">
       <button class="button" type="submit" data-busy-label="Menyimpan…">Simpan</button>
     </div>

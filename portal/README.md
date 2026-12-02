@@ -52,6 +52,7 @@ jobsearch portal --host 127.0.0.1 --port 8000
 | `JOBSEARCH_PORTAL_SESSION_DAYS` | `7` | Session lifetime in days. |
 | `JOBSEARCH_PORTAL_SECURE_COOKIES` | `false` | Set to `true` behind HTTPS so the session cookie gets the `Secure` flag. |
 | `JOBSEARCH_CONFIG` | user config path | Optional jobsearch config file used by the portal's settings and integration pages. |
+| `JOBSEARCH_SCRAPE_INTERVAL_HOURS` | `3` | Default scrape refresh interval in hours (`1`–`12`). |
 
 Secrets and API keys used by the underlying workflows are read from the same
 environment variables as `jobsearch` (for example `OPENAI_API_KEY`); they are
@@ -90,8 +91,36 @@ Portal modules:
 - `profile.py` reads and edits the two allowed profile files.
 - `state_views.py` turns tracker and workflow state into page data.
 - `jobs.py` runs in-memory background jobs and keeps their logs.
+- `scheduler.py` persists the periodic scrape schedule, enforces single-run
+  locking and rate-limit backoff, and dispatches `pipeline.run_scrape`.
 - `secret.py` resolves or creates the session secret.
 - `server.py` handles startup, dependency checks, and bind warnings.
+
+## Periodic Scrape Scheduler
+
+The portal runs an automatic background scheduler (`portal/scheduler.py`) that
+periodically triggers the existing `/scrape` workflow (`pipeline.run_scrape` ->
+`jobsearch.cli.execute_agent_command` + `finalize_scrape`) without duplicating
+scrape, dedup, or scoring logic.
+
+- **Interval**: defaults to `3` hours and is configurable between `1` and `12`
+  hours in `/settings` (`[schedule].interval_hours` in `config.toml`, or
+  `JOBSEARCH_SCRAPE_INTERVAL_HOURS`). Minimum `1` hour is enforced to respect
+  search-provider rate limits.
+- **Persistence**: scheduler state (`enabled`, `interval_hours`, `last_run_at`,
+  `next_run_at`, `last_status`, `last_new_count`, `rate_limit_strikes`,
+  `backoff_until`) is stored atomically in `job_scraper/scrape_scheduler.json`
+  (gitignored, no personal data or credentials).
+- **Concurrency lock**: an in-process mutex plus `fcntl.flock` on
+  `job_scraper/scrape_scheduler.lock` ensures two scrapes never run at the same
+  time; overlapping ticks or triggers skip safely.
+- **Rate-limit backoff**: HTTP 429 / rate-limit failures increment backoff
+  exponentially (`interval * 2^strikes`, capped at 24 hours) and reset once a
+  scrape succeeds.
+- **Controls & status**: `/scrape` displays the scheduler status, last run time,
+  next scheduled run, last new-job count, and **Jalankan sekarang** /
+  **Hentikan** (or **Aktifkan**) controls. `GET /api/scrape/scheduler` returns
+  the same status as JSON.
 
 ## UI
 
