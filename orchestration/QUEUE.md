@@ -10,7 +10,7 @@ Daftar tugas orkestrasi. Satu baris per prompt. Status yang dipakai:
 
 | # | Prompt | Status | Branch | Commit | Catatan |
 |---|--------|--------|--------|--------|---------|
-| — | (belum ada prompt di antrean) | — | — | — | Prompt 37 sedang dikerjakan DeepSeek di luar loop; prompt fase berikutnya ditulis Muse ke `orchestration/prompts/` |
+| 1 | `fase-2-1-cron-refresh` | pending | — | — | Fase 2.1: penjadwalan scrape otomatis (cron 2–4 jam, default 3 jam). Prompt 37 masih dikerjakan DeepSeek di luar loop. |
 
 > Repo ini **public**. Jangan tulis data pribadi (nama lengkap, email,
 > gaji, API key, kredensial apa pun) di file ini atau file
