@@ -88,7 +88,7 @@
       if (active === "expand") {
         const link = document.createElement("a");
         link.className = "button";
-        link.href = "/setup#profil";
+        link.href = "/settings#profil";
         link.textContent = "Lihat profil";
         link.addEventListener("click", closeModal);
         resultEl.append(link);

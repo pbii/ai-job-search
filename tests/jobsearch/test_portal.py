@@ -1,4 +1,5 @@
 import os
+import re
 import tempfile
 import threading
 import time
@@ -26,13 +27,12 @@ PAGES = (
     "/dashboard",
     "/scrape",
     "/rank",
+    "/salary",
+    "/verify",
     "/apply",
     "/interview",
     "/outcome",
     "/report",
-    "/salary",
-    "/verify",
-    "/setup",
     "/portals",
     "/templates",
     "/integrations",
@@ -120,9 +120,73 @@ class PortalTest(unittest.TestCase):
 
     def test_sidebar_has_no_expand_or_upskill_links(self):
         self.assertEqual(self.login().status_code, 303)
-        html = self.client.get("/setup").text
+        html = self.client.get("/settings").text
         self.assertNotIn('href="/expand"', html)
         self.assertNotIn('href="/upskill"', html)
+
+    def test_sidebar_has_three_groups_thirteen_menus_and_profile_link(self):
+        self.assertEqual(self.login().status_code, 303)
+        html = self.client.get("/dashboard").text
+        sidebar_match = re.search(
+            r'<aside class="sidebar" id="sidebar">(.*?)</aside>', html, re.DOTALL
+        )
+        self.assertIsNotNone(sidebar_match)
+        sidebar = sidebar_match.group(1)
+
+        headings = re.findall(
+            r'<p class="nav-heading"><span class="nav-label">([^<]+)</span></p>',
+            sidebar,
+        )
+        self.assertEqual(headings, ["Pipeline", "Lamaran", "Pengaturan"])
+        self.assertNotIn(">Data<", sidebar)
+        self.assertNotIn('href="/setup"', sidebar)
+
+        links = re.findall(
+            r'<a class="nav-link[^"]*" href="([^"]+)"[^>]*>.*?<span class="nav-label">([^<]+)</span></a>',
+            sidebar,
+            re.DOTALL,
+        )
+        self.assertEqual(
+            links,
+            [
+                ("/dashboard", "Dashboard"),
+                ("/scrape", "Scrape"),
+                ("/rank", "Rank"),
+                ("/salary", "Salary"),
+                ("/verify", "Verify"),
+                ("/apply", "Apply"),
+                ("/interview", "Interview"),
+                ("/outcome", "Outcome"),
+                ("/report", "Report"),
+                ("/portals", "Portals"),
+                ("/templates", "Templates"),
+                ("/integrations", "Integrations"),
+                ("/settings", "Settings"),
+            ],
+        )
+        self.assertIn(
+            '<a class="user-menu-item" role="menuitem" tabindex="-1" href="/settings#profil">Profil saya</a>',
+            html,
+        )
+        self.assertNotIn('href="/setup">Profil saya</a>', html)
+
+    def test_setup_redirects_to_settings_profil_and_job_panel_renders_once(self):
+        self.assertEqual(self.login().status_code, 303)
+        redirect = self.client.get("/setup", follow_redirects=False)
+        self.assertEqual(redirect.status_code, 303)
+        self.assertEqual(redirect.headers["location"], "/settings#profil")
+
+        with_query = self.client.get("/setup?job=job-123", follow_redirects=False)
+        self.assertEqual(with_query.status_code, 303)
+        self.assertEqual(with_query.headers["location"], "/settings?job=job-123#profil")
+
+        setup_job = self.app.state.jobs.submit("setup", lambda log: {"ok": True})
+        setup_page = self.client.get(f"/settings?job={setup_job}").text
+        self.assertEqual(setup_page.count('id="job-panel"'), 1)
+
+        reset_job = self.app.state.jobs.submit("reset", lambda log: {"ok": True})
+        reset_page = self.client.get(f"/settings?job={reset_job}").text
+        self.assertEqual(reset_page.count('id="job-panel"'), 1)
 
     def test_sidebar_cookie_renders_collapsed_body(self):
         self.assertEqual(self.login().status_code, 303)
@@ -192,7 +256,7 @@ class PortalTest(unittest.TestCase):
 
     def test_setup_fab_exposes_expand_upskill_modal(self):
         self.assertEqual(self.login().status_code, 303)
-        html = self.client.get("/setup").text
+        html = self.client.get("/settings").text
         self.assertIn('type="button" data-action="expand"', html)
         self.assertIn('type="button" data-action="upskill"', html)
         self.assertIn('role="dialog"', html)
@@ -374,7 +438,7 @@ class PortalFlowTest(unittest.TestCase):
                 "Buat ulang laporan",
                 "Membuat ulang laporan…",
             ),
-            ("/setup", "/setup/run", "Mulai setup", "Menjalankan setup…"),
+            ("/settings", "/setup/run", "Mulai setup", "Menjalankan setup…"),
         )
         for path, action, label, busy in targets:
             with self.subTest(path=path):
@@ -396,9 +460,9 @@ class PortalFlowTest(unittest.TestCase):
                     html,
                 )
 
-        setup = self.client.get("/setup").text
-        self.assertIn('action="/setup/profile"', setup)
-        for path in ("/setup", "/settings", "/outcome"):
+        settings = self.client.get("/settings").text
+        self.assertIn('action="/setup/profile"', settings)
+        for path in ("/settings", "/outcome"):
             with self.subTest(save=path):
                 page = self.client.get(path).text
                 self.assertIn('data-busy-label="Menyimpan…"', page)

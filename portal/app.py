@@ -7,7 +7,7 @@ import os
 import shutil
 import tempfile
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import (
@@ -205,34 +205,32 @@ def create_app(
     def dashboard(request: Request) -> HTMLResponse:
         return render(request, "dashboard.html", state_views.dashboard(app.state.root))
 
-    @app.get("/setup", response_class=HTMLResponse)
+    @app.get("/setup")
     def setup_page(
-        request: Request,
         edit: str | None = None,
         message: str | None = None,
         error: str | None = None,
-    ) -> HTMLResponse:
-        profiles = profile.read_profiles(app.state.root)
-        selected = edit or (profiles[0]["path"] if profiles else "")
-        selected_text = next(
-            (item["text"] for item in profiles if item["path"] == selected), ""
-        )
-        return render(
-            request,
-            "setup.html",
-            {
-                "profiles": profiles,
-                "selected": selected,
-                "selected_text": selected_text,
-                "job": _job_record(app, request),
-                "message": message,
-                "error": error,
-            },
-        )
+        job: str | None = None,
+    ) -> RedirectResponse:
+        params = {
+            key: value
+            for key, value in (
+                ("edit", edit),
+                ("message", message),
+                ("error", error),
+                ("job", job),
+            )
+            if value
+        }
+        query = f"?{urlencode(params)}" if params else ""
+        return RedirectResponse(f"/settings{query}#profil", status_code=303)
 
     @app.post("/setup/run")
     def setup_run() -> RedirectResponse:
-        return _submit(app, "setup", lambda log: pipeline.run_setup(app.state, log))
+        job_id = app.state.jobs.submit(
+            "setup", lambda log: pipeline.run_setup(app.state, log)
+        )
+        return RedirectResponse(f"/settings?job={job_id}#profil", status_code=303)
 
     @app.post("/setup/profile")
     def setup_profile(file: str = Form(""), content: str = Form("")) -> RedirectResponse:
@@ -242,11 +240,11 @@ def create_app(
             raise HTTPException(status_code=404, detail="file not found") from exc
         except ValueError as exc:
             return RedirectResponse(
-                f"/setup?edit={quote(file)}&error={quote(str(exc))}",
+                f"/settings?edit={quote(file)}&error={quote(str(exc))}#profil",
                 status_code=303,
             )
         return RedirectResponse(
-            f"/setup?edit={quote(file)}&message={quote(message)}",
+            f"/settings?edit={quote(file)}&message={quote(message)}#profil",
             status_code=303,
         )
 
@@ -326,6 +324,7 @@ def create_app(
 
     def _settings_context(
         *,
+        edit: str | None = None,
         error: str | None = None,
         message: str | None = None,
         job: dict | None = None,
@@ -336,10 +335,19 @@ def create_app(
             cfg = config_module.load(app.state.config_path)
         except ConfigError as exc:
             config_error = str(exc)
+        profiles = profile.read_profiles(app.state.root)
+        selected = edit or (profiles[0]["path"] if profiles else "")
+        selected_text = next(
+            (item["text"] for item in profiles if item["path"] == selected), ""
+        )
         return {
             "cfg": cfg,
             "config_error": config_error,
             "doctor": pipeline.run_doctor(app.state),
+            "profiles": profiles,
+            "selected": selected,
+            "selected_text": selected_text,
+            "edit": edit,
             "error": error,
             "message": message,
             "job": job,
@@ -379,6 +387,7 @@ def create_app(
     @app.get("/settings", response_class=HTMLResponse)
     def settings_page(
         request: Request,
+        edit: str | None = None,
         message: str | None = None,
         error: str | None = None,
     ) -> HTMLResponse:
@@ -386,6 +395,7 @@ def create_app(
             request,
             "settings.html",
             _settings_context(
+                edit=edit,
                 error=error,
                 message=message,
                 job=_job_record(app, request),

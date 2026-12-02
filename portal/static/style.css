@@ -531,6 +531,10 @@ a:hover {
   margin-top: clamp(1.25rem, 3vw, 2rem);
 }
 
+#profil {
+  scroll-margin-top: calc(var(--topbar-height) + 1rem);
+}
+
 .section h2 {
   margin: 0 0 0.75rem;
   font-size: clamp(1.1rem, 2.5vw, 1.35rem);

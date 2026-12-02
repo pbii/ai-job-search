@@ -91,7 +91,6 @@ class PortalAdminTest(unittest.TestCase):
 
     def test_admin_pages_render_when_logged_in(self):
         for path in (
-            "/setup",
             "/portals",
             "/templates",
             "/integrations",
@@ -101,17 +100,28 @@ class PortalAdminTest(unittest.TestCase):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
 
+        redirect = self.client.get("/setup", follow_redirects=False)
+        self.assertEqual(redirect.status_code, 303)
+        self.assertEqual(redirect.headers["location"], "/settings#profil")
+        self.assertEqual(self.client.get("/setup").status_code, 200)
+
     def test_profile_edit_roundtrip_and_path_safety(self):
-        page = self.client.get("/setup")
+        page = self.client.get("/settings")
         self.assertIn("Test Candidate", page.text)
         self.assertIn("English", page.text)
 
         content = "# Profile\n\n### Languages\n\n" + LANGUAGES
+        crlf_content = content.replace("\n", "\r\n")
         response = post_csrf(self.client, "/setup/profile", self.csrf,
-            data={"file": "CLAUDE.md", "content": content},
+            data={"file": "CLAUDE.md", "content": crlf_content},
             follow_redirects=False,
         )
         self.assertEqual(response.status_code, 303)
+        self.assertTrue(response.headers["location"].startswith("/settings?"))
+        self.assertTrue(response.headers["location"].endswith("#profil"))
+        followed = self.client.get(response.headers["location"])
+        self.assertEqual(followed.status_code, 200)
+        self.assertIn("Profil disimpan: CLAUDE.md", followed.text)
         self.assertIn("English", (self.root / "CLAUDE.md").read_text())
         self.assertIn(
             "English",
@@ -142,6 +152,8 @@ class PortalAdminTest(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(self.config.read_bytes(), before)
         self.assertIn("send_temperature", response.text)
+        self.assertIn('id="profil"', response.text)
+        self.assertIn('action="/setup/profile"', response.text)
 
     def test_settings_valid_saves_and_doctor_runs(self):
         response = post_csrf(self.client, "/settings", self.csrf,
@@ -193,6 +205,8 @@ class PortalAdminTest(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual((self.root / "CLAUDE.md").read_text(), before)
         self.assertIn("RESET", response.text)
+        self.assertIn('id="profil"', response.text)
+        self.assertIn('action="/setup/profile"', response.text)
 
     def test_reset_with_full_confirmation_runs(self):
         marker = self.root / "documents" / "acme_ml" / "marker.txt"

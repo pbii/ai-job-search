@@ -57,6 +57,7 @@ def save_profile(root: Path, relative: str, content: str) -> str:
     )
     if path is None:
         raise UnsafePathError("Path profil tidak diizinkan.")
+    content = content.replace("\r\n", "\n")
     if not content.strip():
         raise ValueError("Isi profil tidak boleh kosong.")
     try:
