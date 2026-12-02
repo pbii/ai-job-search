@@ -6,6 +6,7 @@ import inspect
 import os
 import shutil
 import tempfile
+from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
@@ -33,6 +34,7 @@ from .errors import PortalPasswordError, UnsafePathError
 from .headers import REPORT_CONTENT_SECURITY_POLICY, SecurityHeadersMiddleware
 from .jobs import JobRunner
 from .paths import DOWNLOAD_DIRS, VERIFY_DIRS, resolve_repo_path
+from .scheduler import DEFAULT_POLL_SECONDS, ScrapeScheduler
 from .secret import resolve_secret
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -77,6 +79,8 @@ def create_app(
     root: str | Path | None = None,
     config_path: str | Path | None = None,
     secure_cookies: bool | None = None,
+    start_scheduler: bool = True,
+    scheduler_poll_seconds: float = DEFAULT_POLL_SECONDS,
 ) -> FastAPI:
     if password is None:
         password_value = auth.password_from_env()
@@ -92,20 +96,45 @@ def create_app(
     secure_cookie_flag = auth.secure_cookies_from_env(secure_cookies)
     secret_value = secret if secret and secret.strip() else resolve_secret()
     root_value = Path(root).expanduser().resolve() if root is not None else find_root()
+    resolved_config_path = (
+        Path(config_path).expanduser()
+        if config_path is not None
+        else os.environ.get("JOBSEARCH_CONFIG")
+    )
+    initial_interval = None
+    try:
+        initial_interval = config_module.load(resolved_config_path).schedule.interval_hours
+    except ConfigError:
+        initial_interval = None
 
-    app = FastAPI(title="Job Search Portal", docs_url=None, redoc_url=None)
+    @asynccontextmanager
+    async def lifespan(current_app: FastAPI):
+        if start_scheduler:
+            current_app.state.scheduler.start_worker(poll_seconds=scheduler_poll_seconds)
+        try:
+            yield
+        finally:
+            current_app.state.scheduler.stop_worker()
+
+    app = FastAPI(
+        title="Job Search Portal",
+        docs_url=None,
+        redoc_url=None,
+        lifespan=lifespan,
+    )
     app.state.secret = secret_value
     app.state.password_salt = salt
     app.state.password_hash = digest
     app.state.session_days = days
     app.state.secure_cookies = secure_cookie_flag
     app.state.root = root_value
-    app.state.config_path = (
-        Path(config_path).expanduser()
-        if config_path is not None
-        else os.environ.get("JOBSEARCH_CONFIG")
-    )
+    app.state.config_path = resolved_config_path
     app.state.jobs = JobRunner()
+    app.state.scheduler = ScrapeScheduler(
+        app.state,
+        app.state.jobs,
+        interval_hours=initial_interval,
+    )
     app.state.login_limiter = auth.LoginRateLimiter()
     app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
     templates = Jinja2Templates(directory=BASE_DIR / "templates")
@@ -344,6 +373,7 @@ def create_app(
             "cfg": cfg,
             "config_error": config_error,
             "doctor": pipeline.run_doctor(app.state),
+            "scheduler": app.state.scheduler.status(),
             "profiles": profiles,
             "selected": selected,
             "selected_text": selected_text,
@@ -412,6 +442,7 @@ def create_app(
         max_completion_tokens: str = Form(""),
         provider: str = Form(""),
         fallback_providers: str = Form(""),
+        scrape_interval_hours: str | None = Form(None),
     ) -> HTMLResponse:
         try:
             cfg = config_module.load(app.state.config_path)
@@ -433,6 +464,13 @@ def create_app(
                     raise ConfigError(
                         "Batas token jawaban harus berupa angka bulat."
                     ) from exc
+            if scrape_interval_hours is not None:
+                try:
+                    cfg.schedule.interval_hours = config_module.parse_interval_hours(
+                        scrape_interval_hours
+                    )
+                except ValueError as exc:
+                    raise ConfigError(str(exc)) from exc
             cfg.llm.base_url = base_url.strip()
             cfg.llm.model = model.strip()
             cfg.llm.send_temperature = send_temperature == "true"
@@ -447,6 +485,7 @@ def create_app(
             config_module.validate(cfg)
             config_module.save(cfg)
             app.state.config_path = cfg.path
+            app.state.scheduler.set_interval_hours(cfg.schedule.interval_hours)
         except ConfigError as exc:
             return render(
                 request,
@@ -684,23 +723,69 @@ def create_app(
                 shutil.rmtree(temp_dir, ignore_errors=True)
 
     @app.get("/scrape", response_class=HTMLResponse)
-    def scrape_page(request: Request) -> HTMLResponse:
+    def scrape_page(request: Request, message: str | None = None) -> HTMLResponse:
         return render(
             request,
             "scrape.html",
             {
                 "rows": state_views.scrape_rows(app.state.root),
                 "job": _job_record(app, request),
+                "scheduler": app.state.scheduler.status(),
+                "message": message,
             },
         )
 
     @app.post("/scrape")
     def scrape_start() -> RedirectResponse:
-        return _submit(
-            app,
-            "scrape",
-            lambda log: pipeline.run_scrape(app.state, log),
+        outcome = app.state.scheduler.trigger_now()
+        if outcome["action"] == "started":
+            return RedirectResponse(f"/scrape?job={outcome['job_id']}", status_code=303)
+        job_id = outcome.get("job_id")
+        if job_id:
+            return RedirectResponse(
+                f"/scrape?job={job_id}&message={quote('Scrape sedang berjalan.')}",
+                status_code=303,
+            )
+        return RedirectResponse(
+            f"/scrape?message={quote('Scrape sedang berjalan.')}",
+            status_code=303,
         )
+
+    @app.post("/scrape/scheduler/run")
+    def scrape_scheduler_run() -> RedirectResponse:
+        outcome = app.state.scheduler.trigger_now()
+        if outcome["action"] == "started":
+            return RedirectResponse(f"/scrape?job={outcome['job_id']}", status_code=303)
+        job_id = outcome.get("job_id")
+        if job_id:
+            return RedirectResponse(
+                f"/scrape?job={job_id}&message={quote('Scrape sedang berjalan; run baru dilewati.')}",
+                status_code=303,
+            )
+        return RedirectResponse(
+            f"/scrape?message={quote('Scrape sedang berjalan; run baru dilewati.')}",
+            status_code=303,
+        )
+
+    @app.post("/scrape/scheduler/stop")
+    def scrape_scheduler_stop() -> RedirectResponse:
+        app.state.scheduler.disable()
+        return RedirectResponse(
+            f"/scrape?message={quote('Penjadwal scrape dihentikan.')}",
+            status_code=303,
+        )
+
+    @app.post("/scrape/scheduler/start")
+    def scrape_scheduler_start() -> RedirectResponse:
+        app.state.scheduler.enable()
+        return RedirectResponse(
+            f"/scrape?message={quote('Penjadwal scrape diaktifkan.')}",
+            status_code=303,
+        )
+
+    @app.get("/api/scrape/scheduler")
+    def scrape_scheduler_status() -> dict:
+        return app.state.scheduler.status()
 
     @app.get("/rank", response_class=HTMLResponse)
     def rank_page(request: Request) -> HTMLResponse:

@@ -20,6 +20,46 @@ except ModuleNotFoundError:  # pragma: no cover - Python < 3.11
 from .errors import ConfigError
 from .scoring import DEFAULT_WEIGHTS
 
+MIN_SCRAPE_INTERVAL_HOURS = 1
+MAX_SCRAPE_INTERVAL_HOURS = 12
+DEFAULT_SCRAPE_INTERVAL_HOURS = 3
+
+
+def parse_interval_hours(value: Any) -> int:
+    """Parse and validate a scrape refresh interval in hours (1-12)."""
+    if isinstance(value, bool):
+        raise ValueError(
+            f"Interval refresh scrape harus berupa angka bulat "
+            f"{MIN_SCRAPE_INTERVAL_HOURS}–{MAX_SCRAPE_INTERVAL_HOURS} jam."
+        )
+    if isinstance(value, int):
+        parsed = value
+    elif isinstance(value, str):
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError(
+                f"Interval refresh scrape wajib diisi "
+                f"({MIN_SCRAPE_INTERVAL_HOURS}–{MAX_SCRAPE_INTERVAL_HOURS} jam)."
+            )
+        try:
+            parsed = int(stripped)
+        except ValueError as exc:
+            raise ValueError(
+                f"Interval refresh scrape harus berupa angka bulat "
+                f"{MIN_SCRAPE_INTERVAL_HOURS}–{MAX_SCRAPE_INTERVAL_HOURS} jam."
+            ) from exc
+    else:
+        raise ValueError(
+            f"Interval refresh scrape harus berupa angka bulat "
+            f"{MIN_SCRAPE_INTERVAL_HOURS}–{MAX_SCRAPE_INTERVAL_HOURS} jam."
+        )
+    if not MIN_SCRAPE_INTERVAL_HOURS <= parsed <= MAX_SCRAPE_INTERVAL_HOURS:
+        raise ValueError(
+            f"Interval refresh scrape harus antara "
+            f"{MIN_SCRAPE_INTERVAL_HOURS} dan {MAX_SCRAPE_INTERVAL_HOURS} jam."
+        )
+    return parsed
+
 
 @dataclass
 class LLMConfig:
@@ -88,6 +128,11 @@ class NotionConfig:
 
 
 @dataclass
+class ScheduleConfig:
+    interval_hours: int = DEFAULT_SCRAPE_INTERVAL_HOURS
+
+
+@dataclass
 class Config:
     path: Path
     llm: LLMConfig = field(default_factory=LLMConfig)
@@ -97,6 +142,7 @@ class Config:
     scoring: ScoringConfig = field(default_factory=ScoringConfig)
     gmail: GmailConfig = field(default_factory=GmailConfig)
     notion: NotionConfig = field(default_factory=NotionConfig)
+    schedule: ScheduleConfig = field(default_factory=ScheduleConfig)
 
     def api_key(self) -> str:
         return os.environ.get(self.llm.api_key_env, "")
@@ -176,6 +222,7 @@ def _apply_env(cfg: Config) -> None:
         "JOBSEARCH_NOTION_TOKEN_ENV": (cfg.notion, "token_env"),
         "JOBSEARCH_NOTION_VERSION": (cfg.notion, "version"),
         "JOBSEARCH_NOTION_BASE_URL": (cfg.notion, "base_url"),
+        "JOBSEARCH_SCRAPE_INTERVAL_HOURS": (cfg.schedule, "interval_hours"),
     }
     for name, (obj, attr) in mapping.items():
         value = os.environ.get(name)
@@ -256,6 +303,10 @@ def validate(cfg: Config) -> Config:
         raise ConfigError("gmail.host tidak boleh kosong")
     if not cfg.notion.base_url.startswith(("http://", "https://")):
         raise ConfigError("notion.base_url harus diawali http:// atau https://")
+    try:
+        cfg.schedule.interval_hours = parse_interval_hours(cfg.schedule.interval_hours)
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
     return cfg
 
 
@@ -284,6 +335,7 @@ def load(path: str | Path | None = None) -> Config:
         scoring=_build("scoring", ScoringConfig, data.get("scoring", {})),
         gmail=_build("gmail", GmailConfig, data.get("gmail", {})),
         notion=_build("notion", NotionConfig, data.get("notion", {})),
+        schedule=_build("schedule", ScheduleConfig, data.get("schedule", {})),
     )
     _apply_env(cfg)
     return validate(cfg)
@@ -353,6 +405,9 @@ def dump(cfg: Config) -> str:
             f"token_env = {_toml_value(cfg.notion.token_env)}",
             f"version = {_toml_value(cfg.notion.version)}",
             f"base_url = {_toml_value(cfg.notion.base_url)}",
+            "",
+            "[schedule]",
+            f"interval_hours = {_toml_value(cfg.schedule.interval_hours)}",
             "",
         ]
     )
