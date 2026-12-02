@@ -124,6 +124,27 @@ class PortalTest(unittest.TestCase):
         self.assertNotIn('href="/expand"', html)
         self.assertNotIn('href="/upskill"', html)
 
+    def test_sidebar_cookie_renders_collapsed_body(self):
+        self.assertEqual(self.login().status_code, 303)
+        self.client.cookies.set("sidebar_collapsed", "1")
+        collapsed = self.client.get("/dashboard")
+        self.assertEqual(collapsed.status_code, 200)
+        self.assertIn('<body class="sidebar-collapsed">', collapsed.text)
+
+        self.client.cookies.set("sidebar_collapsed", "0")
+        expanded = self.client.get("/dashboard")
+        self.assertIn('<body class="">', expanded.text)
+
+        self.client.cookies.delete("sidebar_collapsed")
+        default = self.client.get("/dashboard")
+        self.assertIn('<body class="">', default.text)
+
+    def test_sidebar_cookie_ignored_while_logged_out(self):
+        self.client.cookies.set("sidebar_collapsed", "1")
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('<body class="public-body">', response.text)
+
     def test_expand_and_upskill_post_return_job_json(self):
         self.assertEqual(self.login().status_code, 303)
         for path, name in (("/expand", "expand"), ("/upskill", "upskill")):

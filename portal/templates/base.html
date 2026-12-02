@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
   <script src="{{ url_for('static', path='forms.js') }}" defer></script>
 </head>
-<body class="{% if not request.session.get('authenticated') %}public-body{% endif %}">
+<body class="{% if not request.session.get('authenticated') %}public-body{% elif request.cookies.get('sidebar_collapsed') == '1' %}sidebar-collapsed{% endif %}">
   {% set authenticated = request.session.get('authenticated') %}
   {% macro nav_link(href, label, icon) -%}
     {%- set active = request.url.path == href or (href == '/report' and request.url.path.startswith('/report/')) -%}

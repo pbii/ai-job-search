@@ -56,13 +56,23 @@ window.addEventListener("pageshow", (event) => {
 
   const desktop = window.matchMedia("(min-width: 769px)");
   const STORAGE_KEY = "jobsearch.portal.sidebarCollapsed";
+  const COOKIE_NAME = "sidebar_collapsed";
 
   function readCollapsed() {
     try {
-      return window.localStorage.getItem(STORAGE_KEY) === "1";
+      const stored = window.localStorage.getItem(STORAGE_KEY);
+      return stored === null ? null : stored === "1";
     } catch (error) {
-      return false;
+      return null;
     }
+  }
+
+  function writeCookie(collapsed) {
+    document.cookie =
+      COOKIE_NAME +
+      "=" +
+      (collapsed ? "1" : "0") +
+      "; path=/; max-age=31536000; SameSite=Lax";
   }
 
   function storeCollapsed(collapsed) {
@@ -71,9 +81,16 @@ window.addEventListener("pageshow", (event) => {
     } catch (error) {
       // Storage can be unavailable (private mode); keep the in-memory state.
     }
+    writeCookie(collapsed);
   }
 
-  let collapsed = readCollapsed();
+  const stored = readCollapsed();
+  let collapsed =
+    stored === null
+      ? document.body.classList.contains("sidebar-collapsed")
+      : stored;
+  // Sync the server-rendered cookie from localStorage (migration path).
+  if (stored !== null) writeCookie(collapsed);
 
   function setOpen(open) {
     document.body.classList.toggle("drawer-open", open);

@@ -113,6 +113,25 @@ implementasi mengikuti guideline ini dan penyimpangan harus dilaporkan.
     durasi 0.2s tidak berubah. `prefers-reduced-motion` mematikan semua
     transisi ini.
 
+12. **Mode rel harus benar sejak first paint (bukan setelah JS).**
+    Karena `forms.js` dimuat `defer`, menerapkan `sidebar-collapsed` hanya
+    dari localStorage membuat halaman sempat tampil melebar lalu menciut
+    saat pindah halaman. Karena CSP melarang inline script/style, state
+    disimpan juga di cookie `sidebar_collapsed` (isi hanya `0`/`1`,
+    `path=/`, `SameSite=Lax`) yang ditulis `forms.js` setiap toggle, lalu
+    `base.html` merender `<body class="sidebar-collapsed">` dari cookie itu
+    saat request. Hasilnya:
+    - State rel tersimpan → halaman baru langsung rel 72px sejak first
+      paint, tanpa animasi load.
+    - State penuh tersimpan → halaman baru langsung penuh, tanpa animasi.
+    - `forms.js` tetap membaca localStorage dan menyelaraskan cookie dari
+      nilai itu saat load (fallback + migrasi). Pengguna yang sudah punya
+      `localStorage=1` sebelum fitur ini boleh berkedip sekali pada
+      pemuatan pertama; setelah cookie tertulis, pemuatan berikutnya tidak
+      berkedip lagi.
+    Class hanya dirender untuk sesi login; cookie diabaikan di halaman
+    publik. Cookie ini tidak menyentuh session/login.
+
 ## Contoh
 
 ### Outcome — sebelum (salah)
