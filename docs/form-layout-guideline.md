@@ -94,6 +94,25 @@ implementasi mengikuti guideline ini dan penyimpangan harus dilaporkan.
     - Pengecualian posisi: hero landing (kiri), halaman 404 (tengah), link
       "Masuk" topbar, dan FAB (sudah kanan bawah).
 
+11. **Toggle sidebar rail tanpa kedip.**
+    Di desktop (≥769px), `.nav-toggle` menciutkan sidebar ke rel ikon
+    (`--sidebar-rail`, 72px) dan mengembalikannya penuh dalam 0.2s. Selama
+    transisi, mode rel dipertahankan tetapi isinya tidak boleh "blink":
+    - Ikon nav dijangkarkan lewat `padding-left` yang saling menutupi
+      perubahan padding sidebar, sehingga posisi X ikon tetap walau lebar
+      beranimasi (bukan `justify-content`, yang tidak bisa ditransisikan).
+    - Label, brand-text, dan teks heading di-fade lewat `opacity` (0.12s)
+      dengan `white-space: nowrap` + `overflow: hidden`, jadi tidak pernah
+      membungkus/meluber saat rel masih sempit.
+    - Heading memakai tinggi kotak yang sama di kedua state; garis pemisah
+      muncul sebagai `::after` yang di-fade, bukan dengan mengubah tinggi,
+      agar link tidak bergeser vertikal.
+    - `.sidebar` memakai `overflow-x: hidden` supaya `overflow-y: auto`
+      tidak memunculkan scrollbar horizontal di tengah animasi.
+    State, `aria-label`, tooltip `title`, localStorage, drawer mobile, dan
+    durasi 0.2s tidak berubah. `prefers-reduced-motion` mematikan semua
+    transisi ini.
+
 ## Contoh
 
 ### Outcome — sebelum (salah)
