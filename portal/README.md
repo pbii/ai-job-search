@@ -53,6 +53,10 @@ jobsearch portal --host 127.0.0.1 --port 8000
 | `JOBSEARCH_PORTAL_SECURE_COOKIES` | `false` | Set to `true` behind HTTPS so the session cookie gets the `Secure` flag. |
 | `JOBSEARCH_CONFIG` | user config path | Optional jobsearch config file used by the portal's settings and integration pages. |
 | `JOBSEARCH_SCRAPE_INTERVAL_HOURS` | `3` | Default scrape refresh interval in hours (`1`–`12`). |
+| `JOBSEARCH_NOTIFY_EMAIL` | `""` | Optional recipient email for opt-in portal notifications. |
+| `JOBSEARCH_NOTIFY_NEW_JOBS` | `false` | Send summary email on scheduled scrape new jobs (`true`/`false`). |
+| `JOBSEARCH_NOTIFY_DRAFT_READY` | `false` | Send email when an apply draft reaches `drafted` (`true`/`false`). |
+| `JOBSEARCH_NOTIFY_SCRAPE_ERROR` | `false` | Send email when scheduled scrape fails or hits rate limits (`true`/`false`). |
 
 Secrets and API keys used by the underlying workflows are read from the same
 environment variables as `jobsearch` (for example `OPENAI_API_KEY`); they are
@@ -89,6 +93,7 @@ Portal modules:
 - `auth.py` hashes the password, verifies logins, and rate-limits failures.
 - `csrf.py` issues and checks per-session CSRF tokens.
 - `headers.py` adds security headers and the report-specific CSP exception.
+- `notifier.py` sends opt-in email notifications exclusively to the user via Gmail SMTP STARTTLS and tracks sent event keys in `job_scraper/notifications_sent.json`.
 - `paths.py` is the single file-path allowlist resolver.
 - `pipeline.py` adapts the CLI, finalizers, and deterministic tools to
   background jobs.
@@ -155,6 +160,32 @@ approval before manual submission outside the portal:
 - **JSON endpoints**: `GET /api/applications` and
   `GET /api/applications/{app_id}` return persisted review records behind
   session authentication.
+
+## Attention Dashboard & Email Notifications
+
+- **Attention Dashboard (`/dashboard`)**: In addition to pipeline and
+  application counts, the dashboard surfaces:
+  - **Status scrape**: last run time, next scheduled run, last new-job count, and
+    scheduler status (`done`/`error`/`rate_limited`), linking to `/scrape#scheduler`.
+  - **Antrean approval**: `drafted` applications waiting for review, each linking
+    directly to `/apply#review-<id>`.
+  - **Perhatian**: active postings approaching the 14-day freshness window
+    (computed from `posted_date` in `seen_jobs.json`) and drafts waiting 2+ days.
+  - **Aktivitas terakhir**: recent scrape, approval, and tracker events read
+    from existing state files.
+- **Opt-in Email Notifications (`portal/notifier.py`)**: All notification
+  triggers are **OFF by default** and configured in `/settings#notifikasi`
+  (`recipient_email`, `notify_new_jobs`, `notify_draft_ready`,
+  `notify_scrape_error`).
+  - Uses Python stdlib `smtplib` + `email` over `smtp.gmail.com:587` (STARTTLS)
+    with the same `GMAIL_APP_PASSWORD` credential configured for Gmail IMAP.
+  - Sends **only** to `recipient_email` (never to employers/companies) and
+    contains only public listing metadata and portal links.
+  - Deduplicates sent events in `job_scraper/notifications_sent.json`
+    (gitignored, containing only event keys and UTC timestamps—no emails or
+    secrets).
+  - SMTP errors are sanitized, logged without secrets, and never fail scrape or
+    apply jobs.
 
 ## UI
 

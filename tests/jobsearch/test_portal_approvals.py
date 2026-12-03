@@ -524,7 +524,13 @@ class PortalApprovalsTest(unittest.TestCase):
         for path in Path("portal").glob("*.py"):
             text = path.read_text(encoding="utf-8")
             for token in forbidden:
+                if token == "smtplib" and path.name == "notifier.py":
+                    continue
                 self.assertNotIn(token, text, f"Jalur kirim terlarang {token} di {path}")
+        notifier_text = (Path("portal") / "notifier.py").read_text(encoding="utf-8")
+        self.assertIn("cfg.notifications.recipient_email", notifier_text)
+        self.assertNotIn("approvals.", notifier_text)
+        self.assertNotIn("tracker.", notifier_text)
         for template in (Path("portal") / "templates").glob("*.html"):
             text = template.read_text(encoding="utf-8")
             self.assertNotIn("Kirim otomatis", text)

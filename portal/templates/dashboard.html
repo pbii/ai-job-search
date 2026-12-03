@@ -4,6 +4,110 @@
 {% block page_title %}Dashboard{% endblock %}
 
 {% block content %}
+<section class="section grid grid--2">
+  <article class="card" id="scrape-status">
+    <div class="card-head">
+      <h2>Status scrape</h2>
+      <span class="badge" data-status="{{ scrape_status.badge_status }}">{{ scrape_status.badge_label }}</span>
+    </div>
+    <dl class="scheduler-meta">
+      <div>
+        <dt>Terakhir jalan</dt>
+        <dd>{{ scrape_status.last_run_display }}</dd>
+      </div>
+      <div>
+        <dt>Berikutnya</dt>
+        <dd>{{ scrape_status.next_run_display }}</dd>
+      </div>
+      <div>
+        <dt>Lowongan baru</dt>
+        <dd>{{ scrape_status.last_new_count if scrape_status.last_new_count is not none else '-' }}</dd>
+      </div>
+      <div>
+        <dt>Status terakhir</dt>
+        <dd><span class="badge" data-status="{{ scrape_status.last_status }}">{{ scrape_status.last_status }}</span></dd>
+      </div>
+    </dl>
+    <p class="source-note">{{ scrape_status.last_result_display }} · <a href="/scrape#scheduler">Kelola penjadwal</a></p>
+  </article>
+
+  <article class="card" id="approval-queue">
+    <div class="card-head">
+      <h2>Antrean approval</h2>
+      <span class="card-meta">{{ approval_queue|length }} menunggu</span>
+    </div>
+    {% if approval_queue %}
+    <ul class="attention-list">
+      {% for item in approval_queue %}
+      <li class="attention-item">
+        <div class="attention-item-body">
+          <strong>{{ item.role }} — {{ item.company }}</strong>
+          <span class="card-meta">
+            Diperbarui: {{ item.date_display }}
+            {% if item.fit_rating is not none %} · Skor fit: {{ item.fit_rating }}{% endif %}
+          </span>
+        </div>
+        <a href="{{ item.href }}">Review</a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">Tidak ada draf yang menunggu review.</p>
+    {% endif %}
+  </article>
+</section>
+
+<section class="section grid grid--2">
+  <article class="card" id="attention-list">
+    <div class="card-head">
+      <h2>Perhatian</h2>
+      <span class="card-meta">{{ attention_items|length }} item</span>
+    </div>
+    {% if attention_items %}
+    <ul class="attention-list">
+      {% for item in attention_items %}
+      <li class="attention-item">
+        <div class="attention-item-body">
+          <strong>{{ item.title }}</strong>
+          <span class="card-meta">{{ item.detail }}</span>
+        </div>
+        <div class="attention-item-actions">
+          <span class="badge" data-status="{{ item.badge_status }}">{{ item.badge_label }}</span>
+          <a href="{{ item.href }}">{{ item.action_label }}</a>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">Tidak ada item yang perlu perhatian segera.</p>
+    {% endif %}
+  </article>
+
+  <article class="card" id="recent-activity">
+    <div class="card-head">
+      <h2>Aktivitas terakhir</h2>
+    </div>
+    {% if recent_activity %}
+    <ul class="attention-list">
+      {% for item in recent_activity %}
+      <li class="attention-item">
+        <div class="attention-item-body">
+          <strong>{{ item.title }}</strong>
+          <span class="card-meta">{{ item.detail }} · {{ item.time_display }}</span>
+        </div>
+        <div class="attention-item-actions">
+          <span class="badge" data-status="{{ item.status }}">{{ item.status }}</span>
+          <a href="{{ item.href }}">Lihat</a>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">Belum ada aktivitas tercatat.</p>
+    {% endif %}
+  </article>
+</section>
+
 <section class="stat-section">
   <div class="stat-section-head">
     <h2>Pipeline</h2>

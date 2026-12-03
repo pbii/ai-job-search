@@ -26,7 +26,7 @@ from jobsearch.config import (
 )
 from jobsearch.errors import JobSearchError
 
-from . import pipeline
+from . import notifier, pipeline
 from .jobs import JobRunner
 
 STATE_RELATIVE_PATH = Path("job_scraper") / "scrape_scheduler.json"
@@ -89,12 +89,22 @@ def _format_display_time(value: str | None) -> str:
     return f"{local.strftime('%Y-%m-%d %H:%M')} {tz}"
 
 
-def _seen_count(root: Path) -> int:
+def _seen_snapshot(root: Path) -> dict[str, dict[str, Any]]:
     try:
         _, seen = workflow_state.load_state(Path(root))
     except JobSearchError:
-        return 0
-    return len(seen) if isinstance(seen, dict) else 0
+        return {}
+    if not isinstance(seen, dict):
+        return {}
+    return {
+        str(k): dict(v)
+        for k, v in seen.items()
+        if isinstance(k, str) and isinstance(v, dict)
+    }
+
+
+def _seen_count(root: Path) -> int:
+    return len(_seen_snapshot(root))
 
 
 def _extract_scrape_counts(
@@ -396,7 +406,9 @@ class ScrapeScheduler:
             )
             self._save()
 
-    def _record_failure(self, error_message: str, *, finished_at: datetime) -> None:
+    def _record_failure(
+        self, error_message: str, *, finished_at: datetime
+    ) -> tuple[str, str]:
         sanitized = _sanitize_error(error_message)
         rate_limited = is_rate_limit_error(error_message)
         with self._lock:
@@ -433,6 +445,7 @@ class ScrapeScheduler:
                 else:
                     self._data["next_run_at"] = None
             self._save()
+            return str(self._data["last_status"]), str(self._data["last_summary"])
 
     def _submit(self, trigger: str, *, run_at: datetime | None = None) -> dict[str, Any]:
         with self._lock:
@@ -453,11 +466,13 @@ class ScrapeScheduler:
             self._save()
 
             def target(log: Callable[[str], None]) -> dict[str, Any]:
-                before_count = _seen_count(self._state.root)
+                before_seen = _seen_snapshot(self._state.root)
+                before_count = len(before_seen)
                 try:
                     log(f"scrape scheduler ({trigger}) mulai")
                     result = self._runner(self._state, log)
-                    after_count = _seen_count(self._state.root)
+                    after_seen = _seen_snapshot(self._state.root)
+                    after_count = len(after_seen)
                     new_count, already_seen, summary = _extract_scrape_counts(
                         result, before_count, after_count
                     )
@@ -468,12 +483,42 @@ class ScrapeScheduler:
                         summary=summary,
                         finished_at=finished,
                     )
+                    if trigger == "scheduled" and new_count > 0:
+                        new_jobs_list = [
+                            entry
+                            for key, entry in after_seen.items()
+                            if key not in before_seen
+                        ]
+                        try:
+                            notifier.notify_new_jobs(
+                                self._state.root,
+                                getattr(self._state, "config_path", None),
+                                new_count=new_count,
+                                new_jobs=new_jobs_list,
+                                finished_at=finished.isoformat(),
+                                portal_url=getattr(self._state, "portal_url", None),
+                            )
+                        except Exception:  # noqa: BLE001 - notification error must not fail scrape
+                            pass
                     payload = dict(result) if isinstance(result, dict) else {"summary": summary}
                     payload["new_jobs"] = new_count
                     return payload
                 except Exception as exc:
                     finished = run_at or self._now()
-                    self._record_failure(str(exc), finished_at=finished)
+                    failure_status, failure_summary = self._record_failure(
+                        str(exc), finished_at=finished
+                    )
+                    try:
+                        notifier.notify_scrape_error(
+                            self._state.root,
+                            getattr(self._state, "config_path", None),
+                            status=failure_status,
+                            summary=failure_summary,
+                            finished_at=finished.isoformat(),
+                            portal_url=getattr(self._state, "portal_url", None),
+                        )
+                    except Exception:  # noqa: BLE001 - notification error must not mask scrape failure
+                        pass
                     raise
                 finally:
                     self._release_locks()

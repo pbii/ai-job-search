@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import re
 import unicodedata
+from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 
 from jobsearch import tracker, workflow_state
 from jobsearch.errors import JobSearchError
@@ -15,6 +18,10 @@ PIPELINE_KEYS = ("new", "ranked", "shortlisted")
 APPROVAL_KEYS = ("drafted", "approved", "skipped")
 APPLICATION_KEYS = ("applied", "interview", "offer", "hired", "rejected", "no_response")
 PREVIEW_MAX_CHARS = 12_000
+FRESH_WINDOW_DAYS = 14
+FRESH_WARN_AGE_DAYS = 10
+DRAFT_STALE_DAYS = 2
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def load_seen(root: Path) -> dict:
@@ -59,9 +66,245 @@ def _approval_index(root: Path) -> tuple[dict[str, dict], dict[tuple[str, str], 
     return by_url, by_pair
 
 
-def dashboard(root: Path) -> dict:
+def _parse_iso_date(value: Any) -> date | None:
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not _ISO_DATE_RE.fullmatch(text):
+        return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def _format_activity_time(raw: str | None) -> str:
+    if not raw:
+        return "-"
+    text = raw.strip()
+    if len(text) >= 16 and "T" in text:
+        try:
+            parsed = datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone()
+            return parsed.strftime("%Y-%m-%d %H:%M")
+        except ValueError:
+            pass
+    return text[:10] if len(text) >= 10 else text
+
+
+def _default_scrape_status() -> dict[str, Any]:
+    return {
+        "enabled": True,
+        "badge_status": "active",
+        "badge_label": "aktif",
+        "last_status": "idle",
+        "last_run_display": "Belum pernah",
+        "next_run_display": "-",
+        "last_result_display": "Belum ada hasil",
+        "last_new_count": None,
+        "last_run_at": None,
+    }
+
+
+def _attention_items(
+    seen: dict,
+    approval_items: list[dict],
+    tracker_pairs: set[tuple[str, str]],
+    by_url: dict[str, dict],
+    by_pair: dict[tuple[str, str], dict],
+    today: date,
+) -> list[dict[str, Any]]:
+    items: list[tuple[int, dict[str, Any]]] = []
+
+    for entry in seen.values():
+        if not isinstance(entry, dict):
+            continue
+        status = entry.get("status")
+        if status not in {"new", "ranked", "unreachable"}:
+            continue
+        title = str(entry.get("title") or "-").strip() or "-"
+        company = str(entry.get("company") or "-").strip() or "-"
+        pair = _norm_pair(company, title)
+        if pair in tracker_pairs:
+            continue
+        url = str(entry.get("url") or "").strip()
+        matched_app = by_url.get(url.rstrip("/")) if url else None
+        if matched_app is None:
+            matched_app = by_pair.get(pair)
+        if matched_app is not None and matched_app.get("status") in {"applied", "skipped"}:
+            continue
+
+        posted_raw = entry.get("posted_date")
+        posted_dt = _parse_iso_date(posted_raw)
+        if posted_dt is None:
+            continue
+        age_days = (today - posted_dt).days
+        if age_days < FRESH_WARN_AGE_DAYS:
+            continue
+        remaining = FRESH_WINDOW_DAYS - age_days
+        if remaining > 0:
+            badge_status = "medium"
+            badge_label = f"sisa {remaining} hari"
+            detail = f"Mendekati batas fresh 14 hari (diposting {posted_raw})"
+        elif remaining == 0:
+            badge_status = "medium"
+            badge_label = "hari terakhir"
+            detail = f"Tepat 14 hari sejak diposting ({posted_raw})"
+        else:
+            badge_status = "expired"
+            badge_label = f"lewat {-remaining} hari"
+            detail = f"Melewati batas fresh 14 hari (diposting {posted_raw})"
+
+        items.append(
+            (
+                remaining,
+                {
+                    "kind": "freshness",
+                    "title": f"{title} — {company}",
+                    "detail": detail,
+                    "badge_status": badge_status,
+                    "badge_label": badge_label,
+                    "href": "/rank" if status == "ranked" else "/scrape",
+                    "action_label": "Lihat di Rank" if status == "ranked" else "Lihat di Scrape",
+                },
+            )
+        )
+
+    for draft in approval_items:
+        if draft.get("status") != "drafted":
+            continue
+        stamp = str(draft.get("updated_at") or draft.get("created_at") or "").strip()
+        draft_dt = _parse_iso_date(stamp[:10])
+        if draft_dt is None:
+            continue
+        wait_days = (today - draft_dt).days
+        if wait_days < DRAFT_STALE_DAYS:
+            continue
+        items.append(
+            (
+                -wait_days,
+                {
+                    "kind": "stale_draft",
+                    "title": f"{draft.get('role') or '-'} — {draft.get('company') or '-'}",
+                    "detail": f"Draf menunggu review selama {wait_days} hari",
+                    "badge_status": "drafted",
+                    "badge_label": f"tunggu {wait_days}h",
+                    "href": f"/apply#review-{draft['id']}",
+                    "action_label": "Review draf",
+                },
+            )
+        )
+
+    items.sort(key=lambda pair: (pair[0], pair[1]["title"].casefold()))
+    return [entry for _, entry in items]
+
+
+def _recent_activity(
+    scrape_status: dict[str, Any],
+    approval_items: list[dict],
+    tracker_rows: list[dict],
+    *,
+    limit: int = 8,
+) -> list[dict[str, Any]]:
+    events: list[tuple[str, dict[str, Any]]] = []
+
+    last_run_at = scrape_status.get("last_run_at")
+    last_status = scrape_status.get("last_status")
+    if isinstance(last_run_at, str) and last_run_at.strip() and last_status != "idle":
+        title_map = {
+            "done": "Scrape selesai",
+            "error": "Scrape gagal",
+            "rate_limited": "Scrape rate-limit",
+            "running": "Scrape berjalan",
+        }
+        events.append(
+            (
+                last_run_at,
+                {
+                    "title": title_map.get(str(last_status), "Scrape"),
+                    "detail": str(scrape_status.get("last_result_display") or "-"),
+                    "status": str(last_status or "idle"),
+                    "time_display": _format_activity_time(last_run_at),
+                    "href": "/scrape#scheduler",
+                },
+            )
+        )
+
+    for item in approval_items:
+        app_id = item.get("id")
+        role = item.get("role") or "-"
+        company = item.get("company") or "-"
+        status = item.get("status") or "drafted"
+        stamp = (
+            item.get("applied_at")
+            or item.get("approved_at")
+            or item.get("skipped_at")
+            or item.get("updated_at")
+            or item.get("created_at")
+        )
+        if not stamp:
+            continue
+        label_map = {
+            "drafted": "Draf dibuat",
+            "approved": "Draf disetujui",
+            "applied": "Lamaran dikirim manual",
+            "skipped": "Lamaran dilewati",
+        }
+        events.append(
+            (
+                str(stamp),
+                {
+                    "title": label_map.get(status, f"Status: {status}"),
+                    "detail": f"{role} — {company}",
+                    "status": status,
+                    "time_display": _format_activity_time(str(stamp)),
+                    "href": f"/apply#review-{app_id}" if app_id else "/apply",
+                },
+            )
+        )
+
+    for row in tracker_rows:
+        status = _tracker_status(row)
+        day = str(row.get("date") or "").strip()
+        if not status or not day or status == "drafted":
+            continue
+        company = str(row.get("company") or "-").strip() or "-"
+        role = str(row.get("role") or "-").strip() or "-"
+        events.append(
+            (
+                f"{day}T00:00:00Z",
+                {
+                    "title": f"Outcome: {status}",
+                    "detail": f"{role} — {company}",
+                    "status": status,
+                    "time_display": day,
+                    "href": "/outcome",
+                },
+            )
+        )
+
+    events.sort(key=lambda pair: pair[0], reverse=True)
+    deduped: list[dict[str, Any]] = []
+    seen_pairs: set[tuple[str, str]] = set()
+    for _, event in events:
+        marker = (event["title"], event["detail"])
+        if marker in seen_pairs:
+            continue
+        seen_pairs.add(marker)
+        deduped.append(event)
+        if len(deduped) >= limit:
+            break
+    return deduped
+
+
+def dashboard(
+    root: Path,
+    *,
+    scheduler_status: dict[str, Any] | None = None,
+    today: date | None = None,
+) -> dict:
     seen = load_seen(root)
     rows = load_tracker_rows(root)
+    current_day = today or date.today()
     counts = {key: 0 for key in PIPELINE_KEYS + APPROVAL_KEYS + APPLICATION_KEYS}
 
     for entry in seen.values():
@@ -73,16 +316,22 @@ def dashboard(root: Path) -> dict:
         if status == "ranked" and entry.get("score_shortlisted") is True:
             counts["shortlisted"] += 1
 
-    for key, value in approvals.status_counts(root).items():
-        if key in APPROVAL_KEYS:
-            counts[key] = value
+    approval_items = approvals.list_applications(root)
+    for item in approval_items:
+        status = item.get("status")
+        if status in APPROVAL_KEYS:
+            counts[status] += 1
 
+    tracker_pairs: set[tuple[str, str]] = set()
     for row in rows:
+        pair = _norm_pair(row.get("company"), row.get("role"))
+        if pair != ("", ""):
+            tracker_pairs.add(pair)
         status = _tracker_status(row)
         if status in APPLICATION_KEYS:
             counts[status] += 1
 
-    _, by_pair = _approval_index(root)
+    by_url, by_pair = _approval_index(root)
     latest_raw = sorted(
         rows,
         key=lambda row: (str(row.get("date") or ""), str(row.get("company") or "")),
@@ -99,7 +348,41 @@ def dashboard(root: Path) -> dict:
             ):
                 item["status"] = matched["status"]
         latest.append(item)
-    return {"counts": counts, "latest": latest}
+
+    scrape_status = scheduler_status or _default_scrape_status()
+    approval_queue = [
+        {
+            "id": item["id"],
+            "company": item["company"],
+            "role": item["role"],
+            "fit_rating": item.get("fit_rating"),
+            "date_display": str(
+                item.get("updated_at") or item.get("created_at") or ""
+            )[:10]
+            or "-",
+            "href": f"/apply#review-{item['id']}",
+        }
+        for item in approval_items
+        if item.get("status") == "drafted"
+    ]
+    attention_items = _attention_items(
+        seen,
+        approval_items,
+        tracker_pairs,
+        by_url,
+        by_pair,
+        current_day,
+    )
+    recent_activity = _recent_activity(scrape_status, approval_items, rows)
+
+    return {
+        "counts": counts,
+        "latest": latest,
+        "scrape_status": scrape_status,
+        "approval_queue": approval_queue,
+        "attention_items": attention_items,
+        "recent_activity": recent_activity,
+    }
 
 
 def scrape_rows(root: Path) -> list[dict]:

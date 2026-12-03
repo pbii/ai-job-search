@@ -109,6 +109,42 @@
       <p class="source-note">Status penjadwal saat ini: <strong>{{ scheduler.badge_label }}</strong> · Terakhir jalan: {{ scheduler.last_run_display }} · Berikutnya: {{ scheduler.next_run_display }}. <a href="/scrape#scheduler">Kelola penjadwal</a>.</p>
     </fieldset>
 
+    <fieldset id="notifikasi">
+      <legend>Notifikasi email</legend>
+      <p class="fieldset-copy">Kirim ringkasan email hanya kepada Anda melalui Gmail SMTP. Semua pemicu mati secara bawaan dan portal tidak pernah mengirim email ke perusahaan.</p>
+      <div class="field field--wide">
+        <label for="notify_recipient_email">Alamat email penerima (opsional)</label>
+        <input id="notify_recipient_email" name="notify_recipient_email" type="email" value="{{ cfg.notifications.recipient_email }}" placeholder="nama@contoh.com" aria-describedby="notify_recipient_email-help">
+        <p class="field-help" id="notify_recipient_email-help">Wajib diisi jika salah satu notifikasi diaktifkan. Memakai kredensial Gmail SMTP (<code>GMAIL_APP_PASSWORD</code>). {% if not gmail_ready %}Status Gmail saat ini belum terkonfigurasi (<a href="/integrations">lihat Integrations</a>).{% else %}Kredensial Gmail siap.{% endif %}</p>
+      </div>
+      <div class="field-grid field-grid--3">
+        <div class="field">
+          <label for="notify_new_jobs">Lowongan baru (scrape terjadwal)</label>
+          <select id="notify_new_jobs" name="notify_new_jobs" aria-describedby="notify_new_jobs-help">
+            <option value="false" {% if not cfg.notifications.notify_new_jobs %}selected{% endif %}>Nonaktif</option>
+            <option value="true" {% if cfg.notifications.notify_new_jobs %}selected{% endif %}>Aktif</option>
+          </select>
+          <p class="field-help" id="notify_new_jobs-help">Kirim email saat scrape terjadwal menemukan lowongan baru.</p>
+        </div>
+        <div class="field">
+          <label for="notify_draft_ready">Draf siap direview</label>
+          <select id="notify_draft_ready" name="notify_draft_ready" aria-describedby="notify_draft_ready-help">
+            <option value="false" {% if not cfg.notifications.notify_draft_ready %}selected{% endif %}>Nonaktif</option>
+            <option value="true" {% if cfg.notifications.notify_draft_ready %}selected{% endif %}>Aktif</option>
+          </select>
+          <p class="field-help" id="notify_draft_ready-help">Kirim email saat draf berstatus drafted siap direview.</p>
+        </div>
+        <div class="field">
+          <label for="notify_scrape_error">Scrape gagal / rate-limit</label>
+          <select id="notify_scrape_error" name="notify_scrape_error" aria-describedby="notify_scrape_error-help">
+            <option value="false" {% if not cfg.notifications.notify_scrape_error %}selected{% endif %}>Nonaktif</option>
+            <option value="true" {% if cfg.notifications.notify_scrape_error %}selected{% endif %}>Aktif</option>
+          </select>
+          <p class="field-help" id="notify_scrape_error-help">Kirim email saat penjadwal scrape gagal atau terkena rate-limit.</p>
+        </div>
+      </div>
+    </fieldset>
+
     <div class="form-actions">
       <button class="button" type="submit" data-busy-label="Menyimpan…">Simpan</button>
     </div>

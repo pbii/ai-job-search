@@ -8,6 +8,7 @@ an API key is read from the environment variable named by ``api_key_env``.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
@@ -127,9 +128,20 @@ class NotionConfig:
     base_url: str = "https://api.notion.com/v1"
 
 
+_EMAIL_RE = re.compile(r"^[^@\s\r\n]+@[^@\s\r\n]+\.[^@\s\r\n]+$")
+
+
 @dataclass
 class ScheduleConfig:
     interval_hours: int = DEFAULT_SCRAPE_INTERVAL_HOURS
+
+
+@dataclass
+class NotificationsConfig:
+    recipient_email: str = ""
+    notify_new_jobs: bool = False
+    notify_draft_ready: bool = False
+    notify_scrape_error: bool = False
 
 
 @dataclass
@@ -143,6 +155,7 @@ class Config:
     gmail: GmailConfig = field(default_factory=GmailConfig)
     notion: NotionConfig = field(default_factory=NotionConfig)
     schedule: ScheduleConfig = field(default_factory=ScheduleConfig)
+    notifications: NotificationsConfig = field(default_factory=NotificationsConfig)
 
     def api_key(self) -> str:
         return os.environ.get(self.llm.api_key_env, "")
@@ -223,6 +236,10 @@ def _apply_env(cfg: Config) -> None:
         "JOBSEARCH_NOTION_VERSION": (cfg.notion, "version"),
         "JOBSEARCH_NOTION_BASE_URL": (cfg.notion, "base_url"),
         "JOBSEARCH_SCRAPE_INTERVAL_HOURS": (cfg.schedule, "interval_hours"),
+        "JOBSEARCH_NOTIFY_EMAIL": (cfg.notifications, "recipient_email"),
+        "JOBSEARCH_NOTIFY_NEW_JOBS": (cfg.notifications, "notify_new_jobs"),
+        "JOBSEARCH_NOTIFY_DRAFT_READY": (cfg.notifications, "notify_draft_ready"),
+        "JOBSEARCH_NOTIFY_SCRAPE_ERROR": (cfg.notifications, "notify_scrape_error"),
     }
     for name, (obj, attr) in mapping.items():
         value = os.environ.get(name)
@@ -307,6 +324,16 @@ def validate(cfg: Config) -> Config:
         cfg.schedule.interval_hours = parse_interval_hours(cfg.schedule.interval_hours)
     except ValueError as exc:
         raise ConfigError(str(exc)) from exc
+    if not isinstance(cfg.notifications.recipient_email, str):
+        raise ConfigError("notifications.recipient_email harus berupa string")
+    cfg.notifications.recipient_email = cfg.notifications.recipient_email.strip()
+    if cfg.notifications.recipient_email and not _EMAIL_RE.fullmatch(
+        cfg.notifications.recipient_email
+    ):
+        raise ConfigError("notifications.recipient_email bukan alamat email yang valid.")
+    for name in ("notify_new_jobs", "notify_draft_ready", "notify_scrape_error"):
+        if not isinstance(getattr(cfg.notifications, name), bool):
+            raise ConfigError(f"notifications.{name} harus berupa boolean true/false")
     return cfg
 
 
@@ -336,6 +363,9 @@ def load(path: str | Path | None = None) -> Config:
         gmail=_build("gmail", GmailConfig, data.get("gmail", {})),
         notion=_build("notion", NotionConfig, data.get("notion", {})),
         schedule=_build("schedule", ScheduleConfig, data.get("schedule", {})),
+        notifications=_build(
+            "notifications", NotificationsConfig, data.get("notifications", {})
+        ),
     )
     _apply_env(cfg)
     return validate(cfg)
@@ -408,6 +438,12 @@ def dump(cfg: Config) -> str:
             "",
             "[schedule]",
             f"interval_hours = {_toml_value(cfg.schedule.interval_hours)}",
+            "",
+            "[notifications]",
+            f"recipient_email = {_toml_value(cfg.notifications.recipient_email)}",
+            f"notify_new_jobs = {_toml_value(cfg.notifications.notify_new_jobs)}",
+            f"notify_draft_ready = {_toml_value(cfg.notifications.notify_draft_ready)}",
+            f"notify_scrape_error = {_toml_value(cfg.notifications.notify_scrape_error)}",
             "",
         ]
     )

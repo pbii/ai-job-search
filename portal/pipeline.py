@@ -13,7 +13,7 @@ from jobsearch import deterministic, finalize, workflow_state
 from jobsearch.cli import execute_agent_command
 from jobsearch.errors import JobSearchError
 
-from . import approvals
+from . import approvals, notifier
 from .errors import PortalError
 
 REPORT_PATH = "reports/application-dashboard.html"
@@ -173,6 +173,15 @@ def run_apply(state: Any, url: str, log, *, revision_note: str = "") -> dict:
                 fit_rating=args.get("fit_rating"),
                 tailoring_decisions=decisions,
             )
+            try:
+                notifier.notify_draft_ready(
+                    state.root,
+                    getattr(state, "config_path", None),
+                    draft,
+                    portal_url=getattr(state, "portal_url", None),
+                )
+            except Exception:  # noqa: BLE001 - notification failure must never break apply
+                pass
             result["app_id"] = draft["id"]
             result["approval_status"] = draft["status"]
             result["tailoring_decisions"] = draft["tailoring_decisions"]

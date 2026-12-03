@@ -29,6 +29,10 @@ ENV_KEYS = [
     "JOBSEARCH_CV_ENGINE",
     "JOBSEARCH_COVER_ENGINE",
     "JOBSEARCH_SCRAPE_INTERVAL_HOURS",
+    "JOBSEARCH_NOTIFY_EMAIL",
+    "JOBSEARCH_NOTIFY_NEW_JOBS",
+    "JOBSEARCH_NOTIFY_DRAFT_READY",
+    "JOBSEARCH_NOTIFY_SCRAPE_ERROR",
 ]
 
 
@@ -339,6 +343,54 @@ class ConfigTest(unittest.TestCase):
             with self.subTest(toml_body=toml_body), tempfile.TemporaryDirectory() as tmp, clean_env():
                 path = Path(tmp) / "config.toml"
                 path.write_text(toml_body, encoding="utf-8")
+                with self.assertRaises(ConfigError):
+                    config.load(path)
+
+    def test_notifications_defaults_env_validation_and_persistence(self):
+        with tempfile.TemporaryDirectory() as tmp, clean_env():
+            path = Path(tmp) / "config.toml"
+            cfg = config.load(path)
+            self.assertEqual(cfg.notifications.recipient_email, "")
+            self.assertFalse(cfg.notifications.notify_new_jobs)
+            self.assertFalse(cfg.notifications.notify_draft_ready)
+            self.assertFalse(cfg.notifications.notify_scrape_error)
+
+            with mock.patch.dict(
+                os.environ,
+                {
+                    "JOBSEARCH_NOTIFY_EMAIL": "me@example.com",
+                    "JOBSEARCH_NOTIFY_NEW_JOBS": "true",
+                    "JOBSEARCH_NOTIFY_DRAFT_READY": "true",
+                    "JOBSEARCH_NOTIFY_SCRAPE_ERROR": "false",
+                },
+                clear=False,
+            ):
+                env_cfg = config.load(path)
+                self.assertEqual(env_cfg.notifications.recipient_email, "me@example.com")
+                self.assertTrue(env_cfg.notifications.notify_new_jobs)
+                self.assertTrue(env_cfg.notifications.notify_draft_ready)
+                self.assertFalse(env_cfg.notifications.notify_scrape_error)
+
+            cfg.notifications.recipient_email = "owner@example.com"
+            cfg.notifications.notify_new_jobs = True
+            cfg.notifications.notify_draft_ready = True
+            cfg.notifications.notify_scrape_error = True
+            config.save(cfg)
+
+            reloaded = config.load(path)
+            self.assertEqual(reloaded.notifications.recipient_email, "owner@example.com")
+            self.assertTrue(reloaded.notifications.notify_new_jobs)
+            self.assertTrue(reloaded.notifications.notify_draft_ready)
+            self.assertTrue(reloaded.notifications.notify_scrape_error)
+
+        for bad_toml in (
+            '[notifications]\nrecipient_email = "not-an-email"\n',
+            '[notifications]\nnotify_new_jobs = "true"\n',
+            '[notifications]\nnotify_draft_ready = 1\n',
+        ):
+            with self.subTest(bad_toml=bad_toml), tempfile.TemporaryDirectory() as tmp, clean_env():
+                path = Path(tmp) / "config.toml"
+                path.write_text(bad_toml, encoding="utf-8")
                 with self.assertRaises(ConfigError):
                     config.load(path)
 

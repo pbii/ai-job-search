@@ -232,7 +232,14 @@ def create_app(
 
     @app.get("/dashboard", response_class=HTMLResponse)
     def dashboard(request: Request) -> HTMLResponse:
-        return render(request, "dashboard.html", state_views.dashboard(app.state.root))
+        return render(
+            request,
+            "dashboard.html",
+            state_views.dashboard(
+                app.state.root,
+                scheduler_status=app.state.scheduler.status(),
+            ),
+        )
 
     @app.get("/setup")
     def setup_page(
@@ -374,6 +381,9 @@ def create_app(
             "config_error": config_error,
             "doctor": pipeline.run_doctor(app.state),
             "scheduler": app.state.scheduler.status(),
+            "gmail_ready": bool(
+                cfg and cfg.gmail.username and cfg.gmail_password()
+            ),
             "profiles": profiles,
             "selected": selected,
             "selected_text": selected_text,
@@ -443,6 +453,10 @@ def create_app(
         provider: str = Form(""),
         fallback_providers: str = Form(""),
         scrape_interval_hours: str | None = Form(None),
+        notify_recipient_email: str | None = Form(None),
+        notify_new_jobs: str | None = Form(None),
+        notify_draft_ready: str | None = Form(None),
+        notify_scrape_error: str | None = Form(None),
     ) -> HTMLResponse:
         try:
             cfg = config_module.load(app.state.config_path)
@@ -471,6 +485,27 @@ def create_app(
                     )
                 except ValueError as exc:
                     raise ConfigError(str(exc)) from exc
+            if notify_recipient_email is not None:
+                cfg.notifications.recipient_email = notify_recipient_email.strip()
+            for attr, raw_val, label in (
+                ("notify_new_jobs", notify_new_jobs, "lowongan baru"),
+                ("notify_draft_ready", notify_draft_ready, "draf siap direview"),
+                ("notify_scrape_error", notify_scrape_error, "scrape gagal"),
+            ):
+                if raw_val is not None:
+                    if raw_val not in {"true", "false"}:
+                        raise ConfigError(
+                            f"Pilihan notifikasi {label} tidak valid. Pilih Aktif atau Nonaktif."
+                        )
+                    setattr(cfg.notifications, attr, raw_val == "true")
+            if (
+                cfg.notifications.notify_new_jobs
+                or cfg.notifications.notify_draft_ready
+                or cfg.notifications.notify_scrape_error
+            ) and not cfg.notifications.recipient_email:
+                raise ConfigError(
+                    "Alamat email penerima wajib diisi saat notifikasi diaktifkan."
+                )
             cfg.llm.base_url = base_url.strip()
             cfg.llm.model = model.strip()
             cfg.llm.send_temperature = send_temperature == "true"
