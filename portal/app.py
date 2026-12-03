@@ -28,7 +28,7 @@ from jobsearch import config as config_module
 from jobsearch.errors import ConfigError
 from jobsearch.repo import find_root
 
-from . import auth, pipeline, profile, state_views
+from . import approvals, auth, pipeline, profile, state_views
 from .csrf import CSRFMiddleware
 from .errors import PortalPasswordError, UnsafePathError
 from .headers import REPORT_CONTENT_SECURITY_POLICY, SecurityHeadersMiddleware
@@ -809,11 +809,33 @@ def create_app(
         )
 
     @app.get("/apply", response_class=HTMLResponse)
-    def apply_page(request: Request, error: str | None = None) -> HTMLResponse:
+    def apply_page(
+        request: Request,
+        error: str | None = None,
+        message: str | None = None,
+        url: str = "",
+        status: str | None = None,
+    ) -> HTMLResponse:
+        cleaned_url = url.strip()
+        if cleaned_url and not cleaned_url.startswith(("http://", "https://")):
+            cleaned_url = ""
+        status_filter = status if status in approvals.VALID_STATUSES else None
+        counts = approvals.status_counts(app.state.root)
         return render(
             request,
             "apply.html",
-            {"job": _job_record(app, request), "error": error, "url": ""},
+            {
+                "job": _job_record(app, request),
+                "error": error,
+                "message": message,
+                "url": cleaned_url,
+                "status_filter": status_filter,
+                "counts": counts,
+                "total_applications": sum(counts.values()),
+                "applications": state_views.apply_review_items(
+                    app.state.root, status_filter=status_filter
+                ),
+            },
         )
 
     @app.post("/apply")
@@ -827,6 +849,99 @@ def create_app(
             "apply", lambda log: pipeline.run_apply(app.state, url, log)
         )
         return RedirectResponse(f"/apply?job={job_id}", status_code=303)
+
+    @app.post("/apply/{app_id}/approve")
+    def apply_approve(app_id: str) -> RedirectResponse:
+        try:
+            approvals.approve_application(app.state.root, app_id)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail="lamaran tidak ditemukan") from exc
+        except ValueError as exc:
+            return RedirectResponse(
+                f"/apply?error={quote(str(exc))}#review-{app_id}", status_code=303
+            )
+        return RedirectResponse(
+            f"/apply?message={quote('Draf disetujui. Kirim lamaran secara manual lalu tandai terkirim.')}#review-{app_id}",
+            status_code=303,
+        )
+
+    @app.post("/apply/{app_id}/skip")
+    def apply_skip(app_id: str) -> RedirectResponse:
+        try:
+            approvals.skip_application(app.state.root, app_id)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail="lamaran tidak ditemukan") from exc
+        except ValueError as exc:
+            return RedirectResponse(
+                f"/apply?error={quote(str(exc))}#review-{app_id}", status_code=303
+            )
+        return RedirectResponse(
+            f"/apply?message={quote('Lamaran ditandai dilewati (skipped).')}#review-{app_id}",
+            status_code=303,
+        )
+
+    @app.post("/apply/{app_id}/revise")
+    def apply_revise(app_id: str, notes: str = Form("")) -> RedirectResponse:
+        try:
+            entry = approvals.request_changes(app.state.root, app_id, notes)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail="lamaran tidak ditemukan") from exc
+        except ValueError as exc:
+            return RedirectResponse(
+                f"/apply?error={quote(str(exc))}#review-{app_id}", status_code=303
+            )
+        target_url = str(entry.get("url") or "").strip()
+        if target_url.startswith(("http://", "https://")):
+            revision_note = str(entry.get("revision_note") or "")
+            job_id = app.state.jobs.submit(
+                "apply",
+                lambda log: pipeline.run_apply(
+                    app.state, target_url, log, revision_note=revision_note
+                ),
+            )
+            return RedirectResponse(f"/apply?job={job_id}#review-{app_id}", status_code=303)
+        return RedirectResponse(
+            f"/apply?message={quote('Catatan perubahan disimpan pada draf.')}#review-{app_id}",
+            status_code=303,
+        )
+
+    @app.post("/apply/{app_id}/mark-applied")
+    def apply_mark_applied(
+        app_id: str,
+        notes: str = Form(""),
+        date: str = Form(""),
+    ) -> RedirectResponse:
+        try:
+            approvals.mark_applied(
+                app.state.root, app_id, notes=notes, applied_date=date
+            )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail="lamaran tidak ditemukan") from exc
+        except ValueError as exc:
+            return RedirectResponse(
+                f"/apply?error={quote(str(exc))}#review-{app_id}", status_code=303
+            )
+        return RedirectResponse(
+            f"/apply?message={quote('Lamaran ditandai terkirim manual (applied).')}#review-{app_id}",
+            status_code=303,
+        )
+
+    @app.get("/api/applications")
+    def applications_list(status: str | None = Query(None)) -> dict:
+        status_filter = status if status in approvals.VALID_STATUSES else None
+        return {
+            "counts": approvals.status_counts(app.state.root),
+            "applications": approvals.list_applications(
+                app.state.root, status_filter=status_filter
+            ),
+        }
+
+    @app.get("/api/applications/{app_id}")
+    def application_detail(app_id: str) -> dict:
+        entry = approvals.get_application(app.state.root, app_id)
+        if entry is None:
+            raise HTTPException(status_code=404, detail="lamaran tidak ditemukan")
+        return entry
 
     @app.get("/download")
     def download(path: str = Query("")) -> FileResponse:

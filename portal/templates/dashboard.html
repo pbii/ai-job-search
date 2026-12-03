@@ -30,8 +30,20 @@
   </div>
   <div class="stat-grid">
     <article class="stat-card">
+      <span class="stat-label">Draf</span>
+      <strong class="stat-value" data-count="drafted">{{ counts.drafted }}</strong>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Disetujui</span>
+      <strong class="stat-value" data-count="approved">{{ counts.approved }}</strong>
+    </article>
+    <article class="stat-card">
       <span class="stat-label">Dilamar</span>
       <strong class="stat-value" data-count="applied">{{ counts.applied }}</strong>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Dilewati</span>
+      <strong class="stat-value" data-count="skipped">{{ counts.skipped }}</strong>
     </article>
     <article class="stat-card">
       <span class="stat-label">Wawancara</span>

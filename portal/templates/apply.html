@@ -6,13 +6,14 @@
 {% block content %}
 <section class="section">
   <p class="alert alert--info">Lamaran dikirim manual oleh Anda. Portal ini tidak memiliki tombol kirim otomatis dan tidak mengirim email atau aplikasi apa pun.</p>
+  {% if message %}<p class="alert alert--success" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/apply">
     {% include "_csrf.html" %}
     <div class="field field--wide">
       <label for="url">Alamat lowongan <span class="field-flag">wajib</span></label>
-      <input id="url" name="url" type="url" placeholder="https://..." required aria-describedby="url-help">
-      <p class="field-help" id="url-help">Tempel tautan halaman lowongan yang akan diproses.</p>
+      <input id="url" name="url" type="url" value="{{ url }}" placeholder="https://..." required aria-describedby="url-help">
+      <p class="field-help" id="url-help">Tempel tautan halaman lowongan atau mulai langsung dari halaman Rank.</p>
     </div>
     <div class="form-actions">
       <button class="button" type="submit" data-busy-label="Menyiapkan lamaran…">Siapkan lamaran</button>
@@ -26,12 +27,24 @@
 <section class="card card--result">
   <div class="card-head">
     <h2>Hasil lamaran</h2>
+    {% if job.result.approval_status %}
+    <span class="badge" data-status="{{ job.result.approval_status }}">{{ job.result.approval_status }}</span>
+    {% endif %}
   </div>
   {% if job.result.decision == 'applied' %}
-  <p>Lamaran untuk <strong>{{ job.result.role or '-' }}</strong> di <strong>{{ job.result.company or '-' }}</strong> berhasil disiapkan.</p>
+  <p>Draf lamaran untuk <strong>{{ job.result.role or '-' }}</strong> di <strong>{{ job.result.company or '-' }}</strong> berhasil disiapkan dan menunggu persetujuan Anda.</p>
+  {% if job.result.tailoring_decisions %}
+  <h3 class="review-subhead">Ringkasan keputusan tailoring</h3>
+  <ul class="review-decisions">
+    {% for decision_item in job.result.tailoring_decisions %}
+    <li>{{ decision_item }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
   <div class="actions actions--end">
     {% if job.result.cv_file %}<a class="button" href="/download?path={{ job.result.cv_file|urlencode }}">Unduh CV</a>{% endif %}
     {% if job.result.cover_letter_file %}<a class="button button--secondary" href="/download?path={{ job.result.cover_letter_file|urlencode }}">Unduh cover letter</a>{% endif %}
+    {% if job.result.app_id %}<a class="button button--secondary" href="#review-{{ job.result.app_id }}">Review &amp; setujui</a>{% endif %}
   </div>
   {% elif job.result.decision == 'skipped_not_fit' %}
   <p>Lowongan ini tidak dilanjutkan karena dinilai kurang cocok.</p>
@@ -40,4 +53,140 @@
   {% endif %}
 </section>
 {% endif %}
+
+<section class="section card">
+  <div class="card-head">
+    <h2>Review &amp; persetujuan lamaran</h2>
+    <div class="filter-links">
+      <a class="{% if not status_filter %}is-active{% endif %}" href="/apply">Semua ({{ total_applications }})</a>
+      <a class="{% if status_filter == 'drafted' %}is-active{% endif %}" href="/apply?status=drafted">Draf ({{ counts.drafted }})</a>
+      <a class="{% if status_filter == 'approved' %}is-active{% endif %}" href="/apply?status=approved">Disetujui ({{ counts.approved }})</a>
+      <a class="{% if status_filter == 'applied' %}is-active{% endif %}" href="/apply?status=applied">Terkirim ({{ counts.applied }})</a>
+      <a class="{% if status_filter == 'skipped' %}is-active{% endif %}" href="/apply?status=skipped">Dilewati ({{ counts.skipped }})</a>
+    </div>
+  </div>
+  {% if applications %}
+  <div class="review-list">
+    {% for item in applications %}
+    <article class="review-card" id="review-{{ item.id }}" data-app-id="{{ item.id }}" data-app-status="{{ item.status }}">
+      <div class="review-head">
+        <div>
+          <h3>{{ item.role }} — {{ item.company }}</h3>
+          <p class="card-meta">
+            Diperbarui: {{ item.date_display }}
+            {% if item.fit_rating is not none %} · Skor fit: {{ item.fit_rating }}{% endif %}
+            {% if item.url and item.url.startswith(('http://', 'https://')) %} · <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">Buka lowongan</a>{% endif %}
+          </p>
+        </div>
+        <span class="badge" data-status="{{ item.status }}">{{ item.status }}</span>
+      </div>
+
+      <h4 class="review-subhead">Keputusan tailoring</h4>
+      {% if item.tailoring_decisions %}
+      <ul class="review-decisions">
+        {% for decision_item in item.tailoring_decisions %}
+        <li>{{ decision_item }}</li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="card-meta">Ringkasan keputusan tailoring belum tersedia untuk draf ini.</p>
+      {% endif %}
+
+      {% if item.revision_note %}
+      <p class="alert alert--info">Catatan perubahan terakhir: {{ item.revision_note }}</p>
+      {% endif %}
+
+      <div class="actions">
+        {% if item.cv_file and item.cv_exists %}<a class="button button--secondary" href="/download?path={{ item.cv_file|urlencode }}">Unduh CV</a>{% endif %}
+        {% if item.cv_pdf %}<a class="button button--secondary" href="/download?path={{ item.cv_pdf|urlencode }}">Unduh CV (PDF)</a>{% endif %}
+        {% if item.cover_letter_file and item.cover_exists %}<a class="button button--secondary" href="/download?path={{ item.cover_letter_file|urlencode }}">Unduh cover letter</a>{% endif %}
+        {% if item.cover_letter_pdf %}<a class="button button--secondary" href="/download?path={{ item.cover_letter_pdf|urlencode }}">Unduh cover letter (PDF)</a>{% endif %}
+      </div>
+
+      {% if item.cv_preview or item.cv_preview_note %}
+      <details class="profile-preview">
+        <summary>Pratinjau CV</summary>
+        {% if item.cv_preview %}
+        <pre class="code-block">{{ item.cv_preview }}</pre>
+        {% else %}
+        <p class="card-meta">{{ item.cv_preview_note }}</p>
+        {% endif %}
+      </details>
+      {% endif %}
+
+      {% if item.cover_preview or item.cover_preview_note %}
+      <details class="profile-preview">
+        <summary>Pratinjau cover letter</summary>
+        {% if item.cover_preview %}
+        <pre class="code-block">{{ item.cover_preview }}</pre>
+        {% else %}
+        <p class="card-meta">{{ item.cover_preview_note }}</p>
+        {% endif %}
+      </details>
+      {% endif %}
+
+      {% if item.status == 'drafted' %}
+      <form class="form" method="post" action="/apply/{{ item.id }}/revise">
+        {% include "_csrf.html" %}
+        <div class="field field--wide">
+          <label for="notes-{{ item.id }}">Catatan perubahan (opsional)</label>
+          <input id="notes-{{ item.id }}" name="notes" type="text" placeholder="Contoh: tekankan pengalaman Python atau rapikan ringkasan pembuka">
+        </div>
+        <div class="form-actions">
+          <button class="button button--secondary" type="submit" data-busy-label="Meminta perubahan…">Minta perubahan</button>
+        </div>
+      </form>
+      <div class="actions actions--end">
+        <form class="table-action-form" method="post" action="/apply/{{ item.id }}/skip">
+          {% include "_csrf.html" %}
+          <button class="button button--danger" type="submit" data-busy-label="Melewati…">Lewati</button>
+        </form>
+        <form class="table-action-form" method="post" action="/apply/{{ item.id }}/approve">
+          {% include "_csrf.html" %}
+          <button class="button" type="submit" data-busy-label="Menyetujui…">Setujui draf</button>
+        </form>
+      </div>
+      {% elif item.status == 'approved' %}
+      <p class="alert alert--success">Draf sudah disetujui. Kirim lamaran secara manual lewat situs atau email perusahaan, lalu tandai terkirim di bawah.</p>
+      <form class="form" method="post" action="/apply/{{ item.id }}/revise">
+        {% include "_csrf.html" %}
+        <div class="field field--wide">
+          <label for="notes-{{ item.id }}">Catatan perubahan (opsional)</label>
+          <input id="notes-{{ item.id }}" name="notes" type="text" placeholder="Contoh: perbaiki penekanan pengalaman sebelum dikirim">
+        </div>
+        <div class="form-actions">
+          <button class="button button--secondary" type="submit" data-busy-label="Meminta perubahan…">Minta perubahan</button>
+        </div>
+      </form>
+      <div class="actions actions--end">
+        <form class="table-action-form" method="post" action="/apply/{{ item.id }}/skip">
+          {% include "_csrf.html" %}
+          <button class="button button--danger" type="submit" data-busy-label="Melewati…">Lewati</button>
+        </form>
+        <form class="table-action-form" method="post" action="/apply/{{ item.id }}/mark-applied">
+          {% include "_csrf.html" %}
+          <button class="button" type="submit" data-busy-label="Menyimpan…">Tandai terkirim</button>
+        </form>
+      </div>
+      {% elif item.status == 'applied' %}
+      <p class="alert alert--info">Lamaran telah ditandai terkirim manual{% if item.applied_at %} ({{ item.applied_at[:10] }}){% endif %}.</p>
+      {% elif item.status == 'skipped' %}
+      <p class="card-meta">Lamaran ini dilewati{% if item.skipped_at %} ({{ item.skipped_at[:10] }}){% endif %}.</p>
+      {% if item.url and item.url.startswith(('http://', 'https://')) %}
+      <div class="actions actions--end">
+        <form class="table-action-form" method="post" action="/apply">
+          {% include "_csrf.html" %}
+          <input type="hidden" name="url" value="{{ item.url }}">
+          <button class="button button--secondary" type="submit" data-busy-label="Menyiapkan lamaran…">Siapkan ulang</button>
+        </form>
+      </div>
+      {% endif %}
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">Belum ada draf lamaran untuk direview.</p>
+  {% endif %}
+</section>
 {% endblock %}
