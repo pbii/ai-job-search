@@ -103,6 +103,13 @@ Portal modules:
 - `pipeline.py` adapts the CLI, finalizers, and deterministic tools to
   background jobs.
 - `profile.py` reads and edits the two allowed profile files.
+- `saas_db.py` manages multi-user accounts (`scrypt` password hashes), tenant
+  isolation (`user_id` on every data table), structured profile versioning,
+  per-user search criteria (default `"Remote ASEAN (junior/mid)"`), owner
+  legacy-data migration (`user-1`), and full account deletion.
+- `tenants.py` resolves and initializes isolated per-user workspace directories
+  under `job_scraper/tenants/<user_id>` (while `user-1` keeps the root
+  workspace).
 - `state_views.py` turns tracker and workflow state into page data.
 - `jobs.py` runs in-memory background jobs and keeps their logs.
 - `scheduler.py` persists the periodic scrape schedule, enforces single-run

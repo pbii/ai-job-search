@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from jobsearch import scoring
 from jobsearch.agent_tools import files
 
+from . import saas_db
 from .errors import UnsafePathError
 from .paths import resolve_repo_path
 
@@ -46,7 +47,14 @@ def _write(root: Path, relative: str, content: str) -> None:
     )
 
 
-def save_profile(root: Path, relative: str, content: str) -> str:
+def save_profile(
+    root: Path,
+    relative: str,
+    content: str,
+    *,
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
+) -> str:
     if relative not in PROFILE_PATHS:
         raise UnsafePathError("Hanya file profil yang diizinkan yang bisa diedit.")
     path = resolve_repo_path(
@@ -81,4 +89,7 @@ def save_profile(root: Path, relative: str, content: str) -> str:
         raise ValueError(
             "Profil harus tetap memuat tabel bahasa; perubahan dibatalkan."
         )
+    store_root = Path(db_root or root)
+    if saas_db.db_path(store_root).is_file() and saas_db.get_user(store_root, user_id) is not None:
+        saas_db.bump_profile_version(store_root, user_id, seed_from_repo=root)
     return f"Profil disimpan: {relative}"

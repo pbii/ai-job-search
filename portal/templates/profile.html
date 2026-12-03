@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+
+{% block title %}Profil & Kriteria — Job Search Portal{% endblock %}
+{% block page_title %}Profil & Kriteria{% endblock %}
+
+{% block content %}
+<section class="section">
+  {% if message %}<p class="alert alert--info" role="status">{{ message }}</p>{% endif %}
+  {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
+
+  <div class="card">
+    <div class="card-head">
+      <h2>Profil kandidat</h2>
+      <span class="badge" data-status="configured">Versi v{{ profile.version }}</span>
+    </div>
+    <p class="source-note">Akun: <strong>{{ user.email }}</strong> (<code>{{ user.id }}</code>). Setiap pembaruan menaikkan versi profil agar CV berikutnya memakai data terbaru.</p>
+    <form class="form" method="post" action="/profile">
+      {% include "_csrf.html" %}
+      <div class="field-grid">
+        <div class="field">
+          <label for="prof-name">Nama lengkap</label>
+          <input id="prof-name" name="name" value="{{ profile.name }}" placeholder="Nama lengkap">
+        </div>
+        <div class="field">
+          <label for="prof-email">Email kontak</label>
+          <input id="prof-email" name="email" type="email" value="{{ profile.email }}" placeholder="email@contoh.com">
+        </div>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <label for="prof-phone">Telepon</label>
+          <input id="prof-phone" name="phone" value="{{ profile.phone }}" placeholder="+62 ...">
+        </div>
+        <div class="field">
+          <label for="prof-location">Lokasi</label>
+          <input id="prof-location" name="location" value="{{ profile.location }}" placeholder="Jakarta, Indonesia">
+        </div>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <label for="prof-salary">Ekspektasi gaji</label>
+          <input id="prof-salary" name="salary_expectation" value="{{ profile.salary_expectation }}" placeholder="Contoh: USD 2000/bulan">
+        </div>
+        <div class="field">
+          <label for="prof-status">Status & preferensi kerja</label>
+          <input id="prof-status" name="status" value="{{ profile.status }}" placeholder="Open to remote backend roles">
+        </div>
+      </div>
+      <div class="field field--wide">
+        <label for="prof-summary">Ringkasan profesional</label>
+        <textarea id="prof-summary" name="summary" rows="3">{{ profile.summary }}</textarea>
+      </div>
+      <div class="field field--wide">
+        <label for="prof-skills">Skill kunci (pisahkan dengan koma)</label>
+        <input id="prof-skills" name="skills" value="{{ profile.skills | join(', ') }}" placeholder="Python, Java, PostgreSQL, Docker">
+      </div>
+      <div class="field field--wide">
+        <label for="prof-languages">Bahasa & level (satu per baris, mis. <code>English: Fluent (C1)</code>)</label>
+        <textarea id="prof-languages" name="languages" rows="3">{% for item in profile.languages %}{{ item.language }}: {{ item.level }}{% if not loop.last %}&#10;{% endif %}{% endfor %}</textarea>
+      </div>
+      <div class="field field--wide">
+        <label for="prof-experience">Riwayat kerja (JSON atau ringkasan per baris)</label>
+        <textarea id="prof-experience" name="experience" rows="5">{{ experience_json }}</textarea>
+      </div>
+      <div class="field field--wide">
+        <label for="prof-education">Pendidikan (JSON atau ringkasan per baris)</label>
+        <textarea id="prof-education" name="education" rows="3">{{ education_json }}</textarea>
+      </div>
+      <div class="form-actions">
+        <button class="button" type="submit" data-busy-label="Menyimpan…">Simpan</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="section card" id="kriteria">
+  <div class="card-head">
+    <h2>Kriteria pencarian lowongan</h2>
+    <span class="badge" data-status="active">{{ criteria.preset_name }}</span>
+  </div>
+  <p class="source-note">Perubahan kriteria hanya berlaku untuk proses scrape berikutnya dan tidak mengubah hasil scrape yang sudah tersimpan.</p>
+  <form class="form" method="post" action="/profile/criteria">
+    {% include "_csrf.html" %}
+    <div class="field field--wide">
+      <label for="crit-preset">Nama preset</label>
+      <input id="crit-preset" name="preset_name" value="{{ criteria.preset_name }}">
+    </div>
+    <div class="field-grid">
+      <div class="field">
+        <label for="crit-roles">Role target (pisahkan dengan koma)</label>
+        <input id="crit-roles" name="roles" value="{{ criteria.roles | join(', ') }}">
+      </div>
+      <div class="field">
+        <label for="crit-skills">Skill kunci (pisahkan dengan koma)</label>
+        <input id="crit-skills" name="skills" value="{{ criteria.skills | join(', ') }}">
+      </div>
+    </div>
+    <div class="field-grid">
+      <div class="field">
+        <label for="crit-locations">Lokasi / negara ASEAN (pisahkan dengan koma)</label>
+        <input id="crit-locations" name="locations" value="{{ criteria.locations | join(', ') }}">
+      </div>
+      <div class="field">
+        <label for="crit-salary">Gaji minimum (opsional)</label>
+        <input id="crit-salary" name="min_salary" value="{{ criteria.min_salary }}" placeholder="USD 1500/month">
+      </div>
+    </div>
+    <div class="field-grid">
+      <div class="field">
+        <label for="crit-level">Level</label>
+        <select id="crit-level" name="experience_level">
+          {% for lvl in ('junior', 'mid', 'junior/mid', 'senior') %}
+          <option value="{{ lvl }}" {% if criteria.experience_level == lvl %}selected{% endif %}>{{ lvl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="crit-type">Tipe pekerjaan</label>
+        <select id="crit-type" name="employment_type">
+          {% for typ in ('full-time', 'contract', 'both') %}
+          <option value="{{ typ }}" {% if criteria.employment_type == typ %}selected{% endif %}>{{ typ }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="field-grid">
+      <div class="field">
+        <label for="crit-remote">Wajib remote</label>
+        <select id="crit-remote" name="remote_only">
+          <option value="true" {% if criteria.remote_only %}selected{% endif %}>Ya (remote wajib)</option>
+          <option value="false" {% if not criteria.remote_only %}selected{% endif %}>Tidak</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="crit-fresh">Batas fresh (hari)</label>
+        <input id="crit-fresh" name="fresh_days" type="number" min="1" max="90" value="{{ criteria.fresh_days }}">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="button" type="submit" data-busy-label="Menyimpan…">Simpan</button>
+    </div>
+  </form>
+</section>
+
+<section class="section card" id="data-saya">
+  <div class="card-head">
+    <h2>Data yang disimpan tentang Anda</h2>
+  </div>
+  <div class="stat-grid">
+    <article class="stat-card">
+      <span class="stat-label">Lowongan scrape</span>
+      <strong class="stat-value">{{ data_summary.scraped_jobs }}</strong>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Lamaran & draf</span>
+      <strong class="stat-value">{{ data_summary.applications }}</strong>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Dokumen CV/surat</span>
+      <strong class="stat-value">{{ data_summary.documents }}</strong>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Token extension aktif</span>
+      <strong class="stat-value">{{ data_summary.active_tokens }}</strong>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Proposal Gmail</span>
+      <strong class="stat-value">{{ data_summary.gmail_proposals }}</strong>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Log notifikasi</span>
+      <strong class="stat-value">{{ data_summary.notifications }}</strong>
+    </article>
+  </div>
+  {% if documents %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Tipe</th>
+          <th>File</th>
+          <th>Versi profil</th>
+          <th>Dibuat</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for doc in documents %}
+        <tr>
+          <td>{{ doc.doc_type }}</td>
+          <td><code>{{ doc.file_path }}</code></td>
+          <td>v{{ doc.profile_version }}</td>
+          <td>{{ doc.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="source-note">Belum ada dokumen CV atau cover letter yang dibuat untuk akun ini.</p>
+  {% endif %}
+</section>
+
+<section class="section card danger-zone" id="hapus-akun">
+  <div class="card-head">
+    <h2>Hapus akun</h2>
+  </div>
+  <p class="alert alert--info">Menghapus akun akan menghapus permanen profil, kriteria, lowongan hasil scrape, lamaran, dokumen CV, token extension, notifikasi, dan log milik akun ini.</p>
+  <form class="form" method="post" action="/account/delete" data-confirm="Hapus akun ini secara permanen? Semua data akan hilang.">
+    {% include "_csrf.html" %}
+    <div class="field field--wide">
+      <label for="delete-confirm">Ketik HAPUS AKUN untuk konfirmasi <span class="field-flag">wajib</span></label>
+      <input id="delete-confirm" name="confirm" placeholder="HAPUS AKUN" required>
+    </div>
+    <div class="form-actions">
+      <button class="button button--danger" type="submit" data-busy-label="Menghapus…">Hapus akun</button>
+    </div>
+  </form>
+</section>
+{% endblock %}

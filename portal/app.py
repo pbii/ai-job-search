@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import inspect
+import json
 import os
 import shutil
 import tempfile
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote, urlencode
@@ -37,7 +39,9 @@ from . import (
     pipeline,
     profile,
     profile_parser,
+    saas_db,
     state_views,
+    tenants,
     tokens,
 )
 from .csrf import CSRFMiddleware
@@ -50,7 +54,7 @@ from .scheduler import DEFAULT_POLL_SECONDS, ScrapeScheduler
 from .secret import resolve_secret
 
 BASE_DIR = Path(__file__).resolve().parent
-PUBLIC_PATHS = {"/", "/health", "/login"}
+PUBLIC_PATHS = {"/", "/health", "/login", "/register", "/api/auth/login", "/api/auth/register"}
 STATIC_PREFIX = "/static/"
 REMOVED_PAGES = {"/expand", "/upskill"}
 TOKEN_API_PATHS = {"/api/profile", "/api/extension/submission"}
@@ -96,18 +100,36 @@ class RequireLoginMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         if request.method == "GET" and path in REMOVED_PAGES:
             return await call_next(request)
-        if not request.session.get("authenticated") and _is_known_route(request):
+        if request.session.get("authenticated"):
+            uid = request.session.get("user_id")
+            if uid and saas_db.get_user(request.app.state.root, str(uid)) is None:
+                request.session.clear()
+                if _is_known_route(request):
+                    return RedirectResponse("/login", status_code=303)
+            return await call_next(request)
+        if _is_known_route(request):
             return RedirectResponse("/login", status_code=303)
         return await call_next(request)
 
 
+def _current_user_id(request: Request) -> str:
+    raw = str(request.session.get("user_id") or saas_db.OWNER_USER_ID).strip()
+    return raw or saas_db.OWNER_USER_ID
+
+
 def _job_record(app: FastAPI, request: Request) -> dict | None:
     job_id = request.query_params.get("job", "").strip()
-    return app.state.jobs.get(job_id) if job_id else None
+    return app.state.jobs.get(job_id, user_id=_current_user_id(request)) if job_id else None
 
 
-def _submit(app: FastAPI, name: str, target) -> RedirectResponse:
-    job_id = app.state.jobs.submit(name, target)
+def _submit(
+    app: FastAPI,
+    name: str,
+    target,
+    *,
+    user_id: str = saas_db.OWNER_USER_ID,
+) -> RedirectResponse:
+    job_id = app.state.jobs.submit(name, target, user_id=user_id)
     return RedirectResponse(f"/{name}?job={job_id}", status_code=303)
 
 
@@ -162,6 +184,13 @@ def create_app(
         finally:
             current_app.state.scheduler.stop_worker()
             current_app.state.gmail_scheduler.stop_worker()
+            with current_app.state.tenant_lock:
+                for sched in current_app.state.tenant_schedulers.values():
+                    sched.stop_worker()
+                for g_sched in current_app.state.tenant_gmail_schedulers.values():
+                    g_sched.stop_worker()
+
+    saas_db.ensure_owner(root_value, password=password_value)
 
     app = FastAPI(
         title="Job Search Portal",
@@ -177,6 +206,9 @@ def create_app(
     app.state.root = root_value
     app.state.config_path = resolved_config_path
     app.state.jobs = JobRunner()
+    app.state.tenant_lock = threading.RLock()
+    app.state.tenant_schedulers = {}
+    app.state.tenant_gmail_schedulers = {}
     app.state.scheduler = ScrapeScheduler(
         app.state,
         app.state.jobs,
@@ -189,6 +221,42 @@ def create_app(
         interval_hours=initial_gmail_interval,
     )
     app.state.login_limiter = auth.LoginRateLimiter()
+
+    def _ctx(request: Request):
+        return tenants.context_for_user(app.state, _current_user_id(request))
+
+    def _scrape_scheduler_for(user_id: str) -> ScrapeScheduler:
+        if user_id == saas_db.OWNER_USER_ID:
+            return app.state.scheduler
+        with app.state.tenant_lock:
+            sched = app.state.tenant_schedulers.get(user_id)
+            if sched is None:
+                t_ctx = tenants.context_for_user(app.state, user_id)
+                u_settings = saas_db.get_user_settings(app.state.root, user_id)
+                sched = ScrapeScheduler(
+                    t_ctx,
+                    app.state.jobs,
+                    interval_hours=u_settings["scrape_interval_hours"],
+                )
+                app.state.tenant_schedulers[user_id] = sched
+            return sched
+
+    def _gmail_scheduler_for(user_id: str) -> GmailSyncScheduler:
+        if user_id == saas_db.OWNER_USER_ID:
+            return app.state.gmail_scheduler
+        with app.state.tenant_lock:
+            g_sched = app.state.tenant_gmail_schedulers.get(user_id)
+            if g_sched is None:
+                t_ctx = tenants.context_for_user(app.state, user_id)
+                u_settings = saas_db.get_user_settings(app.state.root, user_id)
+                g_sched = GmailSyncScheduler(
+                    t_ctx,
+                    app.state.jobs,
+                    enabled=u_settings["gmail_sync_enabled"],
+                    interval_hours=u_settings["gmail_sync_interval_hours"],
+                )
+                app.state.tenant_gmail_schedulers[user_id] = g_sched
+            return g_sched
     app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
     templates = Jinja2Templates(directory=BASE_DIR / "templates")
     use_request_keyword = "request" in inspect.signature(
@@ -258,10 +326,14 @@ def create_app(
     def login_page(request: Request):
         if request.session.get("authenticated"):
             return RedirectResponse("/dashboard", status_code=303)
-        return render(request, "login.html", {"error": None})
+        return render(request, "login.html", {"error": None, "email": ""})
 
     @app.post("/login", response_class=HTMLResponse)
-    def login(request: Request, password: str = Form("")):
+    def login(
+        request: Request,
+        email: str = Form(""),
+        password: str = Form(""),
+    ):
         limiter = app.state.login_limiter
         ip = request.client.host if request.client else "unknown"
         if limiter.is_blocked(ip):
@@ -270,14 +342,117 @@ def create_app(
                 status_code=429,
                 headers={"Retry-After": str(limiter.retry_after(ip))},
             )
-        if not auth.verify_password(
-            password, app.state.password_salt, app.state.password_hash
-        ):
+        user = saas_db.authenticate_user(
+            app.state.root, password=password, email=email
+        )
+        if user is None:
             limiter.record_failure(ip)
-            return render(request, "login.html", {"error": "Password salah."})
+            msg = "Email atau Password salah." if email.strip() else "Password salah."
+            return render(request, "login.html", {"error": msg, "email": email.strip()})
         limiter.reset(ip)
         request.session["authenticated"] = True
+        request.session["user_id"] = user["id"]
+        request.session["user_email"] = user["email"]
+        request.session["user_name"] = user["name"]
         return RedirectResponse("/dashboard", status_code=303)
+
+    @app.get("/register", response_class=HTMLResponse)
+    def register_page(request: Request):
+        if request.session.get("authenticated"):
+            return RedirectResponse("/dashboard", status_code=303)
+        return render(request, "register.html", {"error": None, "email": "", "name": ""})
+
+    @app.post("/register", response_class=HTMLResponse)
+    def register_submit(
+        request: Request,
+        email: str = Form(""),
+        password: str = Form(""),
+        name: str = Form(""),
+    ):
+        try:
+            user = saas_db.register_user(
+                app.state.root,
+                email=email,
+                password=password,
+                name=name,
+            )
+            tenants.ensure_tenant_workspace(app.state.root, user["id"])
+        except ValueError as exc:
+            return render(
+                request,
+                "register.html",
+                {"error": str(exc), "email": email.strip(), "name": name.strip()},
+                status_code=400,
+            )
+        request.session["authenticated"] = True
+        request.session["user_id"] = user["id"]
+        request.session["user_email"] = user["email"]
+        request.session["user_name"] = user["name"]
+        return RedirectResponse("/profile", status_code=303)
+
+    @app.post("/api/auth/register")
+    async def api_auth_register(request: Request) -> JSONResponse:
+        try:
+            payload = await request.json()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+        try:
+            user = saas_db.register_user(
+                app.state.root,
+                email=str(payload.get("email") or ""),
+                password=str(payload.get("password") or ""),
+                name=str(payload.get("name") or ""),
+            )
+            tenants.ensure_tenant_workspace(app.state.root, user["id"])
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        request.session["authenticated"] = True
+        request.session["user_id"] = user["id"]
+        request.session["user_email"] = user["email"]
+        request.session["user_name"] = user["name"]
+        return JSONResponse(
+            {
+                "ok": True,
+                "user": user,
+                "profile": saas_db.get_profile(app.state.root, user["id"]),
+                "criteria": saas_db.get_criteria(app.state.root, user["id"]),
+            },
+            status_code=201,
+        )
+
+    @app.post("/api/auth/login")
+    async def api_auth_login(request: Request) -> JSONResponse:
+        limiter = app.state.login_limiter
+        ip = request.client.host if request.client else "unknown"
+        if limiter.is_blocked(ip):
+            raise HTTPException(status_code=429, detail="Terlalu banyak percobaan login.")
+        try:
+            payload = await request.json()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+        user = saas_db.authenticate_user(
+            app.state.root,
+            email=str(payload.get("email") or ""),
+            password=str(payload.get("password") or ""),
+        )
+        if user is None:
+            limiter.record_failure(ip)
+            raise HTTPException(status_code=401, detail="Email atau password salah.")
+        limiter.reset(ip)
+        request.session["authenticated"] = True
+        request.session["user_id"] = user["id"]
+        request.session["user_email"] = user["email"]
+        request.session["user_name"] = user["name"]
+        return JSONResponse({"ok": True, "user": user})
+
+    @app.post("/api/auth/logout")
+    def api_auth_logout(request: Request) -> dict:
+        request.session.clear()
+        return {"ok": True}
 
     @app.get("/logout")
     def logout(request: Request) -> RedirectResponse:
@@ -286,14 +461,249 @@ def create_app(
 
     @app.get("/dashboard", response_class=HTMLResponse)
     def dashboard(request: Request) -> HTMLResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         return render(
             request,
             "dashboard.html",
             state_views.dashboard(
-                app.state.root,
-                scheduler_status=app.state.scheduler.status(),
+                ctx.root,
+                scheduler_status=_scrape_scheduler_for(uid).status(),
             ),
         )
+
+    @app.get("/profile", response_class=HTMLResponse)
+    def profile_page(
+        request: Request,
+        message: str | None = None,
+        error: str | None = None,
+    ) -> HTMLResponse:
+        uid = _current_user_id(request)
+        user = saas_db.get_user(app.state.root, uid)
+        if user is None:
+            request.session.clear()
+            return RedirectResponse("/login", status_code=303)  # type: ignore[return-value]
+        prof = saas_db.get_profile(app.state.root, uid)
+        crit = saas_db.get_criteria(app.state.root, uid)
+        summary = saas_db.get_user_data_summary(app.state.root, uid)
+        docs = saas_db.list_documents(app.state.root, uid)
+        return render(
+            request,
+            "profile.html",
+            {
+                "user": user,
+                "profile": prof,
+                "criteria": crit,
+                "data_summary": summary,
+                "documents": docs,
+                "experience_json": json.dumps(prof["experience"], indent=2, ensure_ascii=False),
+                "education_json": json.dumps(prof["education"], indent=2, ensure_ascii=False),
+                "message": message,
+                "error": error,
+            },
+        )
+
+    def _parse_json_or_lines(raw: str) -> Any:
+        stripped = raw.strip()
+        if stripped.startswith("["):
+            try:
+                parsed = json.loads(stripped)
+                if isinstance(parsed, list):
+                    return parsed
+            except json.JSONDecodeError:
+                pass
+        return stripped
+
+    @app.post("/profile")
+    def profile_update_form(
+        request: Request,
+        name: str = Form(""),
+        email: str = Form(""),
+        phone: str = Form(""),
+        location: str = Form(""),
+        salary_expectation: str = Form(""),
+        status: str = Form(""),
+        summary: str = Form(""),
+        skills: str = Form(""),
+        languages: str = Form(""),
+        experience: str = Form(""),
+        education: str = Form(""),
+    ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        updated = saas_db.update_profile(
+            app.state.root,
+            uid,
+            {
+                "name": name,
+                "email": email,
+                "phone": phone,
+                "location": location,
+                "salary_expectation": salary_expectation,
+                "status": status,
+                "summary": summary,
+                "skills": skills,
+                "languages": languages,
+                "experience": _parse_json_or_lines(experience),
+                "education": _parse_json_or_lines(education),
+            },
+        )
+        tenants.sync_profile_files_from_db(app.state.root, uid)
+        if updated.get("name"):
+            request.session["user_name"] = updated["name"]
+        msg = f"Profil diperbarui (versi v{updated['version']})."
+        return RedirectResponse(f"/profile?message={quote(msg)}", status_code=303)
+
+    @app.post("/profile/criteria")
+    def profile_criteria_form(
+        request: Request,
+        preset_name: str = Form("Custom"),
+        roles: str = Form(""),
+        skills: str = Form(""),
+        locations: str = Form(""),
+        min_salary: str = Form(""),
+        experience_level: str = Form("junior/mid"),
+        employment_type: str = Form("full-time"),
+        remote_only: str = Form("true"),
+        fresh_days: str = Form("14"),
+    ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        try:
+            updated = saas_db.update_criteria(
+                app.state.root,
+                uid,
+                {
+                    "preset_name": preset_name,
+                    "roles": roles,
+                    "skills": skills,
+                    "locations": locations,
+                    "min_salary": min_salary,
+                    "experience_level": experience_level,
+                    "employment_type": employment_type,
+                    "remote_only": remote_only,
+                    "fresh_days": fresh_days,
+                },
+            )
+        except ValueError as exc:
+            return RedirectResponse(f"/profile?error={quote(str(exc))}#kriteria", status_code=303)
+        msg = f"Kriteria '{updated['preset_name']}' disimpan untuk scrape berikutnya."
+        return RedirectResponse(f"/profile?message={quote(msg)}#kriteria", status_code=303)
+
+    @app.post("/account/delete")
+    def account_delete_form(
+        request: Request,
+        confirm: str = Form(""),
+    ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        if confirm.strip() != "HAPUS AKUN":
+            return RedirectResponse(
+                f"/profile?error={quote('Ketik literal HAPUS AKUN untuk menghapus akun.')}#hapus-akun",
+                status_code=303,
+            )
+        with app.state.tenant_lock:
+            sched = app.state.tenant_schedulers.pop(uid, None)
+            if sched is not None:
+                sched.stop_worker()
+            g_sched = app.state.tenant_gmail_schedulers.pop(uid, None)
+            if g_sched is not None:
+                g_sched.stop_worker()
+        app.state.jobs.delete_user_jobs(uid)
+        saas_db.delete_user_account(app.state.root, uid)
+        request.session.clear()
+        return RedirectResponse("/", status_code=303)
+
+    @app.delete("/api/account")
+    def api_account_delete(request: Request) -> dict:
+        uid = _current_user_id(request)
+        with app.state.tenant_lock:
+            sched = app.state.tenant_schedulers.pop(uid, None)
+            if sched is not None:
+                sched.stop_worker()
+            g_sched = app.state.tenant_gmail_schedulers.pop(uid, None)
+            if g_sched is not None:
+                g_sched.stop_worker()
+        app.state.jobs.delete_user_jobs(uid)
+        deleted = saas_db.delete_user_account(app.state.root, uid)
+        request.session.clear()
+        if not deleted:
+            raise HTTPException(status_code=404, detail="akun tidak ditemukan")
+        return {"ok": True, "deleted_user_id": uid}
+
+    @app.get("/api/me")
+    def api_me(request: Request) -> dict:
+        uid = _current_user_id(request)
+        user = saas_db.get_user(app.state.root, uid)
+        if user is None:
+            raise HTTPException(status_code=404, detail="akun tidak ditemukan")
+        return {
+            "user": user,
+            "profile": saas_db.get_profile(app.state.root, uid),
+            "criteria": saas_db.get_criteria(app.state.root, uid),
+            "data_summary": saas_db.get_user_data_summary(app.state.root, uid),
+        }
+
+    @app.get("/api/profile/me")
+    def api_profile_me_get(request: Request) -> dict:
+        uid = _current_user_id(request)
+        return {
+            "profile": saas_db.get_profile(app.state.root, uid),
+            "data_summary": saas_db.get_user_data_summary(app.state.root, uid),
+            "documents": saas_db.list_documents(app.state.root, uid),
+        }
+
+    @app.post("/api/profile/me")
+    async def api_profile_me_update(request: Request) -> dict:
+        uid = _current_user_id(request)
+        try:
+            payload = await request.json()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+        updated = saas_db.update_profile(app.state.root, uid, payload)
+        tenants.sync_profile_files_from_db(app.state.root, uid)
+        if updated.get("name"):
+            request.session["user_name"] = updated["name"]
+        return {"ok": True, "profile": updated}
+
+    @app.get("/api/criteria")
+    def api_criteria_get(request: Request) -> dict:
+        uid = _current_user_id(request)
+        return saas_db.get_criteria(app.state.root, uid)
+
+    @app.post("/api/criteria")
+    async def api_criteria_update(request: Request) -> dict:
+        uid = _current_user_id(request)
+        try:
+            payload = await request.json()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+        try:
+            updated = saas_db.update_criteria(app.state.root, uid, payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"ok": True, "criteria": updated}
+
+    @app.get("/api/jobs/scraped")
+    def api_scraped_jobs_list(request: Request) -> dict:
+        uid = _current_user_id(request)
+        items = saas_db.list_scraped_jobs(app.state.root, uid)
+        return {"count": len(items), "jobs": items}
+
+    @app.get("/api/jobs/scraped/{job_key}")
+    def api_scraped_job_detail(request: Request, job_key: str) -> dict:
+        uid = _current_user_id(request)
+        item = saas_db.get_scraped_job(app.state.root, uid, job_key)
+        if item is None:
+            raise HTTPException(status_code=404, detail="lowongan tidak ditemukan")
+        return item
+
+    @app.get("/api/notifications")
+    def api_notifications_list(request: Request) -> dict:
+        uid = _current_user_id(request)
+        items = saas_db.list_notifications(app.state.root, uid)
+        return {"count": len(items), "notifications": items}
 
     @app.get("/setup")
     def setup_page(
@@ -316,16 +726,26 @@ def create_app(
         return RedirectResponse(f"/settings{query}#profil", status_code=303)
 
     @app.post("/setup/run")
-    def setup_run() -> RedirectResponse:
+    def setup_run(request: Request) -> RedirectResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         job_id = app.state.jobs.submit(
-            "setup", lambda log: pipeline.run_setup(app.state, log)
+            "setup", lambda log: pipeline.run_setup(ctx, log), user_id=uid
         )
         return RedirectResponse(f"/settings?job={job_id}#profil", status_code=303)
 
     @app.post("/setup/profile")
-    def setup_profile(file: str = Form(""), content: str = Form("")) -> RedirectResponse:
+    def setup_profile(
+        request: Request,
+        file: str = Form(""),
+        content: str = Form(""),
+    ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         try:
-            message = profile.save_profile(app.state.root, file, content)
+            message = profile.save_profile(
+                ctx.root, file, content, user_id=uid, db_root=app.state.root
+            )
         except UnsafePathError as exc:
             raise HTTPException(status_code=404, detail="file not found") from exc
         except ValueError as exc:
@@ -339,50 +759,60 @@ def create_app(
         )
 
     @app.post("/expand")
-    def expand_run() -> JSONResponse:
+    def expand_run(request: Request) -> JSONResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         job_id = app.state.jobs.submit(
-            "expand", lambda log: pipeline.run_expand(app.state, log)
+            "expand", lambda log: pipeline.run_expand(ctx, log), user_id=uid
         )
         return JSONResponse({"job_id": job_id}, status_code=202)
 
     @app.post("/upskill")
-    def upskill_run() -> JSONResponse:
+    def upskill_run(request: Request) -> JSONResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         job_id = app.state.jobs.submit(
-            "upskill", lambda log: pipeline.run_upskill(app.state, log)
+            "upskill", lambda log: pipeline.run_upskill(ctx, log), user_id=uid
         )
         return JSONResponse({"job_id": job_id}, status_code=202)
 
     @app.get("/portals", response_class=HTMLResponse)
     def portals_page(request: Request, error: str | None = None) -> HTMLResponse:
+        ctx = _ctx(request)
         return render(
             request,
             "portals.html",
             {
-                "skills": state_views.portal_skills(app.state.root),
+                "skills": state_views.portal_skills(ctx.root),
                 "job": _job_record(app, request),
                 "error": error,
             },
         )
 
     @app.post("/portals")
-    def portals_run(url: str = Form("")) -> RedirectResponse:
+    def portals_run(request: Request, url: str = Form("")) -> RedirectResponse:
         url = url.strip()
         if not url:
             return RedirectResponse(
                 f"/portals?error={quote('URL portal wajib diisi')}", status_code=303
             )
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         job_id = app.state.jobs.submit(
-            "add-portal", lambda log: pipeline.run_add_portal(app.state, url, log)
+            "add-portal",
+            lambda log: pipeline.run_add_portal(ctx, url, log),
+            user_id=uid,
         )
         return RedirectResponse(f"/portals?job={job_id}", status_code=303)
 
     @app.get("/templates", response_class=HTMLResponse)
     def templates_page(request: Request, error: str | None = None) -> HTMLResponse:
+        ctx = _ctx(request)
         return render(
             request,
             "templates.html",
             {
-                "templates": state_views.template_manifests(app.state.root),
+                "templates": state_views.template_manifests(ctx.root),
                 "job": _job_record(app, request),
                 "error": error,
             },
@@ -390,6 +820,7 @@ def create_app(
 
     @app.post("/templates")
     def templates_run(
+        request: Request,
         name: str = Form(""),
         template_type: str = Form("cv"),
         source: str = Form(""),
@@ -404,29 +835,44 @@ def create_app(
                 f"/templates?error={quote('Tipe template tidak valid')}",
                 status_code=303,
             )
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         job_id = app.state.jobs.submit(
             "add-template",
             lambda log: pipeline.run_add_template(
-                app.state, name.strip(), template_type, source.strip(), log
+                ctx, name.strip(), template_type, source.strip(), log
             ),
+            user_id=uid,
         )
         return RedirectResponse(f"/templates?job={job_id}", status_code=303)
 
     def _settings_context(
         *,
+        user_id: str = saas_db.OWNER_USER_ID,
         edit: str | None = None,
         error: str | None = None,
         message: str | None = None,
         job: dict | None = None,
         new_extension_token: dict | None = None,
     ) -> dict:
+        ctx = tenants.context_for_user(app.state, user_id)
         cfg = None
         config_error = None
         try:
             cfg = config_module.load(app.state.config_path)
+            if user_id != saas_db.OWNER_USER_ID:
+                u_settings = saas_db.get_user_settings(app.state.root, user_id)
+                cfg.schedule.interval_hours = u_settings["scrape_interval_hours"]
+                cfg.schedule.gmail_sync_enabled = u_settings["gmail_sync_enabled"]
+                cfg.schedule.gmail_sync_interval_hours = u_settings["gmail_sync_interval_hours"]
+                cfg.notifications.recipient_email = u_settings["notify_recipient_email"]
+                cfg.notifications.notify_new_jobs = u_settings["notify_new_jobs"]
+                cfg.notifications.notify_draft_ready = u_settings["notify_draft_ready"]
+                cfg.notifications.notify_scrape_error = u_settings["notify_scrape_error"]
+                cfg.notifications.notify_gmail_proposals = u_settings["notify_gmail_proposals"]
         except ConfigError as exc:
             config_error = str(exc)
-        profiles = profile.read_profiles(app.state.root)
+        profiles = profile.read_profiles(ctx.root)
         selected = edit or (profiles[0]["path"] if profiles else "")
         selected_text = next(
             (item["text"] for item in profiles if item["path"] == selected), ""
@@ -434,9 +880,9 @@ def create_app(
         return {
             "cfg": cfg,
             "config_error": config_error,
-            "doctor": pipeline.run_doctor(app.state),
-            "scheduler": app.state.scheduler.status(),
-            "gmail_scheduler": app.state.gmail_scheduler.status(),
+            "doctor": pipeline.run_doctor(ctx),
+            "scheduler": _scrape_scheduler_for(user_id).status(),
+            "gmail_scheduler": _gmail_scheduler_for(user_id).status(),
             "gmail_ready": bool(
                 cfg and cfg.gmail.username and cfg.gmail_password()
             ),
@@ -447,7 +893,9 @@ def create_app(
             "error": error,
             "message": message,
             "job": job,
-            "extension_tokens": tokens.list_tokens(app.state.root),
+            "extension_tokens": tokens.list_tokens(
+                ctx.root, user_id=user_id, db_root=app.state.root
+            ),
             "new_extension_token": new_extension_token,
         }
 
@@ -457,6 +905,8 @@ def create_app(
         error: str | None = None,
         message: str | None = None,
     ) -> HTMLResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         cfg = None
         try:
             cfg = config_module.load(app.state.config_path)
@@ -467,13 +917,13 @@ def create_app(
             "integrations.html",
             {
                 "status": state_views.integration_status(cfg),
-                "last_gmail": app.state.jobs.latest("gmail-sync"),
-                "last_notion": app.state.jobs.latest("notion-sync"),
+                "last_gmail": app.state.jobs.latest("gmail-sync", user_id=uid),
+                "last_notion": app.state.jobs.latest("notion-sync", user_id=uid),
                 "pending_proposals": gmail_proposals.list_proposals(
-                    app.state.root, status_filter="pending"
+                    ctx.root, status_filter="pending"
                 ),
-                "conflicts": gmail_proposals.list_conflicts(app.state.root),
-                "gmail_scheduler": app.state.gmail_scheduler.status(),
+                "conflicts": gmail_proposals.list_conflicts(ctx.root),
+                "gmail_scheduler": _gmail_scheduler_for(uid).status(),
                 "job": _job_record(app, request),
                 "error": error,
                 "message": message,
@@ -481,25 +931,34 @@ def create_app(
         )
 
     @app.post("/integrations")
-    def integrations_run(action: str = Form("")) -> RedirectResponse:
+    def integrations_run(request: Request, action: str = Form("")) -> RedirectResponse:
         if action not in {"gmail-sync", "notion-sync"}:
             return RedirectResponse(
                 f"/integrations?error={quote('Aksi sync tidak dikenal')}",
                 status_code=303,
             )
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         job_id = app.state.jobs.submit(
-            action, lambda log: pipeline.run_sync(app.state, action, log)
+            action, lambda log: pipeline.run_sync(ctx, action, log), user_id=uid
         )
         return RedirectResponse(f"/integrations?job={job_id}", status_code=303)
 
     @app.post("/integrations/gmail/{proposal_id}/approve")
     def integrations_gmail_approve(
+        request: Request,
         proposal_id: str,
         submitted_date: str = Form(""),
     ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         try:
             approved = gmail_proposals.approve_proposal(
-                app.state.root, proposal_id, submitted_date=submitted_date
+                ctx.root,
+                proposal_id,
+                submitted_date=submitted_date,
+                user_id=uid,
+                db_root=app.state.root,
             )
         except LookupError as exc:
             raise HTTPException(
@@ -517,9 +976,13 @@ def create_app(
         )
 
     @app.post("/integrations/gmail/{proposal_id}/skip")
-    def integrations_gmail_skip(proposal_id: str) -> RedirectResponse:
+    def integrations_gmail_skip(request: Request, proposal_id: str) -> RedirectResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         try:
-            skipped = gmail_proposals.skip_proposal(app.state.root, proposal_id)
+            skipped = gmail_proposals.skip_proposal(
+                ctx.root, proposal_id, user_id=uid, db_root=app.state.root
+            )
         except LookupError as exc:
             raise HTTPException(
                 status_code=404, detail="proposal gmail-sync tidak ditemukan"
@@ -536,9 +999,10 @@ def create_app(
         )
 
     @app.get("/api/gmail/proposals")
-    def gmail_proposals_list() -> dict:
-        pending = gmail_proposals.list_proposals(app.state.root, status_filter="pending")
-        conflicts = gmail_proposals.list_conflicts(app.state.root)
+    def gmail_proposals_list(request: Request) -> dict:
+        ctx = _ctx(request)
+        pending = gmail_proposals.list_proposals(ctx.root, status_filter="pending")
+        conflicts = gmail_proposals.list_conflicts(ctx.root)
         return {
             "pending_count": len(pending),
             "proposals": pending,
@@ -552,11 +1016,13 @@ def create_app(
         message: str | None = None,
         error: str | None = None,
     ) -> HTMLResponse:
+        uid = _current_user_id(request)
         new_token = request.session.pop("new_extension_token", None)
         return render(
             request,
             "settings.html",
             _settings_context(
+                user_id=uid,
                 edit=edit,
                 error=error,
                 message=message,
@@ -661,18 +1127,40 @@ def create_app(
                 if item.strip()
             ]
             config_module.validate(cfg)
-            config_module.save(cfg)
-            app.state.config_path = cfg.path
-            app.state.scheduler.set_interval_hours(cfg.schedule.interval_hours)
-            app.state.gmail_scheduler.configure(
-                enabled=cfg.schedule.gmail_sync_enabled,
-                interval_hours=cfg.schedule.gmail_sync_interval_hours,
-            )
+            uid = _current_user_id(request)
+            if uid == saas_db.OWNER_USER_ID:
+                config_module.save(cfg)
+                app.state.config_path = cfg.path
+                app.state.scheduler.set_interval_hours(cfg.schedule.interval_hours)
+                app.state.gmail_scheduler.configure(
+                    enabled=cfg.schedule.gmail_sync_enabled,
+                    interval_hours=cfg.schedule.gmail_sync_interval_hours,
+                )
+            else:
+                saas_db.update_user_settings(
+                    app.state.root,
+                    uid,
+                    {
+                        "scrape_interval_hours": cfg.schedule.interval_hours,
+                        "gmail_sync_enabled": cfg.schedule.gmail_sync_enabled,
+                        "gmail_sync_interval_hours": cfg.schedule.gmail_sync_interval_hours,
+                        "notify_recipient_email": cfg.notifications.recipient_email,
+                        "notify_new_jobs": cfg.notifications.notify_new_jobs,
+                        "notify_draft_ready": cfg.notifications.notify_draft_ready,
+                        "notify_scrape_error": cfg.notifications.notify_scrape_error,
+                        "notify_gmail_proposals": cfg.notifications.notify_gmail_proposals,
+                    },
+                )
+                _scrape_scheduler_for(uid).set_interval_hours(cfg.schedule.interval_hours)
+                _gmail_scheduler_for(uid).configure(
+                    enabled=cfg.schedule.gmail_sync_enabled,
+                    interval_hours=cfg.schedule.gmail_sync_interval_hours,
+                )
         except ConfigError as exc:
             return render(
                 request,
                 "settings.html",
-                _settings_context(error=str(exc)),
+                _settings_context(user_id=_current_user_id(request), error=str(exc)),
                 status_code=400,
             )
         return RedirectResponse(
@@ -684,7 +1172,11 @@ def create_app(
         request: Request,
         label: str = Form(""),
     ) -> RedirectResponse:
-        raw_token, record = tokens.generate_token(app.state.root, label=label)
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
+        raw_token, record = tokens.generate_token(
+            ctx.root, label=label, user_id=uid, db_root=app.state.root
+        )
         request.session["new_extension_token"] = {
             "token": raw_token,
             "label": record["label"],
@@ -697,8 +1189,12 @@ def create_app(
         )
 
     @app.post("/settings/tokens/{token_id}/revoke")
-    def settings_token_revoke(token_id: str) -> RedirectResponse:
-        if not tokens.revoke_token(app.state.root, token_id):
+    def settings_token_revoke(request: Request, token_id: str) -> RedirectResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
+        if not tokens.revoke_token(
+            ctx.root, token_id, user_id=uid, db_root=app.state.root
+        ):
             raise HTTPException(status_code=404, detail="token extension tidak ditemukan")
         return RedirectResponse(
             f"/settings?message={quote('Token API extension dicabut.')}#extension-tokens",
@@ -713,7 +1209,9 @@ def create_app(
                 status_code=401,
                 detail="Token Bearer extension diperlukan.",
             )
-        record = tokens.verify_token(app.state.root, raw_token.strip())
+        record = tokens.verify_token(
+            app.state.root, raw_token.strip(), db_root=app.state.root
+        )
         if record is None:
             raise HTTPException(
                 status_code=401,
@@ -723,18 +1221,22 @@ def create_app(
 
     @app.get("/api/profile")
     def api_profile(request: Request) -> dict:
-        _require_extension_token(request)
-        return profile_parser.parse_candidate_profile(app.state.root)
+        token_record = _require_extension_token(request)
+        token_uid = str(token_record.get("user_id") or saas_db.OWNER_USER_ID)
+        ctx = tenants.context_for_user(app.state, token_uid)
+        return profile_parser.parse_candidate_profile(ctx.root)
 
     @app.post("/api/extension/submission")
     async def api_extension_submission(request: Request) -> dict:
-        _require_extension_token(request)
+        token_record = _require_extension_token(request)
+        token_uid = str(token_record.get("user_id") or saas_db.OWNER_USER_ID)
+        ctx = tenants.context_for_user(app.state, token_uid)
         try:
             payload = await request.json()
         except Exception as exc:
             raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
         try:
-            return extension_api.record_submission(app.state.root, payload)
+            return extension_api.record_submission(ctx.root, payload)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -744,11 +1246,14 @@ def create_app(
         scope: str = Form(""),
         confirm: str = Form(""),
     ) -> HTMLResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         if confirm != "RESET":
             return render(
                 request,
                 "settings.html",
                 _settings_context(
+                    user_id=uid,
                     error="Reset dibatalkan: ketik literal RESET untuk konfirmasi."
                 ),
                 status_code=400,
@@ -758,22 +1263,24 @@ def create_app(
                 request,
                 "settings.html",
                 _settings_context(
+                    user_id=uid,
                     error="Cakupan reset tidak valid. Pilih profil, dokumen, atau keduanya."
                 ),
                 status_code=400,
             )
         job_id = app.state.jobs.submit(
-            "reset", lambda log: pipeline.run_reset(app.state, scope, log)
+            "reset", lambda log: pipeline.run_reset(ctx, scope, log), user_id=uid
         )
         return RedirectResponse(f"/settings?job={job_id}", status_code=303)
 
     @app.get("/interview", response_class=HTMLResponse)
     def interview_page(request: Request, error: str | None = None) -> HTMLResponse:
+        ctx = _ctx(request)
         return render(
             request,
             "interview.html",
             {
-                "applications": state_views.tracker_applications(app.state.root),
+                "applications": state_views.tracker_applications(ctx.root),
                 "job": _job_record(app, request),
                 "error": error,
             },
@@ -781,13 +1288,16 @@ def create_app(
 
     @app.post("/interview")
     def interview_start(
+        request: Request,
         application: str = Form(""),
         stage: str = Form(""),
         date: str = Form(""),
         format: str = Form(""),
         interviewers: str = Form(""),
     ) -> RedirectResponse:
-        rows = state_views.tracker_applications(app.state.root)
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
+        rows = state_views.tracker_applications(ctx.root)
         try:
             index = int(application)
             selected = rows[index]
@@ -798,7 +1308,7 @@ def create_app(
         job_id = app.state.jobs.submit(
             "interview",
             lambda log: pipeline.run_interview(
-                app.state,
+                ctx,
                 str(selected.get("company") or ""),
                 str(selected.get("role") or ""),
                 stage=stage,
@@ -807,32 +1317,36 @@ def create_app(
                 interviewers=interviewers,
                 log=log,
             ),
+            user_id=uid,
         )
         return RedirectResponse(f"/interview?job={job_id}", status_code=303)
 
     @app.get("/outcome", response_class=HTMLResponse)
     def outcome_page(request: Request, message: str | None = None) -> HTMLResponse:
+        ctx = _ctx(request)
         return render(
             request,
             "outcome.html",
             {
-                "applications": state_views.tracker_applications(app.state.root),
-                "history": state_views.outcome_history(app.state.root),
+                "applications": state_views.tracker_applications(ctx.root),
+                "history": state_views.outcome_history(ctx.root),
                 "message": message,
             },
         )
 
     @app.post("/outcome")
     def outcome_start(
+        request: Request,
         company: str = Form(""),
         role: str = Form(""),
         status: str = Form(""),
         date: str = Form(""),
         notes: str = Form(""),
     ) -> RedirectResponse:
+        ctx = _ctx(request)
         try:
             pipeline.run_outcome(
-                app.state,
+                ctx,
                 {
                     "company": company.strip(),
                     "role": role.strip(),
@@ -851,7 +1365,8 @@ def create_app(
 
     @app.get("/report", response_class=HTMLResponse)
     def report_page(request: Request, error: str | None = None) -> HTMLResponse:
-        report = app.state.root / pipeline.REPORT_PATH
+        ctx = _ctx(request)
+        report = ctx.root / pipeline.REPORT_PATH
         return render(
             request,
             "report.html",
@@ -859,8 +1374,9 @@ def create_app(
         )
 
     @app.post("/report")
-    def report_start() -> RedirectResponse:
-        result = pipeline.run_report(app.state)
+    def report_start(request: Request) -> RedirectResponse:
+        ctx = _ctx(request)
+        result = pipeline.run_report(ctx)
         if result.returncode == 0:
             return RedirectResponse("/report/view", status_code=303)
         message = (result.stderr or result.stdout or "report gagal")[:500]
@@ -869,9 +1385,10 @@ def create_app(
         )
 
     @app.get("/report/view")
-    def report_view() -> FileResponse:
+    def report_view(request: Request) -> FileResponse:
+        ctx = _ctx(request)
         target = resolve_repo_path(
-            app.state.root, pipeline.REPORT_PATH, allowed_files=(pipeline.REPORT_PATH,)
+            ctx.root, pipeline.REPORT_PATH, allowed_files=(pipeline.REPORT_PATH,)
         )
         if target is None:
             raise HTTPException(status_code=404, detail="report not found")
@@ -895,16 +1412,18 @@ def create_app(
             return render(
                 request, "salary.html", {"result": None, "error": "Perusahaan wajib diisi."}
             )
-        result = pipeline.run_salary(app.state, company.strip(), city.strip())
+        ctx = _ctx(request)
+        result = pipeline.run_salary(ctx, company.strip(), city.strip())
         return render(request, "salary.html", {"result": result, "error": None})
 
     @app.get("/verify", response_class=HTMLResponse)
     def verify_page(request: Request, error: str | None = None) -> HTMLResponse:
+        ctx = _ctx(request)
         return render(
             request,
             "verify.html",
             {
-                "options": state_views.pdf_options(app.state.root),
+                "options": state_views.pdf_options(ctx.root),
                 "result": None,
                 "error": error,
             },
@@ -916,7 +1435,8 @@ def create_app(
         existing: str = Form(""),
         upload: UploadFile | None = File(None),
     ) -> HTMLResponse:
-        options = state_views.pdf_options(app.state.root)
+        ctx = _ctx(request)
+        options = state_views.pdf_options(ctx.root)
         temp_dir = None
         try:
             if upload is not None and upload.filename:
@@ -943,7 +1463,7 @@ def create_app(
                     raise HTTPException(status_code=400, detail="File kosong.")
             elif existing:
                 target = resolve_repo_path(
-                    app.state.root, existing, allowed_dirs=VERIFY_DIRS
+                    ctx.root, existing, allowed_dirs=VERIFY_DIRS
                 )
                 if target is None:
                     raise HTTPException(status_code=404, detail="PDF tidak ditemukan.")
@@ -953,7 +1473,7 @@ def create_app(
                     "verify.html",
                     {"options": options, "result": None, "error": "Pilih atau upload PDF."},
                 )
-            result = pipeline.run_verify(app.state, target)
+            result = pipeline.run_verify(ctx, target)
             return render(
                 request,
                 "verify.html",
@@ -965,20 +1485,23 @@ def create_app(
 
     @app.get("/scrape", response_class=HTMLResponse)
     def scrape_page(request: Request, message: str | None = None) -> HTMLResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         return render(
             request,
             "scrape.html",
             {
-                "rows": state_views.scrape_rows(app.state.root),
+                "rows": state_views.scrape_rows(ctx.root),
                 "job": _job_record(app, request),
-                "scheduler": app.state.scheduler.status(),
+                "scheduler": _scrape_scheduler_for(uid).status(),
                 "message": message,
             },
         )
 
     @app.post("/scrape")
-    def scrape_start() -> RedirectResponse:
-        outcome = app.state.scheduler.trigger_now()
+    def scrape_start(request: Request) -> RedirectResponse:
+        uid = _current_user_id(request)
+        outcome = _scrape_scheduler_for(uid).trigger_now()
         if outcome["action"] == "started":
             return RedirectResponse(f"/scrape?job={outcome['job_id']}", status_code=303)
         job_id = outcome.get("job_id")
@@ -993,8 +1516,9 @@ def create_app(
         )
 
     @app.post("/scrape/scheduler/run")
-    def scrape_scheduler_run() -> RedirectResponse:
-        outcome = app.state.scheduler.trigger_now()
+    def scrape_scheduler_run(request: Request) -> RedirectResponse:
+        uid = _current_user_id(request)
+        outcome = _scrape_scheduler_for(uid).trigger_now()
         if outcome["action"] == "started":
             return RedirectResponse(f"/scrape?job={outcome['job_id']}", status_code=303)
         job_id = outcome.get("job_id")
@@ -1009,44 +1533,48 @@ def create_app(
         )
 
     @app.post("/scrape/scheduler/stop")
-    def scrape_scheduler_stop() -> RedirectResponse:
-        app.state.scheduler.disable()
+    def scrape_scheduler_stop(request: Request) -> RedirectResponse:
+        _scrape_scheduler_for(_current_user_id(request)).disable()
         return RedirectResponse(
             f"/scrape?message={quote('Penjadwal scrape dihentikan.')}",
             status_code=303,
         )
 
     @app.post("/scrape/scheduler/start")
-    def scrape_scheduler_start() -> RedirectResponse:
-        app.state.scheduler.enable()
+    def scrape_scheduler_start(request: Request) -> RedirectResponse:
+        _scrape_scheduler_for(_current_user_id(request)).enable()
         return RedirectResponse(
             f"/scrape?message={quote('Penjadwal scrape diaktifkan.')}",
             status_code=303,
         )
 
     @app.get("/api/scrape/scheduler")
-    def scrape_scheduler_status() -> dict:
-        return app.state.scheduler.status()
+    def scrape_scheduler_status(request: Request) -> dict:
+        return _scrape_scheduler_for(_current_user_id(request)).status()
 
     @app.get("/rank", response_class=HTMLResponse)
     def rank_page(request: Request) -> HTMLResponse:
+        ctx = _ctx(request)
         shortlisted_only = request.query_params.get("shortlisted") == "1"
         return render(
             request,
             "rank.html",
             {
-                "rows": state_views.rank_rows(app.state.root, shortlisted_only),
+                "rows": state_views.rank_rows(ctx.root, shortlisted_only),
                 "shortlisted_only": shortlisted_only,
                 "job": _job_record(app, request),
             },
         )
 
     @app.post("/rank")
-    def rank_start() -> RedirectResponse:
+    def rank_start(request: Request) -> RedirectResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         return _submit(
             app,
             "rank",
-            lambda log: pipeline.run_rank(app.state, log),
+            lambda log: pipeline.run_rank(ctx, log),
+            user_id=uid,
         )
 
     @app.get("/apply", response_class=HTMLResponse)
@@ -1057,11 +1585,13 @@ def create_app(
         url: str = "",
         status: str | None = None,
     ) -> HTMLResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         cleaned_url = url.strip()
         if cleaned_url and not cleaned_url.startswith(("http://", "https://")):
             cleaned_url = ""
         status_filter = status if status in approvals.VALID_STATUSES else None
-        counts = approvals.status_counts(app.state.root)
+        counts = approvals.status_counts(ctx.root, user_id=uid)
         return render(
             request,
             "apply.html",
@@ -1074,27 +1604,33 @@ def create_app(
                 "counts": counts,
                 "total_applications": sum(counts.values()),
                 "applications": state_views.apply_review_items(
-                    app.state.root, status_filter=status_filter
+                    ctx.root, status_filter=status_filter
                 ),
             },
         )
 
     @app.post("/apply")
-    def apply_start(url: str = Form("")) -> RedirectResponse:
+    def apply_start(request: Request, url: str = Form("")) -> RedirectResponse:
         url = url.strip()
         if not url.startswith(("http://", "https://")):
             return RedirectResponse(
                 "/apply?error=URL+posting+harus+http%28s%29", status_code=303
             )
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         job_id = app.state.jobs.submit(
-            "apply", lambda log: pipeline.run_apply(app.state, url, log)
+            "apply", lambda log: pipeline.run_apply(ctx, url, log), user_id=uid
         )
         return RedirectResponse(f"/apply?job={job_id}", status_code=303)
 
     @app.post("/apply/{app_id}/approve")
-    def apply_approve(app_id: str) -> RedirectResponse:
+    def apply_approve(request: Request, app_id: str) -> RedirectResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         try:
-            approvals.approve_application(app.state.root, app_id)
+            approvals.approve_application(
+                ctx.root, app_id, user_id=uid, db_root=app.state.root
+            )
         except LookupError as exc:
             raise HTTPException(status_code=404, detail="lamaran tidak ditemukan") from exc
         except ValueError as exc:
@@ -1107,9 +1643,13 @@ def create_app(
         )
 
     @app.post("/apply/{app_id}/skip")
-    def apply_skip(app_id: str) -> RedirectResponse:
+    def apply_skip(request: Request, app_id: str) -> RedirectResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         try:
-            approvals.skip_application(app.state.root, app_id)
+            approvals.skip_application(
+                ctx.root, app_id, user_id=uid, db_root=app.state.root
+            )
         except LookupError as exc:
             raise HTTPException(status_code=404, detail="lamaran tidak ditemukan") from exc
         except ValueError as exc:
@@ -1122,9 +1662,15 @@ def create_app(
         )
 
     @app.post("/apply/{app_id}/revise")
-    def apply_revise(app_id: str, notes: str = Form("")) -> RedirectResponse:
+    def apply_revise(
+        request: Request, app_id: str, notes: str = Form("")
+    ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         try:
-            entry = approvals.request_changes(app.state.root, app_id, notes)
+            entry = approvals.request_changes(
+                ctx.root, app_id, notes, user_id=uid, db_root=app.state.root
+            )
         except LookupError as exc:
             raise HTTPException(status_code=404, detail="lamaran tidak ditemukan") from exc
         except ValueError as exc:
@@ -1137,8 +1683,9 @@ def create_app(
             job_id = app.state.jobs.submit(
                 "apply",
                 lambda log: pipeline.run_apply(
-                    app.state, target_url, log, revision_note=revision_note
+                    ctx, target_url, log, revision_note=revision_note
                 ),
+                user_id=uid,
             )
             return RedirectResponse(f"/apply?job={job_id}#review-{app_id}", status_code=303)
         return RedirectResponse(
@@ -1148,13 +1695,21 @@ def create_app(
 
     @app.post("/apply/{app_id}/mark-applied")
     def apply_mark_applied(
+        request: Request,
         app_id: str,
         notes: str = Form(""),
         date: str = Form(""),
     ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         try:
             approvals.mark_applied(
-                app.state.root, app_id, notes=notes, applied_date=date
+                ctx.root,
+                app_id,
+                notes=notes,
+                applied_date=date,
+                user_id=uid,
+                db_root=app.state.root,
             )
         except LookupError as exc:
             raise HTTPException(status_code=404, detail="lamaran tidak ditemukan") from exc
@@ -1168,39 +1723,48 @@ def create_app(
         )
 
     @app.get("/api/applications")
-    def applications_list(status: str | None = Query(None)) -> dict:
+    def applications_list(
+        request: Request, status: str | None = Query(None)
+    ) -> dict:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
         status_filter = status if status in approvals.VALID_STATUSES else None
         return {
-            "counts": approvals.status_counts(app.state.root),
+            "counts": approvals.status_counts(ctx.root, user_id=uid),
             "applications": approvals.list_applications(
-                app.state.root, status_filter=status_filter
+                ctx.root, status_filter=status_filter, user_id=uid
             ),
         }
 
     @app.get("/api/applications/{app_id}")
-    def application_detail(app_id: str) -> dict:
-        entry = approvals.get_application(app.state.root, app_id)
+    def application_detail(request: Request, app_id: str) -> dict:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
+        entry = approvals.get_application(ctx.root, app_id, user_id=uid)
         if entry is None:
             raise HTTPException(status_code=404, detail="lamaran tidak ditemukan")
         return entry
 
     @app.get("/download")
-    def download(path: str = Query("")) -> FileResponse:
-        target = resolve_repo_path(app.state.root, path, allowed_dirs=DOWNLOAD_DIRS)
+    def download(request: Request, path: str = Query("")) -> FileResponse:
+        ctx = _ctx(request)
+        target = resolve_repo_path(ctx.root, path, allowed_dirs=DOWNLOAD_DIRS)
         if target is None:
             raise HTTPException(status_code=404, detail="file not found")
         return FileResponse(target, filename=target.name)
 
     @app.get("/api/jobs/latest")
-    def latest_job(name: str = Query("")) -> dict:
-        record = app.state.jobs.latest(name or None)
+    def latest_job(request: Request, name: str = Query("")) -> dict:
+        uid = _current_user_id(request)
+        record = app.state.jobs.latest(name or None, user_id=uid)
         if record is None:
             raise HTTPException(status_code=404, detail="job not found")
         return record
 
     @app.get("/api/jobs/{job_id}")
-    def job(job_id: str) -> dict:
-        record = app.state.jobs.get(job_id)
+    def job(request: Request, job_id: str) -> dict:
+        uid = _current_user_id(request)
+        record = app.state.jobs.get(job_id, user_id=uid)
         if record is None:
             raise HTTPException(status_code=404, detail="job not found")
         return record

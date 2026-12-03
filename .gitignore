@@ -37,6 +37,9 @@ salary_data.json
 **/job_scraper/apply_approvals.json
 **/job_scraper/notifications_sent.json
 **/job_scraper/extension_tokens.json
+**/job_scraper/saas.db
+**/job_scraper/saas.db-*
+**/job_scraper/tenants/
 **/job_scraper/*.md
 *_BehavioralReport.pdf
 linkedin_Profile.pdf

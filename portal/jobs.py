@@ -29,10 +29,17 @@ class JobRunner:
         self._lock = threading.RLock()
         self._max_log_lines = max(1, int(max_log_lines))
 
-    def submit(self, name: str, target: Callable[[Callable[[str], None]], Any]) -> str:
+    def submit(
+        self,
+        name: str,
+        target: Callable[[Callable[[str], None]], Any],
+        *,
+        user_id: str = "user-1",
+    ) -> str:
         job_id = uuid.uuid4().hex
         record = {
             "id": job_id,
+            "user_id": str(user_id or "user-1"),
             "name": str(name),
             "status": "queued",
             "started_at": None,
@@ -51,17 +58,35 @@ class JobRunner:
         thread.start()
         return job_id
 
-    def get(self, job_id: str) -> dict[str, Any] | None:
+    def get(self, job_id: str, *, user_id: str | None = None) -> dict[str, Any] | None:
         with self._lock:
             record = self._jobs.get(job_id)
-            return copy.deepcopy(record) if record is not None else None
+            if record is None:
+                return None
+            if user_id is not None and record.get("user_id") != user_id:
+                return None
+            return copy.deepcopy(record)
 
-    def latest(self, name: str | None = None) -> dict[str, Any] | None:
+    def latest(
+        self, name: str | None = None, *, user_id: str | None = None
+    ) -> dict[str, Any] | None:
         with self._lock:
             records = list(self._jobs.values())
+        if user_id is not None:
+            records = [record for record in records if record.get("user_id") == user_id]
         if name is not None:
             records = [record for record in records if record.get("name") == name]
         return copy.deepcopy(records[-1]) if records else None
+
+    def delete_user_jobs(self, user_id: str) -> None:
+        with self._lock:
+            stale = [
+                job_id
+                for job_id, record in self._jobs.items()
+                if record.get("user_id") == user_id
+            ]
+            for job_id in stale:
+                self._jobs.pop(job_id, None)
 
     def _log(self, job_id: str, message: str) -> None:
         line = " ".join(str(message).split())

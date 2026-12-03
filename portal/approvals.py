@@ -23,6 +23,8 @@ from urllib.parse import urlsplit
 from jobsearch import tracker, workflow_state
 from jobsearch.errors import JobSearchError
 
+from . import saas_db
+
 STATE_RELATIVE_PATH = Path("job_scraper") / "apply_approvals.json"
 VALID_STATUSES = ("drafted", "approved", "applied", "skipped")
 _FINAL_TRACKER_STATUSES = set(tracker.FINAL_STATUSES) | {"no response", "offer declined"}
@@ -310,12 +312,82 @@ def _reconciled_map(root: Path) -> dict[str, dict[str, Any]]:
     return merged
 
 
+def _sync_entry_to_db(
+    db_root: Path,
+    user_id: str,
+    entry: dict[str, Any],
+) -> None:
+    uid = saas_db.validate_user_id(user_id)
+    if saas_db.get_user(db_root, uid) is None:
+        if uid != saas_db.OWNER_USER_ID:
+            return
+        saas_db.ensure_owner(db_root, password="direct-unit-test-placeholder")
+    with saas_db._connect(db_root) as conn:
+        conn.execute(
+            """
+            INSERT INTO applications (
+                id, user_id, company, role, url, status, cv_file,
+                cover_letter_file, fit_rating, tailoring_decisions_json,
+                revision_note, created_at, updated_at, approved_at,
+                applied_at, skipped_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, id) DO UPDATE SET
+                company=excluded.company,
+                role=excluded.role,
+                url=excluded.url,
+                status=excluded.status,
+                cv_file=excluded.cv_file,
+                cover_letter_file=excluded.cover_letter_file,
+                fit_rating=excluded.fit_rating,
+                tailoring_decisions_json=excluded.tailoring_decisions_json,
+                revision_note=excluded.revision_note,
+                updated_at=excluded.updated_at,
+                approved_at=excluded.approved_at,
+                applied_at=excluded.applied_at,
+                skipped_at=excluded.skipped_at
+            """,
+            (
+                str(entry["id"]),
+                uid,
+                str(entry.get("company") or ""),
+                str(entry.get("role") or ""),
+                str(entry.get("url") or ""),
+                str(entry.get("status") or "drafted"),
+                str(entry.get("cv_file") or ""),
+                str(entry.get("cover_letter_file") or ""),
+                None if entry.get("fit_rating") is None else str(entry.get("fit_rating")),
+                json.dumps(entry.get("tailoring_decisions") or [], ensure_ascii=False),
+                str(entry.get("revision_note") or ""),
+                str(entry.get("created_at") or _utc_now()),
+                str(entry.get("updated_at") or _utc_now()),
+                entry.get("approved_at"),
+                entry.get("applied_at"),
+                entry.get("skipped_at"),
+            ),
+        )
+    for doc_type, rel_file in (
+        ("cv", str(entry.get("cv_file") or "").strip()),
+        ("cover_letter", str(entry.get("cover_letter_file") or "").strip()),
+    ):
+        if rel_file:
+            saas_db.record_document(
+                db_root,
+                uid,
+                doc_type=doc_type,
+                file_path=rel_file,
+                app_id=str(entry["id"]),
+            )
+
+
 def list_applications(
     root: Path,
     *,
     status_filter: str | None = None,
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
 ) -> list[dict[str, Any]]:
     """Return persisted application review records ordered newest-first."""
+    saas_db.validate_user_id(user_id)
     with _LOCK:
         merged = list(_reconciled_map(Path(root)).values())
 
@@ -332,14 +404,24 @@ def list_applications(
     return merged
 
 
-def get_application(root: Path, app_id: str) -> dict[str, Any] | None:
+def get_application(
+    root: Path,
+    app_id: str,
+    *,
+    user_id: str = saas_db.OWNER_USER_ID,
+) -> dict[str, Any] | None:
+    saas_db.validate_user_id(user_id)
     with _LOCK:
         return _reconciled_map(Path(root)).get(app_id)
 
 
-def status_counts(root: Path) -> dict[str, int]:
+def status_counts(
+    root: Path,
+    *,
+    user_id: str = saas_db.OWNER_USER_ID,
+) -> dict[str, int]:
     counts = {status: 0 for status in VALID_STATUSES}
-    for item in list_applications(root):
+    for item in list_applications(root, user_id=user_id):
         status = item.get("status")
         if status in counts:
             counts[status] += 1
@@ -356,6 +438,8 @@ def record_draft(
     cover_letter_file: str = "",
     fit_rating: Any = None,
     tailoring_decisions: list[str] | None = None,
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
 ) -> dict[str, Any]:
     """Persist a newly drafted application with explicit initial status ``drafted``."""
     clean_company = _sanitize_text(company, max_len=200)
@@ -363,6 +447,7 @@ def record_draft(
     if not clean_company or not clean_role:
         raise ValueError("company dan role wajib diisi")
     root_path = Path(root)
+    store_root = Path(db_root or root)
     app_id = make_app_id(clean_company, clean_role)
     now = _utc_now()
     clean_url = str(url or "").strip()
@@ -397,6 +482,7 @@ def record_draft(
         }
         stored[app_id] = entry
         _save_raw(root_path, stored)
+        _sync_entry_to_db(store_root, user_id, entry)
         return dict(entry)
 
 
@@ -413,15 +499,23 @@ def _load_target_for_mutation(
     return stored, dict(entry)
 
 
-def approve_application(root: Path, app_id: str) -> dict[str, Any]:
+def approve_application(
+    root: Path,
+    app_id: str,
+    *,
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
+) -> dict[str, Any]:
     """Explicitly approve a drafted application (approve-first gate)."""
     root_path = Path(root)
+    store_root = Path(db_root or root)
     with _LOCK:
         stored, entry = _load_target_for_mutation(root_path, app_id)
         current = entry["status"]
         if current == "approved":
             stored[app_id] = entry
             _save_raw(root_path, stored)
+            _sync_entry_to_db(store_root, user_id, entry)
             return entry
         if current != "drafted":
             raise ValueError(
@@ -433,6 +527,7 @@ def approve_application(root: Path, app_id: str) -> dict[str, Any]:
         entry["updated_at"] = now
         stored[app_id] = entry
         _save_raw(root_path, stored)
+        _sync_entry_to_db(store_root, user_id, entry)
         return entry
 
 
@@ -459,15 +554,23 @@ def _mark_seen_skipped(root_path: Path, entry: dict[str, Any]) -> None:
         return
 
 
-def skip_application(root: Path, app_id: str) -> dict[str, Any]:
+def skip_application(
+    root: Path,
+    app_id: str,
+    *,
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
+) -> dict[str, Any]:
     """Mark a drafted or approved application as skipped."""
     root_path = Path(root)
+    store_root = Path(db_root or root)
     with _LOCK:
         stored, entry = _load_target_for_mutation(root_path, app_id)
         current = entry["status"]
         if current == "skipped":
             stored[app_id] = entry
             _save_raw(root_path, stored)
+            _sync_entry_to_db(store_root, user_id, entry)
             return entry
         if current == "applied":
             raise ValueError("Lamaran yang sudah terkirim tidak dapat dilewati.")
@@ -477,6 +580,7 @@ def skip_application(root: Path, app_id: str) -> dict[str, Any]:
         entry["updated_at"] = now
         stored[app_id] = entry
         _save_raw(root_path, stored)
+        _sync_entry_to_db(store_root, user_id, entry)
 
     _mark_seen_skipped(root_path, entry)
     matched = _latest_matching_tracker_row(
@@ -503,6 +607,8 @@ def record_skipped_from_apply(
     company: str,
     role: str,
     url: str = "",
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
 ) -> dict[str, Any] | None:
     """Sync a skipped_not_fit apply decision if company and role are available."""
     clean_company = _sanitize_text(company, max_len=200)
@@ -510,6 +616,7 @@ def record_skipped_from_apply(
     if not clean_company or not clean_role:
         return None
     root_path = Path(root)
+    store_root = Path(db_root or root)
     app_id = make_app_id(clean_company, clean_role)
     now = _utc_now()
     clean_url = str(url or "").strip()
@@ -537,12 +644,21 @@ def record_skipped_from_apply(
         }
         stored[app_id] = entry
         _save_raw(root_path, stored)
+        _sync_entry_to_db(store_root, user_id, entry)
         return dict(entry)
 
 
-def request_changes(root: Path, app_id: str, notes: str = "") -> dict[str, Any]:
+def request_changes(
+    root: Path,
+    app_id: str,
+    notes: str = "",
+    *,
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
+) -> dict[str, Any]:
     """Return an application to ``drafted`` with an optional revision note."""
     root_path = Path(root)
+    store_root = Path(db_root or root)
     clean_notes = _sanitize_text(notes, max_len=300)
     with _LOCK:
         stored, entry = _load_target_for_mutation(root_path, app_id)
@@ -556,6 +672,7 @@ def request_changes(root: Path, app_id: str, notes: str = "") -> dict[str, Any]:
         entry["updated_at"] = now
         stored[app_id] = entry
         _save_raw(root_path, stored)
+        _sync_entry_to_db(store_root, user_id, entry)
         return entry
 
 
@@ -565,15 +682,19 @@ def mark_applied(
     *,
     notes: str = "",
     applied_date: str = "",
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
 ) -> dict[str, Any]:
     """Mark an approved application as manually sent (``applied``)."""
     root_path = Path(root)
+    store_root = Path(db_root or root)
     with _LOCK:
         stored, entry = _load_target_for_mutation(root_path, app_id)
         current = entry["status"]
         if current == "applied":
             stored[app_id] = entry
             _save_raw(root_path, stored)
+            _sync_entry_to_db(store_root, user_id, entry)
             return entry
         if current != "approved":
             raise ValueError(
@@ -585,6 +706,7 @@ def mark_applied(
         entry["updated_at"] = now
         stored[app_id] = entry
         _save_raw(root_path, stored)
+        _sync_entry_to_db(store_root, user_id, entry)
 
     day = str(applied_date or "").strip() or date.today().isoformat()
     note_text = _sanitize_text(notes, max_len=200) or "dikirim manual setelah persetujuan portal"

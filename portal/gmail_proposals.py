@@ -22,6 +22,8 @@ from typing import Any
 from jobsearch import tracker
 from jobsearch.errors import JobSearchError
 
+from . import saas_db
+
 PROPOSALS_RELATIVE_PATH = Path("gmail_sync") / "proposals.json"
 STATE_RELATIVE_PATH = Path("gmail_sync") / "state.json"
 
@@ -375,13 +377,61 @@ def _normalize_unmatched(raw: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
+def _sync_proposals_to_db(
+    db_root: Path,
+    user_id: str,
+    proposals: list[dict[str, Any]],
+) -> None:
+    uid = saas_db.validate_user_id(user_id)
+    if saas_db.get_user(db_root, uid) is None:
+        if uid != saas_db.OWNER_USER_ID:
+            return
+        saas_db.ensure_owner(db_root, password="direct-unit-test-placeholder")
+    now = _utc_now()
+    with saas_db._connect(db_root) as conn:
+        for item in proposals:
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            conn.execute(
+                """
+                INSERT INTO gmail_proposals (
+                    id, user_id, message_id, company, role, signal, stage,
+                    current_status, proposed_status, status, payload_json,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(user_id, id) DO UPDATE SET
+                    status=excluded.status,
+                    payload_json=excluded.payload_json,
+                    updated_at=excluded.updated_at
+                """,
+                (
+                    str(item["id"]),
+                    uid,
+                    str(item.get("message_id") or ""),
+                    str(item.get("company") or ""),
+                    str(item.get("role") or ""),
+                    str(item.get("signal") or ""),
+                    str(item.get("stage") or ""),
+                    str(item.get("current_status") or ""),
+                    str(item.get("proposed_status") or ""),
+                    str(item.get("status") or "pending"),
+                    json.dumps(item, ensure_ascii=False),
+                    str(item.get("created_at") or now),
+                    now,
+                ),
+            )
+
+
 def ingest_proposals(
     root: Path,
     *,
     previous: dict[str, Any] | None = None,
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
 ) -> dict[str, Any]:
     """Validate, deduplicate, and enforce conflict/Step-5 rules on ``proposals.json``."""
     root_path = Path(root)
+    store_root = Path(db_root or root)
     with _LOCK:
         raw_path = proposals_path(root_path)
         raw_payload: dict[str, Any] = {}
@@ -571,6 +621,7 @@ def ingest_proposals(
             "unmatched": base_unmatched[-50:],
         }
         _save_store(root_path, store)
+        _sync_proposals_to_db(store_root, user_id, base_proposals)
 
     if noise_to_mark or raw_payload:
         mark_messages_processed(root_path, noise_to_mark)
@@ -732,9 +783,12 @@ def approve_proposal(
     proposal_id: str,
     *,
     submitted_date: str = "",
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
 ) -> dict[str, Any]:
     """Approve one pending proposal and write tracker + ``outcome.md`` per Step 7a."""
     root_path = Path(root)
+    store_root = Path(db_root or root)
     with _LOCK:
         store = load_store(root_path)
         target = next(
@@ -836,6 +890,7 @@ def approve_proposal(
         if previous_status == "drafted":
             target["date_change"] = effective_date
         _save_store(root_path, store)
+        _sync_proposals_to_db(store_root, user_id, [target])
         msg_id = str(target.get("message_id") or "").strip()
 
     if msg_id:
@@ -845,9 +900,16 @@ def approve_proposal(
     return dict(target)
 
 
-def skip_proposal(root: Path, proposal_id: str) -> dict[str, Any]:
+def skip_proposal(
+    root: Path,
+    proposal_id: str,
+    *,
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
+) -> dict[str, Any]:
     """Skip a proposal without modifying tracker or ``outcome.md``; mark message processed."""
     root_path = Path(root)
+    store_root = Path(db_root or root)
     with _LOCK:
         store = load_store(root_path)
         target = next(
@@ -863,6 +925,7 @@ def skip_proposal(root: Path, proposal_id: str) -> dict[str, Any]:
         target["status"] = "skipped"
         target["resolved_at"] = _utc_now()
         _save_store(root_path, store)
+        _sync_proposals_to_db(store_root, user_id, [target])
         msg_id = str(target.get("message_id") or "").strip()
 
     mark_messages_processed(root_path, [msg_id] if msg_id else [])

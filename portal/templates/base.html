@@ -64,19 +64,22 @@
       </div>
       <div class="topbar-actions">
         {% if authenticated %}
+        {% set display_name = request.session.get('user_name') or 'Administrator' %}
+        {% set display_email = request.session.get('user_email') or 'Portal pribadi' %}
         <div class="user-menu" data-user-menu>
-          <button class="user-chip" id="user-chip" type="button" data-user-menu-toggle aria-haspopup="true" aria-expanded="false" aria-controls="user-menu" aria-label="Menu pengguna Administrator">
-            <span class="user-avatar" aria-hidden="true">A</span>
-            <span class="user-chip-label">Administrator</span>
+          <button class="user-chip" id="user-chip" type="button" data-user-menu-toggle aria-haspopup="true" aria-expanded="false" aria-controls="user-menu" aria-label="Menu pengguna {{ display_name }}">
+            <span class="user-avatar" aria-hidden="true">{{ display_name[:1]|upper }}</span>
+            <span class="user-chip-label">{{ display_name }}</span>
             <svg class="user-chip-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div class="user-menu-panel" hidden>
             <div class="user-menu-head">
-              <p class="user-menu-name">Administrator</p>
-              <p class="user-menu-caption">Portal pribadi</p>
+              <p class="user-menu-name">{{ display_name }}</p>
+              <p class="user-menu-caption">{{ display_email }}</p>
             </div>
             <div class="user-menu-list" id="user-menu" role="menu" aria-labelledby="user-chip">
               <a class="user-menu-item" role="menuitem" tabindex="-1" href="/settings#profil">Profil saya</a>
+              <a class="user-menu-item" role="menuitem" tabindex="-1" href="/profile">Data &amp; Kriteria</a>
               <a class="user-menu-item" role="menuitem" tabindex="-1" href="/settings">Pengaturan</a>
               <hr class="user-menu-sep">
               <a class="user-menu-item user-menu-item--danger" role="menuitem" tabindex="-1" href="/logout">Keluar</a>

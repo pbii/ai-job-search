@@ -13,7 +13,7 @@ from jobsearch import deterministic, finalize, workflow_state
 from jobsearch.cli import execute_agent_command
 from jobsearch.errors import JobSearchError
 
-from . import approvals, gmail_proposals, notifier
+from . import approvals, gmail_proposals, notifier, saas_db
 from .errors import PortalError
 
 REPORT_PATH = "reports/application-dashboard.html"
@@ -103,10 +103,54 @@ def _seen_count(root: Path) -> int:
     return len(seen) if isinstance(seen, dict) else 0
 
 
+def _tenant_meta(state: Any) -> tuple[str, Path]:
+    user_id = str(getattr(state, "user_id", "") or saas_db.OWNER_USER_ID)
+    owner_root = Path(getattr(state, "owner_root", None) or state.root)
+    return user_id, owner_root
+
+
+def _sync_seen_to_db(root: Path, owner_root: Path, user_id: str) -> None:
+    if saas_db.get_user(owner_root, user_id) is None:
+        return
+    try:
+        _, seen = workflow_state.load_state(Path(root))
+    except JobSearchError:
+        return
+    if not isinstance(seen, dict):
+        return
+    for key, entry in seen.items():
+        if isinstance(key, str) and isinstance(entry, dict):
+            saas_db.upsert_scraped_job(owner_root, user_id, key, entry)
+
+
+def _criteria_extra(owner_root: Path, user_id: str) -> list[str]:
+    if saas_db.get_user(owner_root, user_id) is None:
+        return []
+    criteria = saas_db.get_criteria(owner_root, user_id)
+    roles = ", ".join(criteria.get("roles") or [])
+    skills = ", ".join(criteria.get("skills") or [])
+    locations = ", ".join(criteria.get("locations") or [])
+    parts = [
+        f"Kriteria user ({criteria.get('preset_name', 'Custom')}):",
+        f"role={roles}",
+        f"skills={skills}",
+        f"locations={locations}",
+        f"remote_only={criteria.get('remote_only', True)}",
+        f"level={criteria.get('experience_level', 'junior/mid')}",
+        f"type={criteria.get('employment_type', 'full-time')}",
+        f"fresh_days={criteria.get('fresh_days', 14)}",
+    ]
+    if criteria.get("min_salary"):
+        parts.append(f"min_salary={criteria['min_salary']}")
+    return ["; ".join(parts)]
+
+
 def run_scrape(state: Any, log) -> dict:
+    user_id, owner_root = _tenant_meta(state)
     before = _seen_count(state.root)
-    execution = _execute("scrape", [], state, log)
+    execution = _execute("scrape", _criteria_extra(owner_root, user_id), state, log)
     after = _seen_count(state.root)
+    _sync_seen_to_db(state.root, owner_root, user_id)
     return {
         "summary": _summary(execution),
         "new_jobs": max(0, after - before),
@@ -114,11 +158,14 @@ def run_scrape(state: Any, log) -> dict:
 
 
 def run_rank(state: Any, log) -> dict:
+    user_id, owner_root = _tenant_meta(state)
     execution = _execute("rank", [], state, log)
+    _sync_seen_to_db(state.root, owner_root, user_id)
     return {"summary": _summary(execution)}
 
 
 def run_apply(state: Any, url: str, log, *, revision_note: str = "") -> dict:
+    user_id, owner_root = _tenant_meta(state)
     extra = [url]
     if revision_note:
         extra.append(f"Catatan revisi pengguna: {revision_note}")
@@ -172,6 +219,8 @@ def run_apply(state: Any, url: str, log, *, revision_note: str = "") -> dict:
                 cover_letter_file=str(args.get("cover_letter_file") or ""),
                 fit_rating=args.get("fit_rating"),
                 tailoring_decisions=decisions,
+                user_id=user_id,
+                db_root=owner_root,
             )
             try:
                 notifier.notify_draft_ready(
@@ -179,6 +228,8 @@ def run_apply(state: Any, url: str, log, *, revision_note: str = "") -> dict:
                     getattr(state, "config_path", None),
                     draft,
                     portal_url=getattr(state, "portal_url", None),
+                    user_id=user_id,
+                    db_root=owner_root,
                 )
             except Exception:  # noqa: BLE001 - notification failure must never break apply
                 pass
@@ -191,6 +242,8 @@ def run_apply(state: Any, url: str, log, *, revision_note: str = "") -> dict:
                 company=company,
                 role=role,
                 url=source_url,
+                user_id=user_id,
+                db_root=owner_root,
             )
             result["approval_status"] = "skipped"
             if skipped is not None:
@@ -333,10 +386,16 @@ def run_add_template(
 
 
 def run_sync(state: Any, command: str, log) -> dict:
+    user_id, owner_root = _tenant_meta(state)
     if command == "gmail-sync":
         before = gmail_proposals.load_store(state.root)
         execution = _execute(command, [], state, log)
-        ingest = gmail_proposals.ingest_proposals(state.root, previous=before)
+        ingest = gmail_proposals.ingest_proposals(
+            state.root,
+            previous=before,
+            user_id=user_id,
+            db_root=owner_root,
+        )
         if ingest["new_proposals"]:
             try:
                 notifier.notify_gmail_proposals(
@@ -344,6 +403,8 @@ def run_sync(state: Any, command: str, log) -> dict:
                     getattr(state, "config_path", None),
                     proposals=ingest["new_proposals"],
                     portal_url=getattr(state, "portal_url", None),
+                    user_id=user_id,
+                    db_root=owner_root,
                 )
             except Exception:  # noqa: BLE001 - notification error must not fail gmail-sync
                 pass

@@ -23,6 +23,8 @@ from typing import Any
 from jobsearch import config as config_module
 from jobsearch.errors import ConfigError
 
+from . import saas_db
+
 logger = logging.getLogger("portal.notifier")
 
 STATE_RELATIVE_PATH = Path("job_scraper") / "notifications_sent.json"
@@ -152,6 +154,8 @@ def _dispatch(
     event_key: str,
     subject: str,
     body: str,
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
 ) -> dict[str, Any]:
     try:
         cfg = config_module.load(config_path)
@@ -159,10 +163,19 @@ def _dispatch(
         logger.warning("Notifikasi dilewati (konfigurasi tidak valid): %s", _clean_text(exc))
         return {"sent": False, "reason": "config_error"}
 
-    if not getattr(cfg.notifications, toggle_name, False):
+    uid = saas_db.validate_user_id(user_id)
+    store_root = Path(db_root or root)
+    if uid != saas_db.OWNER_USER_ID and saas_db.db_path(store_root).is_file():
+        user_cfg = saas_db.get_user_settings(store_root, uid)
+        enabled = bool(user_cfg.get(toggle_name, False))
+        recipient = _clean_header(user_cfg.get("notify_recipient_email") or "")
+    else:
+        enabled = bool(getattr(cfg.notifications, toggle_name, False))
+        recipient = _clean_header(cfg.notifications.recipient_email)
+
+    if not enabled:
         return {"sent": False, "reason": "disabled"}
 
-    recipient = _clean_header(cfg.notifications.recipient_email)
     if not recipient or not _EMAIL_RE.fullmatch(recipient):
         return {"sent": False, "reason": "missing_recipient"}
 
@@ -194,6 +207,17 @@ def _dispatch(
             _save_sent(Path(root), sent)
         except OSError as exc:
             logger.warning("Gagal mencatat status notifikasi terkirim: %s", _clean_text(exc))
+        if saas_db.get_user(store_root, uid) is None and uid == saas_db.OWNER_USER_ID:
+            saas_db.ensure_owner(store_root, password="direct-unit-test-placeholder")
+        if saas_db.get_user(store_root, uid) is not None:
+            saas_db.record_notification(
+                store_root,
+                uid,
+                event_key=event_key,
+                toggle_name=toggle_name,
+                recipient_email=recipient,
+                subject=subject,
+            )
         return {"sent": True, "event_key": event_key}
 
 
@@ -214,6 +238,8 @@ def notify_new_jobs(
     new_jobs: list[dict[str, Any]] | None = None,
     finished_at: str,
     portal_url: str | None = None,
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
 ) -> dict[str, Any]:
     """Notify the owner when scheduled scraping discovers new job postings."""
     if new_count <= 0:
@@ -248,6 +274,8 @@ def notify_new_jobs(
         event_key=event_key,
         subject=subject,
         body="\n".join(lines),
+        user_id=user_id,
+        db_root=db_root,
     )
 
 
@@ -257,6 +285,8 @@ def notify_draft_ready(
     draft: dict[str, Any],
     *,
     portal_url: str | None = None,
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
 ) -> dict[str, Any]:
     """Notify the owner when an apply run creates a drafted application for review."""
     if not isinstance(draft, dict) or draft.get("status") != "drafted":
@@ -296,6 +326,8 @@ def notify_draft_ready(
         event_key=event_key,
         subject=subject,
         body="\n".join(lines),
+        user_id=user_id,
+        db_root=db_root,
     )
 
 
@@ -307,6 +339,8 @@ def notify_scrape_error(
     summary: str,
     finished_at: str,
     portal_url: str | None = None,
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
 ) -> dict[str, Any]:
     """Notify the owner when scheduled scraping fails or hits rate limits."""
     if status not in {"error", "rate_limited"}:
@@ -328,6 +362,8 @@ def notify_scrape_error(
         event_key=event_key,
         subject=subject,
         body="\n".join(lines),
+        user_id=user_id,
+        db_root=db_root,
     )
 
 
@@ -337,6 +373,8 @@ def notify_gmail_proposals(
     *,
     proposals: list[dict[str, Any]],
     portal_url: str | None = None,
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
 ) -> dict[str, Any]:
     """Notify the owner when Gmail sync finds new status-update proposals."""
     items = [item for item in (proposals or []) if isinstance(item, dict)]
@@ -377,4 +415,6 @@ def notify_gmail_proposals(
         event_key=event_key,
         subject=subject,
         body="\n".join(lines),
+        user_id=user_id,
+        db_root=db_root,
     )

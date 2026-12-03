@@ -1,0 +1,1757 @@
+"""Multi-user SQLite store and per-tenant data isolation for the SaaS portal.
+
+All tenant-owned tables carry a ``user_id`` column referencing ``users(id)``
+with ``ON DELETE CASCADE``. Queries are strictly scoped by ``user_id`` so one
+user can never read or mutate another user's profile, search criteria, scraped
+jobs, applications, documents, notifications, Gmail proposals, extension tokens,
+settings, or job logs.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import shutil
+import sqlite3
+import threading
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterator
+
+from . import profile_parser
+
+OWNER_USER_ID = "user-1"
+DEFAULT_OWNER_EMAIL = "owner@local.invalid"
+DEFAULT_OWNER_NAME = "Administrator"
+DB_RELATIVE_PATH = Path("job_scraper") / "saas.db"
+
+SCRYPT_N = 2**14
+SCRYPT_R = 8
+SCRYPT_P = 1
+SCRYPT_DKLEN = 64
+
+_EMAIL_RE = re.compile(r"^[^@\s\r\n]+@[^@\s\r\n]+\.[^@\s\r\n]+$")
+_USER_ID_RE = re.compile(r"^user-(?:1|[0-9a-f]{16})$")
+
+_LOCK = threading.RLock()
+
+DEFAULT_CRITERIA_PRESET: dict[str, Any] = {
+    "preset_name": "Remote ASEAN (junior/mid)",
+    "roles": ["Backend Engineer", "Software Engineer", "Full-Stack Developer"],
+    "skills": ["Python", "Java", "Node.js", "PostgreSQL", "Docker"],
+    "locations": [
+        "Indonesia",
+        "Singapore",
+        "Malaysia",
+        "Thailand",
+        "Vietnam",
+        "Philippines",
+        "ASEAN",
+        "Remote APAC",
+        "Worldwide",
+    ],
+    "remote_only": True,
+    "min_salary": "",
+    "experience_level": "junior/mid",
+    "employment_type": "full-time",
+    "fresh_days": 14,
+}
+
+VALID_EXPERIENCE_LEVELS = ("junior", "mid", "junior/mid", "senior")
+VALID_EMPLOYMENT_TYPES = ("full-time", "contract", "both")
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def db_path(root: Path) -> Path:
+    return Path(root) / DB_RELATIVE_PATH
+
+
+def validate_user_id(user_id: str) -> str:
+    cleaned = str(user_id or "").strip()
+    if not _USER_ID_RE.fullmatch(cleaned):
+        raise ValueError("user_id tidak valid.")
+    return cleaned
+
+
+def normalize_email(email: str) -> str:
+    return " ".join(str(email or "").split()).strip().lower()
+
+
+def validate_email(email: str) -> str:
+    cleaned = normalize_email(email)
+    if not cleaned or len(cleaned) > 254 or not _EMAIL_RE.fullmatch(cleaned):
+        raise ValueError("Format email tidak valid.")
+    return cleaned
+
+
+def hash_password_scrypt(password: str, salt: bytes | None = None) -> str:
+    if not isinstance(password, str) or not password.strip():
+        raise ValueError("Password tidak boleh kosong.")
+    salt_bytes = salt or secrets.token_bytes(16)
+    digest = hashlib.scrypt(
+        password.encode("utf-8"),
+        salt=salt_bytes,
+        n=SCRYPT_N,
+        r=SCRYPT_R,
+        p=SCRYPT_P,
+        dklen=SCRYPT_DKLEN,
+    )
+    return f"scrypt${SCRYPT_N}${SCRYPT_R}${SCRYPT_P}${salt_bytes.hex()}${digest.hex()}"
+
+
+def verify_password_scrypt(password: str, stored_hash: str) -> bool:
+    if not isinstance(password, str) or not isinstance(stored_hash, str):
+        return False
+    parts = stored_hash.split("$")
+    if len(parts) != 6 or parts[0] != "scrypt":
+        return False
+    try:
+        n_val = int(parts[1])
+        r_val = int(parts[2])
+        p_val = int(parts[3])
+        salt = bytes.fromhex(parts[4])
+        expected = bytes.fromhex(parts[5])
+    except ValueError:
+        return False
+    try:
+        actual = hashlib.scrypt(
+            password.encode("utf-8"),
+            salt=salt,
+            n=n_val,
+            r=r_val,
+            p=p_val,
+            dklen=len(expected),
+        )
+    except (ValueError, TypeError):
+        return False
+    return hmac.compare_digest(actual, expected)
+
+
+@contextmanager
+def _connect(root: Path) -> Iterator[sqlite3.Connection]:
+    path = db_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _LOCK:
+        conn = sqlite3.connect(str(path), timeout=30.0)
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("PRAGMA foreign_keys = ON")
+            _ensure_schema(conn)
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        if os.name != "nt" and path.exists():
+            try:
+                os.chmod(path, 0o600)
+            except OSError:
+                pass
+
+
+def _ensure_schema(conn: sqlite3.Connection) -> None:
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id TEXT PRIMARY KEY,
+            email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            name TEXT NOT NULL DEFAULT '',
+            password_hash TEXT NOT NULL,
+            is_owner INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS profiles (
+            user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            version INTEGER NOT NULL DEFAULT 1,
+            name TEXT NOT NULL DEFAULT '',
+            email TEXT NOT NULL DEFAULT '',
+            phone TEXT NOT NULL DEFAULT '',
+            location TEXT NOT NULL DEFAULT '',
+            summary TEXT NOT NULL DEFAULT '',
+            experience_json TEXT NOT NULL DEFAULT '[]',
+            education_json TEXT NOT NULL DEFAULT '[]',
+            skills_json TEXT NOT NULL DEFAULT '[]',
+            languages_json TEXT NOT NULL DEFAULT '[]',
+            salary_expectation TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT '',
+            constraints TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS search_criteria (
+            user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            preset_name TEXT NOT NULL DEFAULT 'Remote ASEAN (junior/mid)',
+            roles_json TEXT NOT NULL DEFAULT '[]',
+            skills_json TEXT NOT NULL DEFAULT '[]',
+            locations_json TEXT NOT NULL DEFAULT '[]',
+            remote_only INTEGER NOT NULL DEFAULT 1,
+            min_salary TEXT NOT NULL DEFAULT '',
+            experience_level TEXT NOT NULL DEFAULT 'junior/mid',
+            employment_type TEXT NOT NULL DEFAULT 'full-time',
+            fresh_days INTEGER NOT NULL DEFAULT 14,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS scraped_jobs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            job_key TEXT NOT NULL,
+            url TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL DEFAULT '',
+            company TEXT NOT NULL DEFAULT '',
+            location TEXT NOT NULL DEFAULT '',
+            posted_date TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'new',
+            rank_score REAL,
+            rank_verdict TEXT NOT NULL DEFAULT '',
+            score_shortlisted INTEGER NOT NULL DEFAULT 0,
+            score_weights_json TEXT NOT NULL DEFAULT '{}',
+            score_reasons_json TEXT NOT NULL DEFAULT '{}',
+            guard TEXT NOT NULL DEFAULT '',
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(user_id, job_key)
+        );
+        CREATE INDEX IF NOT EXISTS idx_scraped_jobs_user ON scraped_jobs(user_id);
+
+        CREATE TABLE IF NOT EXISTS applications (
+            id TEXT NOT NULL,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            company TEXT NOT NULL,
+            role TEXT NOT NULL,
+            url TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'drafted',
+            tracker_status TEXT NOT NULL DEFAULT '',
+            cv_file TEXT NOT NULL DEFAULT '',
+            cover_letter_file TEXT NOT NULL DEFAULT '',
+            fit_rating TEXT,
+            tailoring_decisions_json TEXT NOT NULL DEFAULT '[]',
+            revision_note TEXT NOT NULL DEFAULT '',
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            approved_at TEXT,
+            applied_at TEXT,
+            skipped_at TEXT,
+            PRIMARY KEY (user_id, id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_applications_user ON applications(user_id);
+
+        CREATE TABLE IF NOT EXISTS documents (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            app_id TEXT NOT NULL DEFAULT '',
+            doc_type TEXT NOT NULL,
+            file_path TEXT NOT NULL,
+            profile_version INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            UNIQUE(user_id, file_path)
+        );
+        CREATE INDEX IF NOT EXISTS idx_documents_user ON documents(user_id);
+
+        CREATE TABLE IF NOT EXISTS notifications (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            event_key TEXT NOT NULL,
+            toggle_name TEXT NOT NULL DEFAULT '',
+            recipient_email TEXT NOT NULL DEFAULT '',
+            subject TEXT NOT NULL DEFAULT '',
+            sent_at TEXT NOT NULL,
+            UNIQUE(user_id, event_key)
+        );
+        CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);
+
+        CREATE TABLE IF NOT EXISTS gmail_proposals (
+            id TEXT NOT NULL,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            message_id TEXT NOT NULL DEFAULT '',
+            company TEXT NOT NULL,
+            role TEXT NOT NULL,
+            signal TEXT NOT NULL DEFAULT '',
+            stage TEXT NOT NULL DEFAULT '',
+            current_status TEXT NOT NULL DEFAULT '',
+            proposed_status TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'pending',
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_gmail_proposals_user ON gmail_proposals(user_id);
+
+        CREATE TABLE IF NOT EXISTS extension_tokens (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            label TEXT NOT NULL,
+            prefix TEXT NOT NULL,
+            salt TEXT NOT NULL,
+            hash TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            last_used_at TEXT,
+            revoked_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_extension_tokens_user ON extension_tokens(user_id);
+
+        CREATE TABLE IF NOT EXISTS user_settings (
+            user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            llm_base_url TEXT NOT NULL DEFAULT '',
+            llm_model TEXT NOT NULL DEFAULT '',
+            search_provider TEXT NOT NULL DEFAULT '',
+            scrape_interval_hours INTEGER NOT NULL DEFAULT 3,
+            gmail_sync_enabled INTEGER NOT NULL DEFAULT 0,
+            gmail_sync_interval_hours INTEGER NOT NULL DEFAULT 6,
+            notify_recipient_email TEXT NOT NULL DEFAULT '',
+            notify_new_jobs INTEGER NOT NULL DEFAULT 0,
+            notify_draft_ready INTEGER NOT NULL DEFAULT 0,
+            notify_scrape_error INTEGER NOT NULL DEFAULT 0,
+            notify_gmail_proposals INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS jobs_log (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            status TEXT NOT NULL,
+            started_at TEXT,
+            finished_at TEXT,
+            log_json TEXT NOT NULL DEFAULT '[]',
+            result_json TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_jobs_log_user ON jobs_log(user_id);
+        """
+    )
+
+
+def _json_loads(raw: Any, default: Any) -> Any:
+    if not isinstance(raw, str) or not raw:
+        return default
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        return default
+
+
+def _row_to_user(row: sqlite3.Row | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    return {
+        "id": str(row["id"]),
+        "email": str(row["email"]),
+        "name": str(row["name"]),
+        "is_owner": bool(row["is_owner"]),
+        "created_at": str(row["created_at"]),
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def _extract_email_from_markdown(root: Path) -> str:
+    for rel in (profile_parser.PRIMARY_PROFILE_REL, profile_parser.FALLBACK_PROFILE_REL):
+        path = root / rel
+        if not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        match = re.search(r"\*\*Email:\*\*\s*(\S+)", text)
+        if match:
+            candidate = match.group(1).strip()
+            if "[" not in candidate and _EMAIL_RE.fullmatch(candidate):
+                return candidate
+    return ""
+
+
+def _extract_summary_from_markdown(root: Path) -> str:
+    claude = root / "CLAUDE.md"
+    if claude.is_file():
+        try:
+            text = claude.read_text(encoding="utf-8")
+        except OSError:
+            text = ""
+        match = re.search(r"\*\*LinkedIn headline:\*\*\s*\"?([^\n\"]+)\"?", text)
+        if match:
+            val = match.group(1).strip()
+            if "[" not in val:
+                return val
+    return ""
+
+
+def _profile_seed_from_repo(root: Path) -> dict[str, Any]:
+    parsed = profile_parser.parse_candidate_profile(root)
+    identity = parsed.get("identity") if isinstance(parsed.get("identity"), dict) else {}
+    email = str(identity.get("email") or "").strip() or _extract_email_from_markdown(root)
+    skills_obj = parsed.get("skills") if isinstance(parsed.get("skills"), dict) else {}
+    skills_list = [str(item) for item in (skills_obj.get("all") or []) if str(item).strip()]
+    return {
+        "name": str(identity.get("name") or ""),
+        "email": email,
+        "phone": str(identity.get("phone") or ""),
+        "location": str(identity.get("location") or ""),
+        "summary": _extract_summary_from_markdown(root),
+        "experience": list(parsed.get("experience") or []),
+        "education": list(parsed.get("education") or []),
+        "skills": skills_list,
+        "languages": list(parsed.get("languages") or []),
+        "salary_expectation": str(identity.get("salary_expectation") or ""),
+        "status": str(identity.get("status") or ""),
+        "constraints": str(identity.get("constraints") or ""),
+    }
+
+
+def _insert_default_criteria(conn: sqlite3.Connection, user_id: str, now: str) -> None:
+    preset = DEFAULT_CRITERIA_PRESET
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO search_criteria (
+            user_id, preset_name, roles_json, skills_json, locations_json,
+            remote_only, min_salary, experience_level, employment_type,
+            fresh_days, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            user_id,
+            preset["preset_name"],
+            json.dumps(preset["roles"], ensure_ascii=False),
+            json.dumps(preset["skills"], ensure_ascii=False),
+            json.dumps(preset["locations"], ensure_ascii=False),
+            1 if preset["remote_only"] else 0,
+            preset["min_salary"],
+            preset["experience_level"],
+            preset["employment_type"],
+            int(preset["fresh_days"]),
+            now,
+        ),
+    )
+
+
+def _insert_default_settings(conn: sqlite3.Connection, user_id: str, now: str) -> None:
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO user_settings (user_id, updated_at)
+        VALUES (?, ?)
+        """,
+        (user_id, now),
+    )
+
+
+def ensure_owner(
+    root: Path,
+    *,
+    password: str,
+    email: str | None = None,
+    name: str | None = None,
+) -> dict[str, Any]:
+    """Ensure User #1 (the existing single-user owner) exists and owns legacy data."""
+    owner_email = (
+        normalize_email(email or os.environ.get("JOBSEARCH_PORTAL_OWNER_EMAIL") or DEFAULT_OWNER_EMAIL)
+        or DEFAULT_OWNER_EMAIL
+    )
+    owner_name = (name or "").strip()
+    now = _utc_now()
+    pwd_hash = hash_password_scrypt(password)
+    seed = _profile_seed_from_repo(root)
+    if not owner_name:
+        owner_name = seed["name"] or DEFAULT_OWNER_NAME
+
+    with _connect(root) as conn:
+        existing = conn.execute(
+            "SELECT * FROM users WHERE id = ?", (OWNER_USER_ID,)
+        ).fetchone()
+        if existing is None:
+            conn.execute(
+                """
+                INSERT INTO users (id, email, name, password_hash, is_owner, created_at, updated_at)
+                VALUES (?, ?, ?, ?, 1, ?, ?)
+                """,
+                (OWNER_USER_ID, owner_email, owner_name, pwd_hash, now, now),
+            )
+        else:
+            conn.execute(
+                """
+                UPDATE users
+                SET password_hash = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (pwd_hash, now, OWNER_USER_ID),
+            )
+
+        prof = conn.execute(
+            "SELECT user_id FROM profiles WHERE user_id = ?", (OWNER_USER_ID,)
+        ).fetchone()
+        if prof is None:
+            conn.execute(
+                """
+                INSERT INTO profiles (
+                    user_id, version, name, email, phone, location, summary,
+                    experience_json, education_json, skills_json, languages_json,
+                    salary_expectation, status, constraints, updated_at
+                ) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    OWNER_USER_ID,
+                    seed["name"],
+                    seed["email"],
+                    seed["phone"],
+                    seed["location"],
+                    seed["summary"],
+                    json.dumps(seed["experience"], ensure_ascii=False),
+                    json.dumps(seed["education"], ensure_ascii=False),
+                    json.dumps(seed["skills"], ensure_ascii=False),
+                    json.dumps(seed["languages"], ensure_ascii=False),
+                    seed["salary_expectation"],
+                    seed["status"],
+                    seed["constraints"],
+                    now,
+                ),
+            )
+        _insert_default_criteria(conn, OWNER_USER_ID, now)
+        _insert_default_settings(conn, OWNER_USER_ID, now)
+        user_row = conn.execute(
+            "SELECT * FROM users WHERE id = ?", (OWNER_USER_ID,)
+        ).fetchone()
+
+    sync_owner_files_to_db(root)
+    result = _row_to_user(user_row)
+    assert result is not None
+    return result
+
+
+def sync_owner_files_to_db(root: Path) -> None:
+    """Index existing single-user runtime files at *root* under User #1."""
+    now = _utc_now()
+    with _connect(root) as conn:
+        owner_exists = conn.execute(
+            "SELECT id FROM users WHERE id = ?", (OWNER_USER_ID,)
+        ).fetchone()
+        if owner_exists is None:
+            return
+
+        # 1. seen_jobs.json -> scraped_jobs
+        seen_path = root / "job_scraper" / "seen_jobs.json"
+        if seen_path.is_file():
+            raw = _json_loads(seen_path.read_text(encoding="utf-8", errors="replace"), {})
+            seen = raw.get("seen") if isinstance(raw, dict) and isinstance(raw.get("seen"), dict) else raw
+            if isinstance(seen, dict):
+                for key, entry in seen.items():
+                    if not isinstance(key, str) or not isinstance(entry, dict):
+                        continue
+                    conn.execute(
+                        """
+                        INSERT INTO scraped_jobs (
+                            user_id, job_key, url, title, company, location, posted_date,
+                            status, rank_score, rank_verdict, score_shortlisted,
+                            score_weights_json, score_reasons_json, guard, payload_json,
+                            created_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(user_id, job_key) DO UPDATE SET
+                            url=excluded.url,
+                            title=excluded.title,
+                            company=excluded.company,
+                            location=excluded.location,
+                            posted_date=excluded.posted_date,
+                            status=excluded.status,
+                            rank_score=excluded.rank_score,
+                            rank_verdict=excluded.rank_verdict,
+                            score_shortlisted=excluded.score_shortlisted,
+                            score_weights_json=excluded.score_weights_json,
+                            score_reasons_json=excluded.score_reasons_json,
+                            guard=excluded.guard,
+                            payload_json=excluded.payload_json,
+                            updated_at=excluded.updated_at
+                        """,
+                        (
+                            OWNER_USER_ID,
+                            key,
+                            str(entry.get("url") or ""),
+                            str(entry.get("title") or ""),
+                            str(entry.get("company") or ""),
+                            str(entry.get("location") or ""),
+                            str(entry.get("posted_date") or ""),
+                            str(entry.get("status") or "new"),
+                            entry.get("rank_score") if isinstance(entry.get("rank_score"), (int, float)) else None,
+                            str(entry.get("rank_verdict") or ""),
+                            1 if entry.get("score_shortlisted") else 0,
+                            json.dumps(entry.get("score_weights") or {}, ensure_ascii=False),
+                            json.dumps(entry.get("score_reasons") or {}, ensure_ascii=False),
+                            str(entry.get("guard") or ""),
+                            json.dumps(entry, ensure_ascii=False),
+                            str(entry.get("first_seen") or now),
+                            now,
+                        ),
+                    )
+
+        # 2. apply_approvals.json -> applications + documents
+        approvals_path = root / "job_scraper" / "apply_approvals.json"
+        if approvals_path.is_file():
+            raw = _json_loads(approvals_path.read_text(encoding="utf-8", errors="replace"), {})
+            apps = raw.get("applications") if isinstance(raw, dict) else None
+            if isinstance(apps, dict):
+                for app_id, entry in apps.items():
+                    if not isinstance(app_id, str) or not isinstance(entry, dict):
+                        continue
+                    conn.execute(
+                        """
+                        INSERT INTO applications (
+                            id, user_id, company, role, url, status, cv_file,
+                            cover_letter_file, fit_rating, tailoring_decisions_json,
+                            revision_note, created_at, updated_at, approved_at,
+                            applied_at, skipped_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(user_id, id) DO UPDATE SET
+                            company=excluded.company,
+                            role=excluded.role,
+                            url=excluded.url,
+                            status=excluded.status,
+                            cv_file=excluded.cv_file,
+                            cover_letter_file=excluded.cover_letter_file,
+                            fit_rating=excluded.fit_rating,
+                            tailoring_decisions_json=excluded.tailoring_decisions_json,
+                            revision_note=excluded.revision_note,
+                            updated_at=excluded.updated_at,
+                            approved_at=excluded.approved_at,
+                            applied_at=excluded.applied_at,
+                            skipped_at=excluded.skipped_at
+                        """,
+                        (
+                            app_id,
+                            OWNER_USER_ID,
+                            str(entry.get("company") or ""),
+                            str(entry.get("role") or ""),
+                            str(entry.get("url") or ""),
+                            str(entry.get("status") or "drafted"),
+                            str(entry.get("cv_file") or ""),
+                            str(entry.get("cover_letter_file") or ""),
+                            None if entry.get("fit_rating") is None else str(entry.get("fit_rating")),
+                            json.dumps(entry.get("tailoring_decisions") or [], ensure_ascii=False),
+                            str(entry.get("revision_note") or ""),
+                            str(entry.get("created_at") or now),
+                            str(entry.get("updated_at") or now),
+                            entry.get("approved_at"),
+                            entry.get("applied_at"),
+                            entry.get("skipped_at"),
+                        ),
+                    )
+                    for doc_type, rel_file in (
+                        ("cv", str(entry.get("cv_file") or "").strip()),
+                        ("cover_letter", str(entry.get("cover_letter_file") or "").strip()),
+                    ):
+                        if rel_file:
+                            conn.execute(
+                                """
+                                INSERT OR IGNORE INTO documents (
+                                    user_id, app_id, doc_type, file_path, profile_version, created_at
+                                ) VALUES (?, ?, ?, ?, 1, ?)
+                                """,
+                                (OWNER_USER_ID, app_id, doc_type, rel_file, now),
+                            )
+
+        # 3. gmail_sync/proposals.json -> gmail_proposals
+        proposals_path = root / "gmail_sync" / "proposals.json"
+        if proposals_path.is_file():
+            raw = _json_loads(proposals_path.read_text(encoding="utf-8", errors="replace"), {})
+            items = raw.get("proposals") if isinstance(raw, dict) else None
+            if isinstance(items, list):
+                for idx, item in enumerate(items):
+                    if not isinstance(item, dict):
+                        continue
+                    pid = str(item.get("id") or f"prop-{idx}")
+                    conn.execute(
+                        """
+                        INSERT INTO gmail_proposals (
+                            id, user_id, message_id, company, role, signal, stage,
+                            current_status, proposed_status, status, payload_json,
+                            created_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(user_id, id) DO UPDATE SET
+                            status=excluded.status,
+                            payload_json=excluded.payload_json,
+                            updated_at=excluded.updated_at
+                        """,
+                        (
+                            pid,
+                            OWNER_USER_ID,
+                            str(item.get("message_id") or ""),
+                            str(item.get("company") or ""),
+                            str(item.get("role") or ""),
+                            str(item.get("signal") or ""),
+                            str(item.get("stage") or ""),
+                            str(item.get("current_status") or ""),
+                            str(item.get("proposed_status") or ""),
+                            str(item.get("status") or "pending"),
+                            json.dumps(item, ensure_ascii=False),
+                            str(item.get("created_at") or now),
+                            now,
+                        ),
+                    )
+
+        # 4. notifications_sent.json -> notifications
+        notif_path = root / "job_scraper" / "notifications_sent.json"
+        if notif_path.is_file():
+            raw = _json_loads(notif_path.read_text(encoding="utf-8", errors="replace"), {})
+            sent = raw.get("sent") if isinstance(raw, dict) else None
+            if isinstance(sent, dict):
+                for event_key, sent_at in sent.items():
+                    if isinstance(event_key, str) and event_key:
+                        conn.execute(
+                            """
+                            INSERT OR IGNORE INTO notifications (
+                                user_id, event_key, sent_at
+                            ) VALUES (?, ?, ?)
+                            """,
+                            (OWNER_USER_ID, event_key, str(sent_at or now)),
+                        )
+
+        # 5. extension_tokens.json -> extension_tokens
+        tok_path = root / "job_scraper" / "extension_tokens.json"
+        if tok_path.is_file():
+            raw = _json_loads(tok_path.read_text(encoding="utf-8", errors="replace"), {})
+            items = raw.get("tokens") if isinstance(raw, dict) else None
+            if isinstance(items, list):
+                for item in items:
+                    if not isinstance(item, dict) or not item.get("id"):
+                        continue
+                    conn.execute(
+                        """
+                        INSERT INTO extension_tokens (
+                            id, user_id, label, prefix, salt, hash, created_at,
+                            last_used_at, revoked_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(id) DO UPDATE SET
+                            last_used_at=COALESCE(excluded.last_used_at, extension_tokens.last_used_at),
+                            revoked_at=COALESCE(excluded.revoked_at, extension_tokens.revoked_at)
+                        """,
+                        (
+                            str(item["id"]),
+                            OWNER_USER_ID,
+                            str(item.get("label") or "Browser Extension"),
+                            str(item.get("prefix") or "js_ext_"),
+                            str(item.get("salt") or ""),
+                            str(item.get("hash") or ""),
+                            str(item.get("created_at") or now),
+                            item.get("last_used_at"),
+                            item.get("revoked_at"),
+                        ),
+                    )
+
+
+def register_user(
+    root: Path,
+    *,
+    email: str,
+    password: str,
+    name: str = "",
+) -> dict[str, Any]:
+    """Register a new user with an empty profile and the default ASEAN remote preset."""
+    cleaned_email = validate_email(email)
+    if not isinstance(password, str) or len(password.strip()) < 8:
+        raise ValueError("Kata sandi minimal 8 karakter.")
+    cleaned_name = " ".join(str(name or "").split())[:120]
+    if not cleaned_name:
+        cleaned_name = cleaned_email.split("@", 1)[0]
+    pwd_hash = hash_password_scrypt(password)
+    user_id = f"user-{secrets.token_hex(8)}"
+    now = _utc_now()
+
+    with _connect(root) as conn:
+        dup = conn.execute(
+            "SELECT id FROM users WHERE email = ? COLLATE NOCASE", (cleaned_email,)
+        ).fetchone()
+        if dup is not None:
+            raise ValueError("Email sudah terdaftar.")
+        conn.execute(
+            """
+            INSERT INTO users (id, email, name, password_hash, is_owner, created_at, updated_at)
+            VALUES (?, ?, ?, ?, 0, ?, ?)
+            """,
+            (user_id, cleaned_email, cleaned_name, pwd_hash, now, now),
+        )
+        # New registered users always start with an EMPTY profile (not Budi Santoso).
+        conn.execute(
+            """
+            INSERT INTO profiles (
+                user_id, version, name, email, phone, location, summary,
+                experience_json, education_json, skills_json, languages_json,
+                salary_expectation, status, constraints, updated_at
+            ) VALUES (?, 1, '', '', '', '', '', '[]', '[]', '[]', '[]', '', '', '', ?)
+            """,
+            (user_id, now),
+        )
+        _insert_default_criteria(conn, user_id, now)
+        _insert_default_settings(conn, user_id, now)
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+
+    result = _row_to_user(row)
+    assert result is not None
+    return result
+
+
+def authenticate_user(
+    root: Path,
+    *,
+    password: str,
+    email: str = "",
+) -> dict[str, Any] | None:
+    """Authenticate by email+password, or owner password when email is omitted."""
+    cleaned_email = normalize_email(email)
+    with _connect(root) as conn:
+        if cleaned_email:
+            row = conn.execute(
+                "SELECT * FROM users WHERE email = ? COLLATE NOCASE", (cleaned_email,)
+            ).fetchone()
+        else:
+            row = conn.execute(
+                "SELECT * FROM users WHERE id = ?", (OWNER_USER_ID,)
+            ).fetchone()
+    if row is None:
+        return None
+    if not verify_password_scrypt(password, str(row["password_hash"])):
+        return None
+    return _row_to_user(row)
+
+
+def get_user(root: Path, user_id: str) -> dict[str, Any] | None:
+    try:
+        uid = validate_user_id(user_id)
+    except ValueError:
+        return None
+    with _connect(root) as conn:
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+    return _row_to_user(row)
+
+
+def list_users(root: Path) -> list[dict[str, Any]]:
+    with _connect(root) as conn:
+        rows = conn.execute("SELECT * FROM users ORDER BY created_at ASC").fetchall()
+    return [item for row in rows if (item := _row_to_user(row)) is not None]
+
+
+def get_profile(root: Path, user_id: str) -> dict[str, Any]:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        row = conn.execute(
+            "SELECT * FROM profiles WHERE user_id = ?", (uid,)
+        ).fetchone()
+    if row is None:
+        return {
+            "user_id": uid,
+            "version": 1,
+            "name": "",
+            "email": "",
+            "phone": "",
+            "location": "",
+            "summary": "",
+            "experience": [],
+            "education": [],
+            "skills": [],
+            "languages": [],
+            "salary_expectation": "",
+            "status": "",
+            "constraints": "",
+            "updated_at": None,
+        }
+    return {
+        "user_id": str(row["user_id"]),
+        "version": int(row["version"]),
+        "name": str(row["name"]),
+        "email": str(row["email"]),
+        "phone": str(row["phone"]),
+        "location": str(row["location"]),
+        "summary": str(row["summary"]),
+        "experience": _json_loads(row["experience_json"], []),
+        "education": _json_loads(row["education_json"], []),
+        "skills": _json_loads(row["skills_json"], []),
+        "languages": _json_loads(row["languages_json"], []),
+        "salary_expectation": str(row["salary_expectation"]),
+        "status": str(row["status"]),
+        "constraints": str(row["constraints"]),
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def _clean_text_list(raw: Any, *, max_items: int = 40, max_len: int = 120) -> list[str]:
+    if isinstance(raw, str):
+        items = [part.strip() for part in re.split(r"[\n,;]+", raw) if part.strip()]
+    elif isinstance(raw, list):
+        items = [str(part).strip() for part in raw if str(part).strip()]
+    else:
+        items = []
+    seen: set[str] = set()
+    cleaned: list[str] = []
+    for item in items:
+        norm = " ".join(item.split())[:max_len]
+        if norm and norm.casefold() not in seen:
+            seen.add(norm.casefold())
+            cleaned.append(norm)
+        if len(cleaned) >= max_items:
+            break
+    return cleaned
+
+
+def _normalize_languages(raw: Any) -> list[dict[str, str]]:
+    if isinstance(raw, str):
+        result: list[dict[str, str]] = []
+        for line in raw.splitlines():
+            cleaned = line.strip()
+            if not cleaned:
+                continue
+            if ":" in cleaned:
+                lang, level = cleaned.split(":", 1)
+            elif "-" in cleaned:
+                lang, level = cleaned.split("-", 1)
+            else:
+                lang, level = cleaned, "Conversational"
+            if lang.strip():
+                result.append(
+                    {"language": lang.strip()[:80], "level": level.strip()[:80] or "Fluent"}
+                )
+        return result[:20]
+    if isinstance(raw, list):
+        result = []
+        for item in raw:
+            if isinstance(item, dict):
+                lang = str(item.get("language") or "").strip()[:80]
+                level = str(item.get("level") or "").strip()[:80] or "Fluent"
+                if lang:
+                    entry = {"language": lang, "level": level}
+                    notes = str(item.get("notes") or "").strip()[:120]
+                    if notes:
+                        entry["notes"] = notes
+                    result.append(entry)
+        return result[:20]
+    return []
+
+
+def _normalize_entries(raw: Any, *, fields: tuple[str, ...]) -> list[Any]:
+    if isinstance(raw, str):
+        return [
+            {"title": line.strip()[:160]}
+            for line in raw.splitlines()
+            if line.strip()
+        ][:20]
+    if isinstance(raw, list):
+        items = []
+        for item in raw[:20]:
+            if isinstance(item, dict):
+                cleaned: dict[str, Any] = {}
+                for field_name in fields:
+                    val = item.get(field_name)
+                    if field_name == "bullets" and isinstance(val, list):
+                        cleaned["bullets"] = [
+                            str(b).strip()[:300] for b in val if str(b).strip()
+                        ][:10]
+                    elif val is not None and str(val).strip():
+                        cleaned[field_name] = str(val).strip()[:240]
+                if cleaned:
+                    items.append(cleaned)
+        return items
+    return []
+
+
+def update_profile(root: Path, user_id: str, data: dict[str, Any]) -> dict[str, Any]:
+    """Update a user's structured profile and increment its version."""
+    uid = validate_user_id(user_id)
+    now = _utc_now()
+    current = get_profile(root, uid)
+
+    name = str(data.get("name", current["name"]) or "").strip()[:160]
+    email = str(data.get("email", current["email"]) or "").strip()[:254]
+    phone = str(data.get("phone", current["phone"]) or "").strip()[:60]
+    location = str(data.get("location", current["location"]) or "").strip()[:160]
+    summary = str(data.get("summary", current["summary"]) or "").strip()[:1500]
+    salary_expectation = str(
+        data.get("salary_expectation", current["salary_expectation"]) or ""
+    ).strip()[:120]
+    status = str(data.get("status", current["status"]) or "").strip()[:160]
+    constraints = str(data.get("constraints", current["constraints"]) or "").strip()[:240]
+
+    experience = (
+        _normalize_entries(
+            data["experience"],
+            fields=("title", "company", "period", "location", "bullets"),
+        )
+        if "experience" in data
+        else current["experience"]
+    )
+    education = (
+        _normalize_entries(
+            data["education"],
+            fields=("degree", "period", "institution", "topics"),
+        )
+        if "education" in data
+        else current["education"]
+    )
+    skills = (
+        _clean_text_list(data["skills"], max_items=60, max_len=100)
+        if "skills" in data
+        else current["skills"]
+    )
+    languages = (
+        _normalize_languages(data["languages"])
+        if "languages" in data
+        else current["languages"]
+    )
+
+    new_version = int(current["version"]) + 1
+    with _connect(root) as conn:
+        conn.execute(
+            """
+            INSERT INTO profiles (
+                user_id, version, name, email, phone, location, summary,
+                experience_json, education_json, skills_json, languages_json,
+                salary_expectation, status, constraints, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                version=excluded.version,
+                name=excluded.name,
+                email=excluded.email,
+                phone=excluded.phone,
+                location=excluded.location,
+                summary=excluded.summary,
+                experience_json=excluded.experience_json,
+                education_json=excluded.education_json,
+                skills_json=excluded.skills_json,
+                languages_json=excluded.languages_json,
+                salary_expectation=excluded.salary_expectation,
+                status=excluded.status,
+                constraints=excluded.constraints,
+                updated_at=excluded.updated_at
+            """,
+            (
+                uid,
+                new_version,
+                name,
+                email,
+                phone,
+                location,
+                summary,
+                json.dumps(experience, ensure_ascii=False),
+                json.dumps(education, ensure_ascii=False),
+                json.dumps(skills, ensure_ascii=False),
+                json.dumps(languages, ensure_ascii=False),
+                salary_expectation,
+                status,
+                constraints,
+                now,
+            ),
+        )
+        if name:
+            conn.execute(
+                "UPDATE users SET name = ?, updated_at = ? WHERE id = ?",
+                (name, now, uid),
+            )
+    return get_profile(root, uid)
+
+
+def bump_profile_version(root: Path, user_id: str, *, seed_from_repo: Path | None = None) -> dict[str, Any]:
+    """Increment profile version (e.g. after raw markdown edit) and refresh parsed fields."""
+    uid = validate_user_id(user_id)
+    now = _utc_now()
+    current = get_profile(root, uid)
+    new_version = int(current["version"]) + 1
+    seed = _profile_seed_from_repo(seed_from_repo) if seed_from_repo is not None else None
+    with _connect(root) as conn:
+        if seed is not None:
+            conn.execute(
+                """
+                UPDATE profiles
+                SET version = ?,
+                    name = COALESCE(NULLIF(?, ''), name),
+                    email = COALESCE(NULLIF(?, ''), email),
+                    phone = COALESCE(NULLIF(?, ''), phone),
+                    location = COALESCE(NULLIF(?, ''), location),
+                    summary = COALESCE(NULLIF(?, ''), summary),
+                    experience_json = ?,
+                    education_json = ?,
+                    skills_json = ?,
+                    languages_json = ?,
+                    salary_expectation = COALESCE(NULLIF(?, ''), salary_expectation),
+                    status = COALESCE(NULLIF(?, ''), status),
+                    constraints = COALESCE(NULLIF(?, ''), constraints),
+                    updated_at = ?
+                WHERE user_id = ?
+                """,
+                (
+                    new_version,
+                    seed["name"],
+                    seed["email"],
+                    seed["phone"],
+                    seed["location"],
+                    seed["summary"],
+                    json.dumps(seed["experience"] or current["experience"], ensure_ascii=False),
+                    json.dumps(seed["education"] or current["education"], ensure_ascii=False),
+                    json.dumps(seed["skills"] or current["skills"], ensure_ascii=False),
+                    json.dumps(seed["languages"] or current["languages"], ensure_ascii=False),
+                    seed["salary_expectation"],
+                    seed["status"],
+                    seed["constraints"],
+                    now,
+                    uid,
+                ),
+            )
+        else:
+            conn.execute(
+                "UPDATE profiles SET version = ?, updated_at = ? WHERE user_id = ?",
+                (new_version, now, uid),
+            )
+    return get_profile(root, uid)
+
+
+def render_profile_markdown(profile_data: dict[str, Any]) -> tuple[str, str]:
+    """Render structured profile into ``01-candidate-profile.md`` and ``CLAUDE.md``."""
+    version = int(profile_data.get("version") or 1)
+    name = str(profile_data.get("name") or "").strip()
+    email = str(profile_data.get("email") or "").strip()
+    phone = str(profile_data.get("phone") or "").strip()
+    location = str(profile_data.get("location") or "").strip()
+    summary = str(profile_data.get("summary") or "").strip()
+    salary = str(profile_data.get("salary_expectation") or "").strip()
+    status = str(profile_data.get("status") or "").strip()
+    constraints = str(profile_data.get("constraints") or "").strip()
+    languages = list(profile_data.get("languages") or [])
+    education = list(profile_data.get("education") or [])
+    experience = list(profile_data.get("experience") or [])
+    skills = list(profile_data.get("skills") or [])
+
+    lang_rows = "\n".join(
+        f"| {item.get('language', '')} | {item.get('level', '')} | {item.get('notes', '')} |"
+        for item in languages
+        if item.get("language")
+    )
+    edu_rows = "\n".join(
+        f"| {item.get('degree', '')} | {item.get('period', '')} | {item.get('institution', '')} | {item.get('topics', '')} |"
+        for item in education
+        if item.get("degree") or item.get("institution")
+    )
+
+    exp_blocks: list[str] = []
+    for item in experience:
+        title = str(item.get("title") or "").strip()
+        company = str(item.get("company") or "").strip()
+        period = str(item.get("period") or "").strip()
+        loc = str(item.get("location") or "").strip()
+        heading = title
+        if company:
+            heading = f"{title} - {company}" if title else company
+        if period:
+            heading = f"{heading} ({period})"
+        bullets = "\n".join(f"- {b}" for b in (item.get("bullets") or []))
+        block = f"### {heading}\n"
+        if loc:
+            block += f"{loc}\n"
+        if bullets:
+            block += bullets + "\n"
+        exp_blocks.append(block.strip())
+
+    skills_lines = "\n".join(f"- {s}" for s in skills)
+    exp_text = "\n\n".join(exp_blocks) if exp_blocks else ""
+
+    profile_md = f"""---
+framework_version: 1.1.1
+profile_version: {version}
+---
+
+# Candidate Profile
+
+## Identity
+- **Name:** {name}
+- **Location:** {location}
+- **Phone:** {phone}
+- **Email:** {email}
+- **Status:** {status}
+- **Constraints:** {constraints}
+- **Salary Expectation:** {salary}
+
+### Languages
+
+| Language | Level | Notes |
+|----------|-------|-------|
+{lang_rows}
+
+## Education
+
+| Degree | Period | Institution | Key Topics |
+|--------|--------|-------------|------------|
+{edu_rows}
+
+## Professional Experience
+
+{exp_text}
+
+## Independent Projects
+
+## Technical Skills
+
+### Programming & ML
+{skills_lines}
+
+### Domain Expertise
+
+### Software & Tools
+
+## Publications
+
+## Awards
+
+## References
+"""
+
+    claude_lang_rows = "\n".join(
+        f"  | {item.get('language', '')} | {item.get('level', '')} |"
+        for item in languages
+        if item.get("language")
+    )
+    claude_exp_blocks: list[str] = []
+    for item in experience:
+        title = str(item.get("title") or "").strip()
+        company = str(item.get("company") or "").strip()
+        period = str(item.get("period") or "").strip()
+        loc = str(item.get("location") or "").strip()
+        line = f"- **{title}**"
+        if period:
+            line += f" ({period})"
+        if company:
+            line += f" - **{company}**"
+        if loc:
+            line += f" ({loc})"
+        bullets = "\n".join(f"  - {b}" for b in (item.get("bullets") or []))
+        claude_exp_blocks.append(f"{line}\n{bullets}" if bullets else line)
+
+    claude_md = f"""# Job Application Assistant for {name or 'Candidate'}
+
+<!-- profile_version: {version} -->
+
+## Candidate Profile
+
+### Identity
+- **Name:** {name}
+- **Email:** {email}
+- **Phone:** {phone}
+- **Location:** {location}
+- **Salary Expectation:** {salary}
+- **Status:** {status}
+- **Constraints:** {constraints}
+- **CV language:** English
+- **LinkedIn headline:** "{summary}"
+- **Languages:**
+  | Language | Level |
+  |----------|-------|
+{claude_lang_rows}
+
+### Education
+{chr(10).join(f"- **{item.get('degree', '')}** ({item.get('period', '')}) - {item.get('institution', '')}" for item in education if item.get('degree') or item.get('institution'))}
+
+### Professional Experience
+{chr(10).join(claude_exp_blocks)}
+
+### Technical Skills
+- **Primary:** {', '.join(skills)}
+"""
+    return profile_md, claude_md
+
+
+def get_criteria(root: Path, user_id: str) -> dict[str, Any]:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        row = conn.execute(
+            "SELECT * FROM search_criteria WHERE user_id = ?", (uid,)
+        ).fetchone()
+    if row is None:
+        return dict(DEFAULT_CRITERIA_PRESET, user_id=uid, updated_at=None)
+    return {
+        "user_id": str(row["user_id"]),
+        "preset_name": str(row["preset_name"]),
+        "roles": _json_loads(row["roles_json"], list(DEFAULT_CRITERIA_PRESET["roles"])),
+        "skills": _json_loads(row["skills_json"], list(DEFAULT_CRITERIA_PRESET["skills"])),
+        "locations": _json_loads(
+            row["locations_json"], list(DEFAULT_CRITERIA_PRESET["locations"])
+        ),
+        "remote_only": bool(row["remote_only"]),
+        "min_salary": str(row["min_salary"]),
+        "experience_level": str(row["experience_level"]),
+        "employment_type": str(row["employment_type"]),
+        "fresh_days": int(row["fresh_days"]),
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def update_criteria(root: Path, user_id: str, data: dict[str, Any]) -> dict[str, Any]:
+    """Update a user's search criteria (applies to future scrapes only)."""
+    uid = validate_user_id(user_id)
+    current = get_criteria(root, uid)
+
+    roles = (
+        _clean_text_list(data["roles"], max_items=25, max_len=100)
+        if "roles" in data
+        else current["roles"]
+    )
+    skills = (
+        _clean_text_list(data["skills"], max_items=40, max_len=80)
+        if "skills" in data
+        else current["skills"]
+    )
+    locations = (
+        _clean_text_list(data["locations"], max_items=30, max_len=80)
+        if "locations" in data
+        else current["locations"]
+    )
+
+    raw_remote = data.get("remote_only", current["remote_only"])
+    if isinstance(raw_remote, str):
+        remote_only = raw_remote.strip().lower() in {"1", "true", "yes", "on"}
+    else:
+        remote_only = bool(raw_remote)
+
+    min_salary = str(data.get("min_salary", current["min_salary"]) or "").strip()[:80]
+    exp_level = str(
+        data.get("experience_level", current["experience_level"]) or "junior/mid"
+    ).strip().lower()
+    if exp_level not in VALID_EXPERIENCE_LEVELS:
+        raise ValueError(
+            "Level pengalaman harus salah satu dari: junior, mid, junior/mid, senior."
+        )
+    emp_type = str(
+        data.get("employment_type", current["employment_type"]) or "full-time"
+    ).strip().lower()
+    if emp_type not in VALID_EMPLOYMENT_TYPES:
+        raise ValueError(
+            "Tipe pekerjaan harus salah satu dari: full-time, contract, both."
+        )
+    raw_fresh = data.get("fresh_days", current["fresh_days"])
+    try:
+        fresh_days = int(raw_fresh)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Batas fresh (hari) harus berupa angka bulat 1–90.") from exc
+    if not 1 <= fresh_days <= 90:
+        raise ValueError("Batas fresh (hari) harus antara 1 dan 90.")
+
+    preset_name = str(
+        data.get("preset_name", current["preset_name"]) or "Custom"
+    ).strip()[:120]
+    now = _utc_now()
+    with _connect(root) as conn:
+        conn.execute(
+            """
+            INSERT INTO search_criteria (
+                user_id, preset_name, roles_json, skills_json, locations_json,
+                remote_only, min_salary, experience_level, employment_type,
+                fresh_days, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                preset_name=excluded.preset_name,
+                roles_json=excluded.roles_json,
+                skills_json=excluded.skills_json,
+                locations_json=excluded.locations_json,
+                remote_only=excluded.remote_only,
+                min_salary=excluded.min_salary,
+                experience_level=excluded.experience_level,
+                employment_type=excluded.employment_type,
+                fresh_days=excluded.fresh_days,
+                updated_at=excluded.updated_at
+            """,
+            (
+                uid,
+                preset_name,
+                json.dumps(roles, ensure_ascii=False),
+                json.dumps(skills, ensure_ascii=False),
+                json.dumps(locations, ensure_ascii=False),
+                1 if remote_only else 0,
+                min_salary,
+                exp_level,
+                emp_type,
+                fresh_days,
+                now,
+            ),
+        )
+    return get_criteria(root, uid)
+
+
+def upsert_scraped_job(root: Path, user_id: str, job_key: str, entry: dict[str, Any]) -> None:
+    uid = validate_user_id(user_id)
+    now = _utc_now()
+    with _connect(root) as conn:
+        conn.execute(
+            """
+            INSERT INTO scraped_jobs (
+                user_id, job_key, url, title, company, location, posted_date,
+                status, rank_score, rank_verdict, score_shortlisted,
+                score_weights_json, score_reasons_json, guard, payload_json,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, job_key) DO UPDATE SET
+                url=excluded.url,
+                title=excluded.title,
+                company=excluded.company,
+                location=excluded.location,
+                posted_date=excluded.posted_date,
+                status=excluded.status,
+                rank_score=excluded.rank_score,
+                rank_verdict=excluded.rank_verdict,
+                score_shortlisted=excluded.score_shortlisted,
+                score_weights_json=excluded.score_weights_json,
+                score_reasons_json=excluded.score_reasons_json,
+                guard=excluded.guard,
+                payload_json=excluded.payload_json,
+                updated_at=excluded.updated_at
+            """,
+            (
+                uid,
+                str(job_key),
+                str(entry.get("url") or ""),
+                str(entry.get("title") or ""),
+                str(entry.get("company") or ""),
+                str(entry.get("location") or ""),
+                str(entry.get("posted_date") or ""),
+                str(entry.get("status") or "new"),
+                entry.get("rank_score")
+                if isinstance(entry.get("rank_score"), (int, float))
+                else None,
+                str(entry.get("rank_verdict") or ""),
+                1 if entry.get("score_shortlisted") else 0,
+                json.dumps(entry.get("score_weights") or {}, ensure_ascii=False),
+                json.dumps(entry.get("score_reasons") or {}, ensure_ascii=False),
+                str(entry.get("guard") or ""),
+                json.dumps(entry, ensure_ascii=False),
+                str(entry.get("first_seen") or now),
+                now,
+            ),
+        )
+
+
+def list_scraped_jobs(root: Path, user_id: str) -> list[dict[str, Any]]:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        rows = conn.execute(
+            "SELECT * FROM scraped_jobs WHERE user_id = ? ORDER BY id DESC", (uid,)
+        ).fetchall()
+    return [
+        {
+            "job_key": str(row["job_key"]),
+            "user_id": str(row["user_id"]),
+            "url": str(row["url"]),
+            "title": str(row["title"]),
+            "company": str(row["company"]),
+            "location": str(row["location"]),
+            "posted_date": str(row["posted_date"]),
+            "status": str(row["status"]),
+            "rank_score": row["rank_score"],
+            "rank_verdict": str(row["rank_verdict"]),
+            "score_shortlisted": bool(row["score_shortlisted"]),
+            "score_weights": _json_loads(row["score_weights_json"], {}),
+            "score_reasons": _json_loads(row["score_reasons_json"], {}),
+            "guard": str(row["guard"]),
+            "payload": _json_loads(row["payload_json"], {}),
+        }
+        for row in rows
+    ]
+
+
+def get_scraped_job(root: Path, user_id: str, job_key: str) -> dict[str, Any] | None:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        row = conn.execute(
+            "SELECT * FROM scraped_jobs WHERE user_id = ? AND job_key = ?",
+            (uid, str(job_key)),
+        ).fetchone()
+    if row is None:
+        return None
+    return {
+        "job_key": str(row["job_key"]),
+        "user_id": str(row["user_id"]),
+        "url": str(row["url"]),
+        "title": str(row["title"]),
+        "company": str(row["company"]),
+        "location": str(row["location"]),
+        "posted_date": str(row["posted_date"]),
+        "status": str(row["status"]),
+        "rank_score": row["rank_score"],
+        "rank_verdict": str(row["rank_verdict"]),
+        "score_shortlisted": bool(row["score_shortlisted"]),
+        "score_weights": _json_loads(row["score_weights_json"], {}),
+        "score_reasons": _json_loads(row["score_reasons_json"], {}),
+        "guard": str(row["guard"]),
+        "payload": _json_loads(row["payload_json"], {}),
+    }
+
+
+def record_document(
+    root: Path,
+    user_id: str,
+    *,
+    doc_type: str,
+    file_path: str,
+    app_id: str = "",
+    profile_version: int | None = None,
+) -> None:
+    uid = validate_user_id(user_id)
+    if not file_path:
+        return
+    if profile_version is None:
+        profile_version = get_profile(root, uid)["version"]
+    now = _utc_now()
+    with _connect(root) as conn:
+        conn.execute(
+            """
+            INSERT INTO documents (
+                user_id, app_id, doc_type, file_path, profile_version, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, file_path) DO UPDATE SET
+                app_id=excluded.app_id,
+                doc_type=excluded.doc_type,
+                profile_version=excluded.profile_version
+            """,
+            (uid, app_id, doc_type, file_path, int(profile_version), now),
+        )
+
+
+def list_documents(root: Path, user_id: str) -> list[dict[str, Any]]:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        rows = conn.execute(
+            "SELECT * FROM documents WHERE user_id = ? ORDER BY id DESC", (uid,)
+        ).fetchall()
+    return [
+        {
+            "id": int(row["id"]),
+            "user_id": str(row["user_id"]),
+            "app_id": str(row["app_id"]),
+            "doc_type": str(row["doc_type"]),
+            "file_path": str(row["file_path"]),
+            "profile_version": int(row["profile_version"]),
+            "created_at": str(row["created_at"]),
+        }
+        for row in rows
+    ]
+
+
+def record_notification(
+    root: Path,
+    user_id: str,
+    *,
+    event_key: str,
+    toggle_name: str = "",
+    recipient_email: str = "",
+    subject: str = "",
+) -> None:
+    uid = validate_user_id(user_id)
+    now = _utc_now()
+    with _connect(root) as conn:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO notifications (
+                user_id, event_key, toggle_name, recipient_email, subject, sent_at
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (uid, event_key, toggle_name, recipient_email, subject, now),
+        )
+
+
+def list_notifications(root: Path, user_id: str) -> list[dict[str, Any]]:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        rows = conn.execute(
+            "SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC", (uid,)
+        ).fetchall()
+    return [
+        {
+            "id": int(row["id"]),
+            "user_id": str(row["user_id"]),
+            "event_key": str(row["event_key"]),
+            "toggle_name": str(row["toggle_name"]),
+            "recipient_email": str(row["recipient_email"]),
+            "subject": str(row["subject"]),
+            "sent_at": str(row["sent_at"]),
+        }
+        for row in rows
+    ]
+
+
+def record_job_log(
+    root: Path,
+    user_id: str,
+    record: dict[str, Any],
+) -> None:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        conn.execute(
+            """
+            INSERT INTO jobs_log (
+                id, user_id, name, status, started_at, finished_at, log_json, result_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                status=excluded.status,
+                started_at=excluded.started_at,
+                finished_at=excluded.finished_at,
+                log_json=excluded.log_json,
+                result_json=excluded.result_json
+            """,
+            (
+                str(record["id"]),
+                uid,
+                str(record.get("name") or ""),
+                str(record.get("status") or ""),
+                record.get("started_at"),
+                record.get("finished_at"),
+                json.dumps(record.get("log") or [], ensure_ascii=False),
+                json.dumps(record.get("result"), ensure_ascii=False)
+                if record.get("result") is not None
+                else None,
+            ),
+        )
+
+
+def get_user_data_summary(root: Path, user_id: str) -> dict[str, Any]:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        def _count(table: str, extra_where: str = "") -> int:
+            query = f"SELECT COUNT(*) FROM {table} WHERE user_id = ? {extra_where}"
+            return int(conn.execute(query, (uid,)).fetchone()[0])
+
+        return {
+            "scraped_jobs": _count("scraped_jobs"),
+            "applications": _count("applications"),
+            "documents": _count("documents"),
+            "notifications": _count("notifications"),
+            "gmail_proposals": _count("gmail_proposals"),
+            "active_tokens": _count("extension_tokens", "AND revoked_at IS NULL"),
+            "jobs_log": _count("jobs_log"),
+        }
+
+
+def get_user_settings(root: Path, user_id: str) -> dict[str, Any]:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        row = conn.execute(
+            "SELECT * FROM user_settings WHERE user_id = ?", (uid,)
+        ).fetchone()
+    if row is None:
+        return {
+            "user_id": uid,
+            "llm_base_url": "",
+            "llm_model": "",
+            "search_provider": "",
+            "scrape_interval_hours": 3,
+            "gmail_sync_enabled": False,
+            "gmail_sync_interval_hours": 6,
+            "notify_recipient_email": "",
+            "notify_new_jobs": False,
+            "notify_draft_ready": False,
+            "notify_scrape_error": False,
+            "notify_gmail_proposals": False,
+        }
+    return {
+        "user_id": str(row["user_id"]),
+        "llm_base_url": str(row["llm_base_url"]),
+        "llm_model": str(row["llm_model"]),
+        "search_provider": str(row["search_provider"]),
+        "scrape_interval_hours": int(row["scrape_interval_hours"]),
+        "gmail_sync_enabled": bool(row["gmail_sync_enabled"]),
+        "gmail_sync_interval_hours": int(row["gmail_sync_interval_hours"]),
+        "notify_recipient_email": str(row["notify_recipient_email"]),
+        "notify_new_jobs": bool(row["notify_new_jobs"]),
+        "notify_draft_ready": bool(row["notify_draft_ready"]),
+        "notify_scrape_error": bool(row["notify_scrape_error"]),
+        "notify_gmail_proposals": bool(row["notify_gmail_proposals"]),
+    }
+
+
+def update_user_settings(root: Path, user_id: str, data: dict[str, Any]) -> dict[str, Any]:
+    uid = validate_user_id(user_id)
+    current = get_user_settings(root, uid)
+    now = _utc_now()
+    with _connect(root) as conn:
+        conn.execute(
+            """
+            INSERT INTO user_settings (
+                user_id, llm_base_url, llm_model, search_provider,
+                scrape_interval_hours, gmail_sync_enabled, gmail_sync_interval_hours,
+                notify_recipient_email, notify_new_jobs, notify_draft_ready,
+                notify_scrape_error, notify_gmail_proposals, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                llm_base_url=excluded.llm_base_url,
+                llm_model=excluded.llm_model,
+                search_provider=excluded.search_provider,
+                scrape_interval_hours=excluded.scrape_interval_hours,
+                gmail_sync_enabled=excluded.gmail_sync_enabled,
+                gmail_sync_interval_hours=excluded.gmail_sync_interval_hours,
+                notify_recipient_email=excluded.notify_recipient_email,
+                notify_new_jobs=excluded.notify_new_jobs,
+                notify_draft_ready=excluded.notify_draft_ready,
+                notify_scrape_error=excluded.notify_scrape_error,
+                notify_gmail_proposals=excluded.notify_gmail_proposals,
+                updated_at=excluded.updated_at
+            """,
+            (
+                uid,
+                str(data.get("llm_base_url", current["llm_base_url"]) or ""),
+                str(data.get("llm_model", current["llm_model"]) or ""),
+                str(data.get("search_provider", current["search_provider"]) or ""),
+                int(data.get("scrape_interval_hours", current["scrape_interval_hours"])),
+                1 if data.get("gmail_sync_enabled", current["gmail_sync_enabled"]) else 0,
+                int(
+                    data.get(
+                        "gmail_sync_interval_hours", current["gmail_sync_interval_hours"]
+                    )
+                ),
+                str(
+                    data.get(
+                        "notify_recipient_email", current["notify_recipient_email"]
+                    )
+                    or ""
+                ),
+                1 if data.get("notify_new_jobs", current["notify_new_jobs"]) else 0,
+                1 if data.get("notify_draft_ready", current["notify_draft_ready"]) else 0,
+                1 if data.get("notify_scrape_error", current["notify_scrape_error"]) else 0,
+                1
+                if data.get(
+                    "notify_gmail_proposals", current["notify_gmail_proposals"]
+                )
+                else 0,
+                now,
+            ),
+        )
+    return get_user_settings(root, uid)
+
+
+def delete_user_account(owner_root: Path, user_id: str) -> bool:
+    """Permanently delete a user account and every tenant-scoped record and file."""
+    uid = validate_user_id(user_id)
+    with _connect(owner_root) as conn:
+        existing = conn.execute(
+            "SELECT id, is_owner FROM users WHERE id = ?", (uid,)
+        ).fetchone()
+        if existing is None:
+            return False
+        for table in (
+            "documents",
+            "notifications",
+            "gmail_proposals",
+            "extension_tokens",
+            "applications",
+            "scraped_jobs",
+            "search_criteria",
+            "profiles",
+            "user_settings",
+            "jobs_log",
+        ):
+            conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))
+        conn.execute("DELETE FROM users WHERE id = ?", (uid,))
+
+    if uid != OWNER_USER_ID:
+        tenant_dir = Path(owner_root) / "job_scraper" / "tenants" / uid
+        shutil.rmtree(tenant_dir, ignore_errors=True)
+    return True
