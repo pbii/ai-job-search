@@ -10,7 +10,7 @@ Daftar tugas orkestrasi. Satu baris per prompt. Status yang dipakai:
 
 | # | Prompt | Status | Branch | Commit | Catatan |
 |---|--------|--------|--------|--------|---------|
-| 1 | `fase-2-1-cron-refresh` | pending | — | — | Fase 2.1: penjadwalan scrape otomatis (cron 2–4 jam, default 3 jam). Prompt 37 masih dikerjakan DeepSeek di luar loop. |
+| 1 | `fase-2-1-cron-refresh` | reviewed | auto/fase-2-1-cron-refresh | 24d9a32 | Fase 2.1: penjadwalan scrape otomatis (cron 2–4 jam, default 3 jam). Sudah di-merge ke master (2756d8c), review Muse lolos 3 Des 2026. |
 
 > Repo ini **public**. Jangan tulis data pribadi (nama lengkap, email,
 > gaji, API key, kredensial apa pun) di file ini atau file
