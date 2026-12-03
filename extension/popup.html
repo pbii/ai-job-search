@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Job Search Autofill</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="popup">
+    <header class="popup-head">
+      <div>
+        <h1 class="popup-title">AI Job Search</h1>
+        <p class="popup-sub">Autofill Approve-First</p>
+      </div>
+      <span class="badge" id="browser-badge">Mendeteksi…</span>
+    </header>
+
+    <section class="card" aria-labelledby="conn-heading">
+      <div class="card-head">
+        <h2 id="conn-heading">Koneksi Portal</h2>
+        <span class="pill" id="auth-status">Belum terhubung</span>
+      </div>
+      <label class="field" for="portal-url">
+        <span>URL Portal</span>
+        <input id="portal-url" type="url" value="http://127.0.0.1:8000" autocomplete="off">
+      </label>
+      <label class="field" for="api-token">
+        <span>Token API</span>
+        <input id="api-token" type="password" placeholder="Tempel token dari Settings" autocomplete="off">
+      </label>
+      <div class="actions">
+        <button class="btn btn--primary" id="sync-btn" type="button">Simpan &amp; Sinkron</button>
+        <button class="btn btn--ghost" id="logout-btn" type="button">Keluar</button>
+      </div>
+      <p class="note" id="profile-summary">Profil belum disinkronkan.</p>
+    </section>
+
+    <section class="card" aria-labelledby="page-heading">
+      <div class="card-head">
+        <h2 id="page-heading">Halaman Aktif</h2>
+        <span class="pill" id="ats-badge">Memeriksa…</span>
+      </div>
+      <p class="note" id="page-meta">Buka formulir Workday, Greenhouse, Lever, Ashby, Google Form, atau LinkedIn Easy Apply.</p>
+      <div class="guard-box">
+        Extension hanya mengisi field yang cocok. Anda wajib meninjau ulang dan menekan tombol Submit sendiri.
+      </div>
+      <div class="actions">
+        <button class="btn btn--primary" id="fill-btn" type="button" disabled>Isi Formulir (Review)</button>
+      </div>
+    </section>
+
+    <section class="card" id="summary-card" hidden aria-labelledby="summary-heading">
+      <div class="card-head">
+        <h2 id="summary-heading">Ringkasan Pengisian</h2>
+      </div>
+      <p class="note" id="summary-counts"></p>
+      <div class="summary-group">
+        <h3>Terisi (<span id="filled-count">0</span>)</h3>
+        <ul class="summary-list" id="filled-list"></ul>
+      </div>
+      <div class="summary-group">
+        <h3>Perlu Diisi Manual (<span id="unrecognized-count">0</span>)</h3>
+        <ul class="summary-list" id="unrecognized-list"></ul>
+      </div>
+    </section>
+
+    <section class="card" id="pending-card" hidden aria-labelledby="pending-heading">
+      <div class="card-head">
+        <h2 id="pending-heading">Antrean Catatan Submit</h2>
+      </div>
+      <p class="note" id="pending-note"></p>
+      <div class="actions">
+        <button class="btn btn--primary" id="flush-btn" type="button">Catat ke Portal</button>
+      </div>
+    </section>
+
+    <p class="status-msg" id="status-msg" role="status"></p>
+  </main>
+
+  <script src="src/browser-detect.js" defer></script>
+  <script src="popup.js" defer></script>
+</body>
+</html>

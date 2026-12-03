@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Harness Uji Extension Autofill ATS</title>
+  <link rel="stylesheet" href="harness.css">
+  <link rel="stylesheet" href="../src/content.css">
+</head>
+<body>
+  <header class="hero">
+    <div>
+      <h1>Harness Uji Autofill Extension</h1>
+      <p>Simulasi formulir Workday, Greenhouse, Lever, Ashby, Google Forms, dan LinkedIn Easy Apply tanpa akun asli.</p>
+    </div>
+    <span class="badge" id="harness-browser">Mendeteksi browser…</span>
+  </header>
+
+  <main class="layout">
+    <section class="panel controls">
+      <h2>Kontrol Simulasi Lokal</h2>
+      <p class="hint">Gunakan tombol ini untuk menguji modul <code>field-mapper.js</code> langsung, atau muat extension unpacked di Chrome/Firefox dan buka halaman ini lewat <code>http://127.0.0.1</code> / <code>localhost</code>.</p>
+      <div class="btn-row">
+        <button class="btn btn--primary" id="run-sample-autofill" type="button">Autofill Form Aktif (Sample Profile)</button>
+        <button class="btn btn--secondary" id="reset-forms" type="button">Reset Semua Form</button>
+      </div>
+      <div class="summary-box" id="harness-summary">Pilih tab ATS lalu klik tombol Autofill untuk melihat field terisi vs tidak dikenal.</div>
+    </section>
+
+    <nav class="tabs" aria-label="Pilih ATS">
+      <button class="tab is-active" type="button" data-tab="workday">1. Workday</button>
+      <button class="tab" type="button" data-tab="greenhouse">2. Greenhouse</button>
+      <button class="tab" type="button" data-tab="lever">3. Lever</button>
+      <button class="tab" type="button" data-tab="ashby">4. Ashby</button>
+      <button class="tab" type="button" data-tab="google_forms">5. Google Forms</button>
+      <button class="tab" type="button" data-tab="linkedin_easy_apply">6. LinkedIn Easy Apply</button>
+    </nav>
+
+    <section class="panel ats-panel" id="panel-workday" data-ats="workday" data-company="Acme Cloud" data-role="Backend Engineer">
+      <h2>Workday — Backend Engineer @ Acme Cloud</h2>
+      <form class="ats-form" data-automation-id="workdayApplicationForm" data-ats="workday" data-company="Acme Cloud" data-role="Backend Engineer">
+        <label>First Name <input name="firstName" data-automation-id="legalNameSection_firstName" type="text"></label>
+        <label>Last Name <input name="lastName" data-automation-id="legalNameSection_lastName" type="text"></label>
+        <label>Email Address <input name="email" data-automation-id="email" type="email"></label>
+        <label>Phone <input name="phone" data-automation-id="phone-number" type="tel"></label>
+        <label>Work Authorization
+          <select name="workAuthorization">
+            <option value="">-- Pilih --</option>
+            <option value="WNI - Authorized without sponsorship">WNI - Authorized without sponsorship</option>
+            <option value="Requires sponsorship">Requires sponsorship</option>
+          </select>
+        </label>
+        <label>Referral Source (custom tidak dikenal) <input name="referral_employee_badge" type="text"></label>
+        <button class="btn btn--primary" type="submit">Submit Manual Workday</button>
+      </form>
+    </section>
+
+    <section class="panel ats-panel" id="panel-greenhouse" data-ats="greenhouse" data-company="Nusantara AI" data-role="ML Engineer" hidden>
+      <h2>Greenhouse — ML Engineer @ Nusantara AI</h2>
+      <form class="ats-form" id="application_form" action="https://boards.greenhouse.io/nusantara/jobs/123" data-ats="greenhouse" data-company="Nusantara AI" data-role="ML Engineer">
+        <label for="gh_first">First Name</label>
+        <input id="gh_first" name="job_application[first_name]" type="text">
+        <label for="gh_last">Last Name</label>
+        <input id="gh_last" name="job_application[last_name]" type="text">
+        <label for="gh_email">Email</label>
+        <input id="gh_email" name="job_application[email]" type="email">
+        <label for="gh_linkedin">LinkedIn Profile</label>
+        <input id="gh_linkedin" name="job_application[linkedin]" type="url">
+        <label for="gh_salary">Salary Expectation</label>
+        <input id="gh_salary" name="salary_expectation" type="text">
+        <label for="gh_essay">Why do you want to join Nusantara AI? (pertanyaan unik — wajib manual)</label>
+        <textarea id="gh_essay" name="custom_question_why_us" rows="3"></textarea>
+        <button class="btn btn--primary" type="submit">Submit Manual Greenhouse</button>
+      </form>
+    </section>
+
+    <section class="panel ats-panel" id="panel-lever" data-ats="lever" data-company="Garuda Labs" data-role="Platform Engineer" hidden>
+      <h2>Lever — Platform Engineer @ Garuda Labs</h2>
+      <form class="ats-form application-form" data-ats="lever" data-company="Garuda Labs" data-role="Platform Engineer">
+        <label>Full Name <input name="name" type="text"></label>
+        <label>Email <input name="email" type="email"></label>
+        <label>Phone <input name="phone" type="tel"></label>
+        <label>Current Company <input name="org" data-automation-id="current_company" type="text"></label>
+        <label>LinkedIn URL <input name="urls[LinkedIn]" type="url"></label>
+        <label>GitHub URL <input name="urls[GitHub]" type="url"></label>
+        <label>Notice Period / Availability <input name="cards[availability][field0]" type="text"></label>
+        <label>Favorite Open Source Project (custom — wajib manual) <textarea name="cards[custom][field1]" rows="2"></textarea></label>
+        <button class="btn btn--primary" type="submit">Submit Manual Lever</button>
+      </form>
+    </section>
+
+    <section class="panel ats-panel" id="panel-ashby" data-ats="ashby" data-company="Khatulistiwa Data" data-role="Data Scientist" hidden>
+      <h2>Ashby — Data Scientist @ Khatulistiwa Data</h2>
+      <form class="ats-form" data-ashby-application-form="true" data-ats="ashby" data-company="Khatulistiwa Data" data-role="Data Scientist">
+        <label>Full Name <input name="_systemfield_name" type="text"></label>
+        <label>Email <input name="_systemfield_email" type="email"></label>
+        <label>University / School <input name="school" type="text"></label>
+        <label>Skills <input name="technical_skills" type="text"></label>
+        <label>Research Topic Abstract (custom — wajib manual) <textarea name="custom_abstract" rows="2"></textarea></label>
+        <button class="btn btn--primary" type="submit">Submit Manual Ashby</button>
+      </form>
+    </section>
+
+    <section class="panel ats-panel" id="panel-google_forms" data-ats="google_forms" data-company="Komunitas Tech ID" data-role="Volunteer Mentor" hidden>
+      <h2>Google Forms — Volunteer Mentor @ Komunitas Tech ID</h2>
+      <form class="ats-form" action="https://docs.google.com/forms/d/e/sample/formResponse" data-ats="google_forms" data-company="Komunitas Tech ID" data-role="Volunteer Mentor">
+        <div role="listitem">
+          <div class="M7eMe">Nama Lengkap</div>
+          <input type="text" aria-label="Nama Lengkap">
+        </div>
+        <div role="listitem">
+          <div class="M7eMe">Alamat Email</div>
+          <input type="email" aria-label="Alamat Email">
+        </div>
+        <div role="listitem">
+          <div class="M7eMe">Kota Domisili</div>
+          <input type="text" aria-label="Kota">
+        </div>
+        <div role="listitem">
+          <div class="M7eMe">Topik Sesi Favorit (unik — wajib manual)</div>
+          <textarea aria-label="Topik Sesi Favorit" rows="2"></textarea>
+        </div>
+        <button class="btn btn--primary" type="submit">Submit Manual Google Form</button>
+      </form>
+    </section>
+
+    <section class="panel ats-panel" id="panel-linkedin_easy_apply" data-ats="linkedin_easy_apply" data-company="Archipelago Pay" data-role="Software Engineer" hidden>
+      <h2>LinkedIn Easy Apply — Software Engineer @ Archipelago Pay</h2>
+      <form class="ats-form jobs-easy-apply-modal" data-easy-apply="true" data-ats="linkedin_easy_apply" data-company="Archipelago Pay" data-role="Software Engineer">
+        <label class="fb-dash-form-element__label">First Name <input name="first_name" type="text"></label>
+        <label class="fb-dash-form-element__label">Email <input name="email" type="email"></label>
+        <label class="fb-dash-form-element__label">Phone <input name="phone" type="tel"></label>
+        <label class="fb-dash-form-element__label">Salary Expectation <input name="salary_expectation" type="text"></label>
+        <label class="fb-dash-form-element__label">Years using Internal Tool X (unik — wajib manual) <input name="internal_tool_x" type="number"></label>
+        <button class="btn btn--primary" type="submit">Submit Manual Easy Apply</button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>Log Submit Manual (Local Harness)</h2>
+      <pre class="log-box" id="submit-log">Belum ada submit manual.</pre>
+    </section>
+  </main>
+
+  <script src="../src/browser-detect.js" defer></script>
+  <script src="../src/field-mapper.js" defer></script>
+  <script src="harness.js" defer></script>
+</body>
+</html>

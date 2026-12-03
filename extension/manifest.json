@@ -1,0 +1,59 @@
+{
+  "manifest_version": 3,
+  "name": "AI Job Search Autofill",
+  "version": "0.1.0",
+  "description": "Approve-first browser autofill assistant synced with your local AI Job Search Portal. Never auto-submits.",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://*.myworkdayjobs.com/*",
+    "https://*.workday.com/*",
+    "https://boards.greenhouse.io/*",
+    "https://job-boards.greenhouse.io/*",
+    "https://jobs.lever.co/*",
+    "https://jobs.ashbyhq.com/*",
+    "https://docs.google.com/forms/*",
+    "https://www.linkedin.com/jobs/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "AI Job Search Autofill",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.myworkdayjobs.com/*",
+        "https://*.workday.com/*",
+        "https://boards.greenhouse.io/*",
+        "https://job-boards.greenhouse.io/*",
+        "https://jobs.lever.co/*",
+        "https://jobs.ashbyhq.com/*",
+        "https://docs.google.com/forms/*",
+        "https://www.linkedin.com/jobs/*",
+        "http://127.0.0.1/*harness*",
+        "http://localhost/*harness*"
+      ],
+      "js": [
+        "src/field-mapper.js",
+        "src/content.js"
+      ],
+      "css": [
+        "src/content.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "ai-jobsearch-autofill@local.invalid",
+      "strict_min_version": "121.0"
+    }
+  }
+}

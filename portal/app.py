@@ -17,6 +17,7 @@ from fastapi.responses import (
     JSONResponse,
     PlainTextResponse,
     RedirectResponse,
+    Response,
 )
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -28,7 +29,17 @@ from jobsearch import config as config_module
 from jobsearch.errors import ConfigError
 from jobsearch.repo import find_root
 
-from . import approvals, auth, gmail_proposals, pipeline, profile, state_views
+from . import (
+    approvals,
+    auth,
+    extension_api,
+    gmail_proposals,
+    pipeline,
+    profile,
+    profile_parser,
+    state_views,
+    tokens,
+)
 from .csrf import CSRFMiddleware
 from .errors import PortalPasswordError, UnsafePathError
 from .gmail_scheduler import GmailSyncScheduler
@@ -42,6 +53,34 @@ BASE_DIR = Path(__file__).resolve().parent
 PUBLIC_PATHS = {"/", "/health", "/login"}
 STATIC_PREFIX = "/static/"
 REMOVED_PAGES = {"/expand", "/upskill"}
+TOKEN_API_PATHS = {"/api/profile", "/api/extension/submission"}
+
+
+def _allowed_extension_origin(origin: str) -> str | None:
+    if not origin:
+        return None
+    if origin.startswith(("chrome-extension://", "moz-extension://")):
+        return origin
+    if origin.startswith(("http://127.0.0.1:", "http://localhost:", "http://127.0.0.1", "http://localhost")):
+        return origin
+    return None
+
+
+class ExtensionCORSMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        if request.url.path not in TOKEN_API_PATHS:
+            return await call_next(request)
+        origin = _allowed_extension_origin(request.headers.get("origin", ""))
+        if request.method == "OPTIONS":
+            resp: Response = Response(status_code=204)
+        else:
+            resp = await call_next(request)
+        if origin:
+            resp.headers["Access-Control-Allow-Origin"] = origin
+            resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+            resp.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
+            resp.headers["Vary"] = "Origin"
+        return resp
 
 
 def _is_known_route(request: Request) -> bool:
@@ -53,7 +92,7 @@ def _is_known_route(request: Request) -> bool:
 class RequireLoginMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
-        if path in PUBLIC_PATHS or path.startswith(STATIC_PREFIX):
+        if path in PUBLIC_PATHS or path.startswith(STATIC_PREFIX) or path in TOKEN_API_PATHS:
             return await call_next(request)
         if request.method == "GET" and path in REMOVED_PAGES:
             return await call_next(request)
@@ -205,6 +244,7 @@ def create_app(
         https_only=secure_cookie_flag,
     )
     app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(ExtensionCORSMiddleware)
 
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request) -> HTMLResponse:
@@ -378,6 +418,7 @@ def create_app(
         error: str | None = None,
         message: str | None = None,
         job: dict | None = None,
+        new_extension_token: dict | None = None,
     ) -> dict:
         cfg = None
         config_error = None
@@ -406,6 +447,8 @@ def create_app(
             "error": error,
             "message": message,
             "job": job,
+            "extension_tokens": tokens.list_tokens(app.state.root),
+            "new_extension_token": new_extension_token,
         }
 
     @app.get("/integrations", response_class=HTMLResponse)
@@ -509,6 +552,7 @@ def create_app(
         message: str | None = None,
         error: str | None = None,
     ) -> HTMLResponse:
+        new_token = request.session.pop("new_extension_token", None)
         return render(
             request,
             "settings.html",
@@ -517,6 +561,7 @@ def create_app(
                 error=error,
                 message=message,
                 job=_job_record(app, request),
+                new_extension_token=new_token if isinstance(new_token, dict) else None,
             ),
         )
 
@@ -633,6 +678,65 @@ def create_app(
         return RedirectResponse(
             f"/settings?message={quote('Konfigurasi disimpan')}", status_code=303
         )
+
+    @app.post("/settings/tokens")
+    def settings_token_create(
+        request: Request,
+        label: str = Form(""),
+    ) -> RedirectResponse:
+        raw_token, record = tokens.generate_token(app.state.root, label=label)
+        request.session["new_extension_token"] = {
+            "token": raw_token,
+            "label": record["label"],
+            "prefix": record["prefix"],
+        }
+        msg = f"Token extension '{record['label']}' dibuat. Salin sekarang — hanya ditampilkan sekali."
+        return RedirectResponse(
+            f"/settings?message={quote(msg)}#extension-tokens",
+            status_code=303,
+        )
+
+    @app.post("/settings/tokens/{token_id}/revoke")
+    def settings_token_revoke(token_id: str) -> RedirectResponse:
+        if not tokens.revoke_token(app.state.root, token_id):
+            raise HTTPException(status_code=404, detail="token extension tidak ditemukan")
+        return RedirectResponse(
+            f"/settings?message={quote('Token API extension dicabut.')}#extension-tokens",
+            status_code=303,
+        )
+
+    def _require_extension_token(request: Request) -> dict:
+        header = request.headers.get("authorization", "").strip()
+        scheme, _, raw_token = header.partition(" ")
+        if scheme.lower() != "bearer" or not raw_token.strip():
+            raise HTTPException(
+                status_code=401,
+                detail="Token Bearer extension diperlukan.",
+            )
+        record = tokens.verify_token(app.state.root, raw_token.strip())
+        if record is None:
+            raise HTTPException(
+                status_code=401,
+                detail="Token API extension tidak valid atau telah dicabut.",
+            )
+        return record
+
+    @app.get("/api/profile")
+    def api_profile(request: Request) -> dict:
+        _require_extension_token(request)
+        return profile_parser.parse_candidate_profile(app.state.root)
+
+    @app.post("/api/extension/submission")
+    async def api_extension_submission(request: Request) -> dict:
+        _require_extension_token(request)
+        try:
+            payload = await request.json()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+        try:
+            return extension_api.record_submission(app.state.root, payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.post("/settings/reset", response_class=HTMLResponse)
     def settings_reset(

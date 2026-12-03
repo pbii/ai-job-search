@@ -221,6 +221,27 @@ approval before manual submission outside the portal:
   `/settings` (`gmail_sync_enabled`, `gmail_sync_interval_hours`, and
   `notify_gmail_proposals`).
 
+## Browser extension API (approve-first)
+
+The portal exposes Bearer-authenticated endpoints for the WebExtensions browser
+autofill extension (`../extension/README.md`):
+
+- **Token management (`/settings#extension-tokens`)**: `POST /settings/tokens`
+  creates a random API token stored as a salted scrypt hash in
+  `job_scraper/extension_tokens.json` (gitignored). The plaintext token is shown
+  once via session flash; `POST /settings/tokens/{id}/revoke` invalidates it
+  immediately.
+- **`GET /api/profile`** (`portal/profile_parser.py`): requires
+  `Authorization: Bearer <token>` (session cookies alone are rejected with 401).
+  Parses `.claude/skills/job-application-assistant/01-candidate-profile.md` (with
+  `CLAUDE.md` fallback), strips HTML comments, and omits template placeholders
+  such as `[YOUR_NAME]` or `[optional]`.
+- **`POST /api/extension/submission`** (`portal/extension_api.py`): requires
+  `Authorization: Bearer <token>`. Records a manual user submission (`url`,
+  `company`, `role`, `date`, `filled_summary`/`summary`) into
+  `job_search_tracker.csv` with `channel="extension"` and `status="applied"`. It
+  never submits applications or sends emails automatically.
+
 ## UI
 
 The portal uses a Spark-style admin layout: a fixed dark-green sidebar on the

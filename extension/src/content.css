@@ -1,0 +1,9 @@
+[data-jobsearch-filled] {
+  outline: 2px solid #22c55e !important;
+  outline-offset: 1px;
+}
+
+[data-jobsearch-unrecognized="true"] {
+  outline: 2px dashed #f97316 !important;
+  outline-offset: 1px;
+}

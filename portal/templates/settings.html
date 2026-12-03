@@ -232,6 +232,66 @@
   </div>
 </section>
 
+<section class="section card" id="extension-tokens">
+  <div class="card-head">
+    <h2>Token API Extension</h2>
+  </div>
+  <p class="source-note">Buat token Bearer untuk menyambungkan extension browser ke portal lokal (<code>GET /api/profile</code> dan <code>POST /api/extension/submission</code>). Token disimpan ter-hash (scrypt) dan nilai mentahnya hanya ditampilkan sekali saat dibuat.</p>
+
+  {% if new_extension_token %}
+  <div class="alert alert--info" role="status">
+    <strong>Token baru ({{ new_extension_token.label }}):</strong> Salin sekarang — token ini hanya ditampilkan sekali.
+    <pre class="code-block"><code>{{ new_extension_token.token }}</code></pre>
+  </div>
+  {% endif %}
+
+  <form class="form" method="post" action="/settings/tokens">
+    {% include "_csrf.html" %}
+    <div class="field field--wide">
+      <label for="token-label">Label token</label>
+      <input id="token-label" name="label" placeholder="Chrome Laptop / Firefox Kerja" aria-describedby="token-label-help">
+      <p class="field-help" id="token-label-help">Opsional — membantu membedakan perangkat saat mencabut token.</p>
+    </div>
+    <div class="form-actions">
+      <button class="button" type="submit" data-busy-label="Membuat…">Buat token</button>
+    </div>
+  </form>
+
+  {% if extension_tokens %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Label</th>
+          <th>Awalan</th>
+          <th>Dibuat</th>
+          <th>Terakhir dipakai</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for tok in extension_tokens %}
+        <tr>
+          <td>{{ tok.label }}</td>
+          <td><code>{{ tok.prefix }}…</code></td>
+          <td>{{ tok.created_at }}</td>
+          <td>{{ tok.last_used_at or "Belum pernah" }}</td>
+          <td>
+            <form method="post" action="/settings/tokens/{{ tok.id }}/revoke" data-confirm="Cabut token '{{ tok.label }}'? Extension dengan token ini tidak akan bisa mengakses portal lagi.">
+              {% include "_csrf.html" %}
+              <button class="button button--danger" type="submit" data-busy-label="Mencabut…">Cabut</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="source-note">Belum ada token extension aktif.</p>
+  {% endif %}
+</section>
+
 <section class="section card danger-zone">
   <div class="card-head">
     <h2>Hapus data</h2>

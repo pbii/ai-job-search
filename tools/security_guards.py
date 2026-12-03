@@ -198,6 +198,7 @@ REQUIRED_IGNORE_RULES = [
     "**/job_scraper/seen_jobs.json.bak-*",
     "**/job_scraper/notion_sync.json",
     "**/job_scraper/notifications_sent.json",
+    "**/job_scraper/extension_tokens.json",
     "**/job_scraper/*.md",
     "*_BehavioralReport.pdf",
     "linkedin_Profile.pdf",

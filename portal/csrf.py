@@ -26,10 +26,11 @@ class CSRFMiddleware:
             return
         request = Request(scope, receive)
         static_request = request.url.path.startswith("/static/")
-        if not static_request and not request.session.get("csrf_token"):
+        bearer_api_request = request.url.path in {"/api/profile", "/api/extension/submission"}
+        if not static_request and not bearer_api_request and not request.session.get("csrf_token"):
             request.session["csrf_token"] = secrets.token_urlsafe(32)
 
-        if request.method in SAFE_METHODS or static_request:
+        if request.method in SAFE_METHODS or static_request or bearer_api_request:
             await self.app(scope, receive, send)
             return
 
