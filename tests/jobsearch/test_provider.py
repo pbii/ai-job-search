@@ -20,6 +20,20 @@ class FakeResponse:
         return False
 
 
+class FakeTextResponse:
+    def __init__(self, text):
+        self.text = text
+
+    def read(self):
+        return self.text.encode("utf-8")
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        return False
+
+
 def make_config():
     return config.Config(
         path=Path("/tmp/jobsearch-test.toml"),
@@ -54,6 +68,7 @@ class ProviderTest(unittest.TestCase):
         payload = json.loads(request.data)
         self.assertEqual(payload["model"], "test-model")
         self.assertEqual(payload["messages"], messages)
+        self.assertIs(payload["stream"], False)
         self.assertEqual(payload["temperature"], 0.2)
         self.assertEqual(payload["max_tokens"], 8192)
         self.assertNotIn("max_completion_tokens", payload)
@@ -100,7 +115,8 @@ class ProviderTest(unittest.TestCase):
         cfg.llm.send_max_tokens = False
         client = provider.OpenAICompatibleProvider(cfg, api_key="secret")
         payload = client.build_payload([{"role": "user", "content": "hi"}])
-        self.assertEqual(set(payload), {"model", "messages"})
+        self.assertEqual(set(payload), {"model", "messages", "stream"})
+        self.assertIs(payload["stream"], False)
 
     def test_tools_are_forwarded(self):
         response = FakeResponse({"choices": [{"message": {"role": "assistant", "content": ""}}]})
@@ -146,6 +162,61 @@ class ProviderTest(unittest.TestCase):
         calls = provider.OpenAICompatibleProvider.tool_calls(message)
         self.assertEqual(calls[0].name, "Glob")
         self.assertEqual(calls[0].arguments, {"pattern": "*.md"})
+
+    def test_build_payload_always_disables_streaming(self):
+        client = provider.OpenAICompatibleProvider(make_config(), api_key="secret")
+        base = client.build_payload([{"role": "user", "content": "hi"}])
+        self.assertIs(base["stream"], False)
+        with_tools = client.build_payload(
+            [{"role": "user", "content": "hi"}],
+            tools=[{"type": "function", "function": {"name": "Read", "parameters": {}}}],
+            response_format={"type": "json_object"},
+        )
+        self.assertIs(with_tools["stream"], False)
+
+    def test_chat_parses_sse_content_chunks_and_done(self):
+        sse = "\n".join(
+            [
+                'data: {"id":"1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant"}}]}',
+                "",
+                'data: {"id":"1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"Hel"}}]}',
+                'data: {"id":"1","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"lo!"}}]}',
+                "data: [DONE]",
+                "",
+            ]
+        )
+        client = provider.OpenAICompatibleProvider(make_config(), api_key="secret")
+        with mock.patch("jobsearch.provider.urlopen", return_value=FakeTextResponse(sse)):
+            message = client.chat([{"role": "user", "content": "hi"}])
+        self.assertEqual(message["role"], "assistant")
+        self.assertEqual(message["content"], "Hello!")
+
+    def test_chat_parses_sse_tool_call_chunks(self):
+        sse = "\n".join(
+            [
+                'data: {"choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"Read","arguments":"{\\"file_"}}]}}]}',
+                'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"path\\": \\"CLAUDE.md\\"}"}}]}}]}',
+                "data: [DONE]",
+            ]
+        )
+        client = provider.OpenAICompatibleProvider(make_config(), api_key="secret")
+        with mock.patch("jobsearch.provider.urlopen", return_value=FakeTextResponse(sse)):
+            message = client.chat([{"role": "user", "content": "hi"}])
+        calls = provider.OpenAICompatibleProvider.tool_calls(message)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0].id, "call_1")
+        self.assertEqual(calls[0].name, "Read")
+        self.assertEqual(calls[0].arguments, {"file_path": "CLAUDE.md"})
+
+    def test_invalid_or_empty_sse_raises_provider_error(self):
+        client = provider.OpenAICompatibleProvider(make_config(), api_key="secret")
+        for body in ("data: [DONE]\n", "data: not-json\n\n", "plain text failure"):
+            with self.subTest(body=body):
+                with mock.patch(
+                    "jobsearch.provider.urlopen", return_value=FakeTextResponse(body)
+                ):
+                    with self.assertRaises(provider.ProviderError):
+                        client.chat([{"role": "user", "content": "hi"}])
 
 
 if __name__ == "__main__":

@@ -53,6 +53,7 @@ class OpenAICompatibleProvider:
         payload: dict[str, Any] = {
             "model": self.llm.model,
             "messages": messages,
+            "stream": False,
         }
         if self.llm.send_temperature:
             payload["temperature"] = self.llm.temperature
@@ -129,6 +130,9 @@ class OpenAICompatibleProvider:
             try:
                 data = json.loads(raw)
             except json.JSONDecodeError as exc:
+                sse_message = self._parse_sse(raw)
+                if sse_message is not None:
+                    return sse_message
                 raise ProviderError(
                     f"respons LLM bukan JSON: {raw[:300]!r}",
                     hint=f"Endpoint: {self.endpoint()}",
@@ -136,6 +140,81 @@ class OpenAICompatibleProvider:
             return self._parse(data)
 
         raise ProviderError(f"LLM gagal setelah {retries + 1} percobaan: {last_error}")
+
+    @staticmethod
+    def _parse_sse(raw: str) -> dict[str, Any] | None:
+        """Reconstruct a non-streaming assistant message from SSE chunks."""
+        role = "assistant"
+        content_parts: list[str] = []
+        tool_calls: dict[int, dict[str, Any]] = {}
+        saw_chunk = False
+
+        for line in raw.splitlines():
+            stripped = line.strip()
+            if not stripped.startswith("data:"):
+                continue
+            payload_text = stripped[5:].strip()
+            if not payload_text or payload_text == "[DONE]":
+                continue
+            try:
+                chunk = json.loads(payload_text)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(chunk, dict):
+                continue
+            if chunk.get("error") and not chunk.get("choices"):
+                raise ProviderError(
+                    f"respons LLM tanpa choices: {str(chunk['error'])[:300]}"
+                )
+            choices = chunk.get("choices") or []
+            if not choices or not isinstance(choices[0], dict):
+                continue
+            saw_chunk = True
+            delta = choices[0].get("delta")
+            if not isinstance(delta, dict):
+                delta = choices[0].get("message")
+            if not isinstance(delta, dict):
+                continue
+            if isinstance(delta.get("role"), str) and delta["role"]:
+                role = delta["role"]
+            if isinstance(delta.get("content"), str):
+                content_parts.append(delta["content"])
+            raw_calls = delta.get("tool_calls")
+            if isinstance(raw_calls, list):
+                for fallback_idx, item in enumerate(raw_calls):
+                    if not isinstance(item, dict):
+                        continue
+                    idx = item.get("index", fallback_idx)
+                    if not isinstance(idx, int):
+                        idx = fallback_idx
+                    entry = tool_calls.setdefault(
+                        idx,
+                        {
+                            "id": "",
+                            "type": "function",
+                            "function": {"name": "", "arguments": ""},
+                        },
+                    )
+                    if isinstance(item.get("id"), str) and item["id"]:
+                        entry["id"] = item["id"]
+                    if isinstance(item.get("type"), str) and item["type"]:
+                        entry["type"] = item["type"]
+                    fn = item.get("function")
+                    if isinstance(fn, dict):
+                        if isinstance(fn.get("name"), str) and fn["name"]:
+                            entry["function"]["name"] += fn["name"]
+                        if isinstance(fn.get("arguments"), str):
+                            entry["function"]["arguments"] += fn["arguments"]
+
+        if not saw_chunk:
+            return None
+        message: dict[str, Any] = {
+            "role": role,
+            "content": "".join(content_parts),
+        }
+        if tool_calls:
+            message["tool_calls"] = [tool_calls[idx] for idx in sorted(tool_calls)]
+        return message
 
     @staticmethod
     def _parse(data: dict[str, Any]) -> dict[str, Any]:
