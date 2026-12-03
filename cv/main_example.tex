@@ -1,8 +1,8 @@
-%% Example CV - [YOUR_NAME]
+%% DATA DUMMY UNTUK PENGUJIAN — BUKAN DATA ASLI
+%% Master Reference CV - Budi Santoso (Dummy Test Profile)
 %% Comprehensive overview of all competencies, experience, and achievements.
 %% Use as a master reference when tailoring role-specific CVs.
 %%
-%% SETUP: Run /setup to populate this with your actual information.
 %% Compile with: lualatex main_example.tex
 %% (pdflatex often fails on modern MiKTeX with fontawesome5 font-expansion errors.)
 
@@ -40,7 +40,7 @@
     linkcolor=blue,
     filecolor=magenta,
     urlcolor=blue,
-    pdftitle={[YOUR_NAME] - CV},
+    pdftitle={Budi Santoso - CV (Dummy Test Profile)},
     % Keep pdfpagemode=UseNone: this block runs after moderncv's own
     % \AtEndPreamble (moderncv.cls sets pdfpagemode there), so a FullScreen
     % value here would win and open every CV in fullscreen presentation mode.
@@ -49,14 +49,14 @@
 \usepackage[scale=0.80]{geometry}
 \usepackage{import}
 
-% personal data
-\name{[First]}{[Last]}
+% personal data (DATA DUMMY UNTUK PENGUJIAN — BUKAN DATA ASLI)
+\name{Budi}{Santoso}
 % If you have no address to list, DELETE this whole line. \address{}{}{} fails
 % with "There's no line here to end" on every moderncv version.
-\address{[Your Address, City, Country]}{}{}
-\phone[mobile]{[+XX XXXXXXXXXX]}
-\email{[your.email@example.com]}
-\extrainfo{\href{[https://linkedin.com/in/your-profile]}{LinkedIn}, \href{[https://github.com/your-username]}{GitHub}}
+\address{Jakarta, Indonesia}{}{}
+\phone[mobile]{+62 812-0000-0000}
+\email{budi.santoso.test@example.com}
+\extrainfo{\href{https://linkedin.com/in/budi-santoso-dummy-test}{LinkedIn}, \href{https://github.com/budi-santoso-dummy-test}{GitHub}}
 
 \begin{document}
 
@@ -67,7 +67,7 @@
 % ============================================================
 
 \vspace{6pt}
-\small{[Write a 3-5 line profile statement tailored to the role you're applying for. Focus on what makes you uniquely qualified. Example: "Data scientist with a PhD in [field] and X years of industry experience. Combines deep domain expertise in [domain] with strong applied machine learning and Python development skills. Experienced in developing end-to-end ML pipelines, from data ingestion to stakeholder-facing dashboards."]}
+\small{Backend Software Engineer with 5+ years of experience designing, building, and operating distributed microservices and event-driven APIs. Strong track record in Java Spring Boot, Python, Node.js, PostgreSQL/MySQL, Apache Kafka, Docker, and GitLab CI/CD across high-throughput SaaS and fintech platforms. Experienced collaborating effectively in remote-first engineering teams.}
 
 % ============================================================
 %     CORE COMPETENCIES
@@ -77,15 +77,13 @@
 \vspace{1pt}
 \begin{itemize}
 
-\item \textbf{[Skill Category 1]}: [Specific skills, frameworks, tools. Be concrete.]
+\item \textbf{Languages \& Frameworks}: Java (Spring Boot, Spring Security, JPA/Hibernate, JUnit), Python (FastAPI, Flask, pytest, asyncio), JavaScript/TypeScript (Node.js, Express).
 
-\item \textbf{[Skill Category 2]}: [Specific skills, frameworks, tools.]
+\item \textbf{Data \& Messaging}: PostgreSQL, MySQL, Redis, Apache Kafka, SQL query optimization, schema migrations (Flyway).
 
-\item \textbf{[Skill Category 3]}: [Specific skills, frameworks, tools.]
+\item \textbf{DevOps \& Tooling}: Docker, Docker Compose, GitLab CI/CD, Git, Linux, Nginx, OpenAPI/REST.
 
-\item \textbf{[Skill Category 4]}: [Domain expertise, methods, approaches.]
-
-\item \textbf{[Skill Category 5]}: [Tools, platforms, software.]
+\item \textbf{Engineering Practices}: Event-driven microservices, idempotent payment/ledger workflows, automated integration testing, incident postmortems.
 
 \end{itemize}
 
@@ -98,33 +96,44 @@
 \begin{itemize}
 
 % --- Most Recent Role ---
-\item{\cventry{[YYYY-Present]}{[Job Title]}{[Company]}{[City, Country]}{}{\vspace{1pt}
+\item{\cventry{2022-Present}{Senior Backend Software Engineer}{PT Nusantara Digital Solusi (Dummy Corp)}{Jakarta, Indonesia (Remote)}{}{\vspace{1pt}
 \begin{itemize}
-    \item {[Achievement or responsibility 1 - be specific, use numbers where possible]}
-    \item {[Achievement or responsibility 2]}
-    \item {[Achievement or responsibility 3]}
-    \item {[Achievement or responsibility 4]}
+    \item {Architected and maintained high-throughput payment and ledger microservices in Java Spring Boot and Python handling 1.2M+ daily transactions with 99.95\% uptime.}
+    \item {Designed event-driven order and notification pipelines using Apache Kafka and PostgreSQL, reducing end-to-end settlement latency by 42\%.}
+    \item {Containerized services with Docker and automated zero-downtime blue-green deployments via GitLab CI/CD pipelines.}
+    \item {Led code reviews, OpenAPI contract design, and incident postmortems for a distributed backend squad of 6 engineers.}
 \end{itemize}}}
 
 \vspace{3pt}
 
 % --- Previous Role ---
-\item{\cventry{[YYYY-YYYY]}{[Job Title]}{[Company]}{[City, Country]}{}{\vspace{1pt}
+\item{\cventry{2020-2022}{Backend Software Engineer}{PT Awan Data Mandiri (Dummy Tech)}{Jakarta, Indonesia (Remote/Hybrid)}{}{\vspace{1pt}
 \begin{itemize}
-    \item {[Achievement or responsibility 1]}
-    \item {[Achievement or responsibility 2]}
-    \item {[Achievement or responsibility 3]}
+    \item {Built RESTful and webhook integration services in Java Spring Boot and Node.js (JavaScript/TypeScript) serving 85+ enterprise B2B tenants.}
+    \item {Optimized complex PostgreSQL and MySQL reporting queries and added Redis caching, cutting p95 API response time from 680ms to 140ms.}
+    \item {Implemented automated integration test suites and GitLab CI/CD quality gates, lowering production regression rate by 35\%.}
 \end{itemize}}}
 
 \vspace{3pt}
 
 % --- Earlier Role ---
-\item{\cventry{[YYYY-YYYY]}{[Job Title]}{[Company]}{[City, Country]}{}{\vspace{1pt}
+\item{\cventry{2019-2020}{Junior Software Engineer}{CV Kreasi Sistem Nusantara (Dummy Studio)}{Bandung, Indonesia}{}{\vspace{1pt}
 \begin{itemize}
-    \item {[Achievement or responsibility 1]}
-    \item {[Achievement or responsibility 2]}
+    \item {Developed backend CRUD APIs and scheduled ETL batch jobs in Python and Node.js backed by MySQL.}
+    \item {Packaged internal services in Docker containers and wrote deployment runbooks for staging environments and database migrations.}
 \end{itemize}}}
 
+\end{itemize}
+
+% ============================================================
+%     INDEPENDENT PROJECTS
+% ============================================================
+
+\section{Independent Projects}
+\vspace{1pt}
+\begin{itemize}
+\item \textbf{Async Webhook Relay (Dummy Project)}: Built a retry-aware webhook dispatcher in Python and PostgreSQL with exponential backoff, dead-letter queuing, and Docker Compose setup.
+\item \textbf{Spring Boot Kafka Starter Kit (Dummy Project)}: Created a reference microservice template with idempotent Kafka consumers, Flyway migrations, and GitLab CI/CD stages.
 \end{itemize}
 
 % ============================================================
@@ -135,14 +144,8 @@
 \vspace{1pt}
 \begin{itemize}
 
-\item{\cventry{[YYYY-YYYY]}{[Degree] in [Field]}{[Institution]}{[City, Country]}{}{\vspace{1pt}
-Thesis: ``[Thesis Title].'' [Brief description of research focus.]
-}}
-
-\vspace{3pt}
-
-\item{\cventry{[YYYY-YYYY]}{[Degree] in [Field]}{[Institution]}{[City, Country]}{}{\vspace{1pt}
-[Brief description or key topics.]
+\item{\cventry{2015-2019}{B.Sc. in Computer Science (S1 Ilmu Komputer)}{Universitas Teknologi Nusantara (Dummy University)}{Jakarta, Indonesia}{}{\vspace{1pt}
+Thesis: ``Design of Fault-Tolerant Event-Driven Microservices Using Message Queues.'' Focus on Distributed Systems, Database Engineering, Algorithms, and Software Architecture.
 }}
 
 \end{itemize}
@@ -154,27 +157,17 @@ Thesis: ``[Thesis Title].'' [Brief description of research focus.]
 \section{Languages}
 \vspace{1pt}
 \begin{itemize}
-\item {[Language 1] (native), [Language 2] (fluent), [Language 3] (intermediate).}
+\item {Indonesian (native), English (fluent, C1).}
 \end{itemize}
 
 % ============================================================
-%     PUBLICATIONS (optional)
-% ============================================================
-
-\section{Publications}
-\vspace{1pt}
-\begin{itemize}
-\item {[Author(s)] ([Year]). [Title]. [Journal/Conference]. \href{[DOI_URL]}{DOI link}}
-\end{itemize}
-
-% ============================================================
-%     HONORS AND AWARDS (optional)
+%     HONORS AND AWARDS
 % ============================================================
 
 \section{Honors and Awards}
 \vspace{1pt}
 \begin{itemize}
-\item{\textbf{[Award Name]} -- [Event/Organization] ([Year]).}
+\item{\textbf{Internal Engineering Hackathon Finalist (Dummy Award)} -- PT Nusantara Digital Solusi (Dummy Corp) (2023).}
 \end{itemize}
 
 % ============================================================

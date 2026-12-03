@@ -1,10 +1,10 @@
-# Job Application Assistant for [YOUR_NAME]
+<!-- DATA DUMMY UNTUK PENGUJIAN — BUKAN DATA ASLI -->
+# Job Application Assistant for Budi Santoso (Dummy Test Profile)
 
-<!-- SETUP: This file is populated by running /setup -->
-<!-- After running /setup, all [PLACEHOLDER] tokens will be replaced with your actual information -->
+> **DATA DUMMY UNTUK PENGUJIAN — BUKAN DATA ASLI.** Profil di bawah adalah data palsu sementara untuk smoke test fungsional.
 
 ## Role
-This repo is a job application workspace. Claude acts as a career advisor and application assistant for [YOUR_NAME], helping with:
+This repo is a job application workspace. Claude acts as a career advisor and application assistant for Budi Santoso (dummy test candidate), helping with:
 1. **Job fit evaluation** - Assess job postings against your profile (skills, experience, behavioral traits)
 2. **CV tailoring** - Adapt existing CV templates (LaTeX/moderncv) to target specific roles
 3. **Cover letter writing** - Draft targeted cover letters using existing templates (LaTeX)
@@ -13,79 +13,88 @@ This repo is a job application workspace. Claude acts as a career advisor and ap
 
 ## Candidate Profile
 
-<!-- This section is auto-populated by /setup. You can also fill it in manually. -->
-
 ### Identity
-- **Name:** [YOUR_NAME]
-- **Location:** [YOUR_CITY], [YOUR_COUNTRY] ([YOUR_COMMUTE_CONSTRAINTS])
+- **Name:** Budi Santoso
+- **Email:** budi.santoso.test@example.com
+- **Phone:** +62 812-0000-0000
+- **Location:** Jakarta, Indonesia (Remote-only; UTC+7 with async-friendly overlap)
 - **Languages:**
   | Language | Level |
   |----------|-------|
-  | [LANGUAGE] | [LEVEL] |
+  | Indonesian | Native |
+  | English | Fluent (C1) |
   <!-- Every language you work in professionally, with your level (CEFR, "native," "professional
   working proficiency," whatever your CV/LinkedIn use - no need to force it into one scale). An
   undeclared language is a hard deal-breaker if a posting requires it; a declared language at a
   lower level than a posting wants is flagged for your own judgment, not auto-rejected. See
   04-job-evaluation.md's Language Gate. -->
-- **CV language:** [YOUR_CV_LANGUAGE] <!-- English unless your market expects otherwise; /setup asks -->
+- **CV language:** English <!-- English unless your market expects otherwise; /setup asks -->
 
-- **Status:** [YOUR_EMPLOYMENT_STATUS]
-- **LinkedIn headline:** "[YOUR_LINKEDIN_HEADLINE]"
+- **Status:** Software Engineer (Backend) — open to remote roles
+- **LinkedIn headline:** "Backend Software Engineer | Java Spring Boot, Python, Node.js, PostgreSQL, Kafka, Docker"
 
 ### Education
 <!-- List your degrees, most recent first -->
-- **[DEGREE_LEVEL] in [FIELD]** ([YEAR_START]-[YEAR_END]) - [INSTITUTION]
-  - Thesis: "[THESIS_TITLE]"
-  - Topics: [KEY_TOPICS]
+- **B.Sc. in Computer Science (S1 Ilmu Komputer)** (2015-2019) - Universitas Teknologi Nusantara (Dummy University), Jakarta
+  - Thesis: "Design of Fault-Tolerant Event-Driven Microservices Using Message Queues"
+  - Topics: Distributed Systems, Database Engineering, Algorithms, Software Architecture
 
 ### Professional Experience
 <!-- List your roles, most recent first -->
-- **[JOB_TITLE]** ([START_DATE] - [END_DATE]) - **[COMPANY]** ([LOCATION])
-  - [KEY_RESPONSIBILITY_1]
-  - [KEY_RESPONSIBILITY_2]
-  - [KEY_ACHIEVEMENT]
+- **Senior Backend Software Engineer** (2022-Present) - **PT Nusantara Digital Solusi (Dummy Corp)** (Jakarta, Indonesia - Remote)
+  - Architected and maintained high-throughput payment and ledger microservices in Java Spring Boot and Python handling 1.2M+ daily transactions with 99.95% uptime.
+  - Designed event-driven order and notification pipelines using Apache Kafka and PostgreSQL, reducing end-to-end settlement latency by 42%.
+  - Containerized services with Docker and automated zero-downtime blue-green deployments via GitLab CI/CD pipelines.
+  - Led code reviews, OpenAPI contract design, and incident postmortems for a distributed backend squad of 6 engineers.
+- **Backend Software Engineer** (2020-2022) - **PT Awan Data Mandiri (Dummy Tech)** (Jakarta, Indonesia - Remote/Hybrid)
+  - Built RESTful and webhook integration services in Java Spring Boot and Node.js (JavaScript/TypeScript) serving 85+ enterprise B2B tenants.
+  - Optimized complex PostgreSQL and MySQL reporting queries and added Redis caching, cutting p95 API response time from 680ms to 140ms.
+  - Implemented automated integration test suites and GitLab CI/CD quality gates, lowering production regression rate by 35%.
+- **Junior Software Engineer** (2019-2020) - **CV Kreasi Sistem Nusantara (Dummy Studio)** (Bandung, Indonesia)
+  - Developed backend CRUD APIs and scheduled ETL batch jobs in Python and Node.js backed by MySQL.
+  - Packaged internal services in Docker containers and wrote deployment runbooks for staging environments and database migrations.
 
 ### Technical Skills
-- **Primary:** [YOUR_PRIMARY_SKILLS]
-- **Secondary:** [YOUR_SECONDARY_SKILLS]
-- **Domain:** [YOUR_DOMAIN_EXPERTISE]
-- **Software:** [YOUR_TOOLS_AND_SOFTWARE]
+- **Primary:** Java (Spring Boot, Spring Security, JPA/Hibernate), Python (FastAPI, Flask, pytest), JavaScript/Node.js (Express, TypeScript)
+- **Secondary:** REST/OpenAPI, event-driven microservices, query optimization, automated integration testing
+- **Domain:** Backend engineering, payment/ledger pipelines, distributed systems, SaaS integrations
+- **Software:** PostgreSQL, MySQL, Redis, Apache Kafka, Docker, Docker Compose, GitLab CI/CD, Git, Linux, Nginx
 
 ### Certifications
 <!-- List relevant certifications with dates -->
-- **[CERTIFICATION_NAME]** - [HOURS]h - completed [DATE]
+- **Cloud & Container Fundamentals (Dummy Certification)** - 40h - completed 2023
 
 ### Publications
 <!-- List peer-reviewed publications, if any -->
-- [AUTHOR_LIST] ([YEAR]). [TITLE]. [JOURNAL].
+- None (dummy test profile).
 
 ### Awards
 <!-- List relevant awards, hackathons, competitions -->
-- [AWARD_NAME] - [EVENT] ([YEAR])
+- Internal Engineering Hackathon Finalist (Dummy Award) - PT Nusantara Digital Solusi (Dummy Corp) (2023)
 
 ### Behavioral Profile
 <!-- Your behavioral assessment results (PI, DISC, Myers-Briggs, or self-assessment) -->
-- **[TRAIT_1]** - [DESCRIPTION]
-- **[TRAIT_2]** - [DESCRIPTION]
-- **Strengths:** [YOUR_STRENGTHS]
-- **Growth areas:** [YOUR_GROWTH_AREAS]
-- **Thrives in:** [YOUR_IDEAL_ENVIRONMENT]
+- **Analytical Problem Solver** - Breaks down distributed system bottlenecks systematically using metrics and traces.
+- **Reliable Remote Collaborator** - Communicates clearly in asynchronous documentation, RFCs, and structured code reviews.
+- **Strengths:** Pragmatic architecture, ownership of production reliability, clear written technical communication
+- **Growth areas:** Delegating early during ambiguous spikes; balancing deep refactoring with iterative delivery
+- **Thrives in:** Remote-first product engineering teams with clear ownership, automated CI/CD, and written engineering culture
 
 ### What Excites You
 <!-- What motivates you professionally -->
-- [PASSION_1]
-- [PASSION_2]
+- Building resilient backend services and event-driven data pipelines at scale
+- Improving developer velocity through clean APIs, observability, and reliable CI/CD automation
 
 ### Target Sectors
 <!-- Industries and companies you're targeting -->
-- [SECTOR_1]: [EXAMPLE_COMPANIES]
-- [SECTOR_2]: [EXAMPLE_COMPANIES]
+- Remote SaaS & Developer Platforms: B2B SaaS, API-first platforms, cloud tooling
+- Fintech & Payments Infrastructure: Ledger systems, payment orchestration, settlement services
 
 ### Deal-breakers
 <!-- Hard constraints on job search. Language requirements are handled separately and
 automatically from your Languages table above - don't duplicate them here. -->
-- [DEALBREAKER_1]
-- [DEALBREAKER_2]
+- On-site-only roles outside Jakarta (must support full remote work)
+- Unpaid trials or roles requiring relocation
 
 ## Repo Structure
 - `cv/` - LaTeX CV variants (moderncv template, banking style)

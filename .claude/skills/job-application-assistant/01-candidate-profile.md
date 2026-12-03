@@ -2,20 +2,20 @@
 framework_version: 1.1.1
 ---
 
+<!-- DATA DUMMY UNTUK PENGUJIAN — BUKAN DATA ASLI -->
 # Candidate Profile
 
-<!-- SETUP: This file is populated by running /setup -->
-<!-- After running /setup, all sections will be filled with your actual information -->
+> **DATA DUMMY UNTUK PENGUJIAN — BUKAN DATA ASLI.** Profil ini hanya dipakai untuk uji fungsional smoke test dan bukan data pribadi orang sungguhan.
 
 ## Identity
-- **Name:** [YOUR_NAME]
-- **Location:** [YOUR_ADDRESS]
-- **Phone:** [YOUR_PHONE]
-- **Email:** [YOUR_EMAIL]
-- **LinkedIn:** [YOUR_LINKEDIN_URL]
-- **GitHub:** [YOUR_GITHUB_URL]
-- **Status:** [YOUR_EMPLOYMENT_STATUS]
-- **Constraints:** [YOUR_COMMUTE_OR_LOCATION_CONSTRAINTS]
+- **Name:** Budi Santoso
+- **Location:** Jakarta, Indonesia
+- **Phone:** +62 812-0000-0000
+- **Email:** budi.santoso.test@example.com
+- **LinkedIn:** https://linkedin.com/in/budi-santoso-dummy-test
+- **GitHub:** https://github.com/budi-santoso-dummy-test
+- **Status:** Software Engineer (Backend) — open to remote positions
+- **Constraints:** Remote-only (UTC+7 / async-friendly overlap)
 
 ### Languages
 <!-- Every language you can work in professionally, with your honest level. Used by the
@@ -25,49 +25,60 @@ a hard no, not a gap to smooth over. -->
 
 | Language | Level | Notes |
 |----------|-------|-------|
-| [LANGUAGE] | [LEVEL, e.g. "Native" / "C2" / "B1/B2 (conversational)"] | [optional] |
+| Indonesian | Native | Bahasa Indonesia |
+| English | Fluent (C1) | Professional working proficiency in distributed remote teams |
 
 ## Education
 
 | Degree | Period | Institution | Key Topics |
 |--------|--------|-------------|------------|
-| [DEGREE] | [YEARS] | [INSTITUTION] | [TOPICS] |
+| B.Sc. in Computer Science (S1 Ilmu Komputer) | 2015-2019 | Universitas Teknologi Nusantara (Dummy University), Jakarta | Distributed Systems, Database Engineering, Algorithms, Software Architecture |
 
 ## Professional Experience
 
-### [JOB_TITLE] - [COMPANY] ([START] - [END])
-[LOCATION]
-- [RESPONSIBILITY_OR_ACHIEVEMENT_1]
-- [RESPONSIBILITY_OR_ACHIEVEMENT_2]
-- [RESPONSIBILITY_OR_ACHIEVEMENT_3]
+### Senior Backend Software Engineer - PT Nusantara Digital Solusi (Dummy Corp) (2022-Present)
+Jakarta, Indonesia (Remote)
+- Architected and maintained high-throughput payment and ledger microservices in Java Spring Boot and Python handling 1.2M+ daily transactions with 99.95% uptime.
+- Designed event-driven order and notification pipelines using Apache Kafka and PostgreSQL, reducing end-to-end settlement latency by 42%.
+- Containerized services with Docker and automated zero-downtime blue-green deployments via GitLab CI/CD pipelines.
+- Led code reviews, OpenAPI contract design, and incident postmortems for a distributed backend squad of 6 engineers.
 
-<!-- Add more roles as needed -->
+### Backend Software Engineer - PT Awan Data Mandiri (Dummy Tech) (2020-2022)
+Jakarta, Indonesia (Remote/Hybrid)
+- Built RESTful and webhook integration services in Java Spring Boot and Node.js (JavaScript/TypeScript) serving 85+ enterprise B2B tenants.
+- Optimized complex PostgreSQL and MySQL reporting queries and added Redis caching, cutting p95 API response time from 680ms to 140ms.
+- Implemented automated integration test suites and GitLab CI/CD quality gates, lowering production regression rate by 35%.
+
+### Junior Software Engineer - CV Kreasi Sistem Nusantara (Dummy Studio) (2019-2020)
+Bandung, Indonesia
+- Developed backend CRUD APIs and scheduled ETL batch jobs in Python and Node.js backed by MySQL.
+- Packaged internal services in Docker containers and wrote deployment runbooks for staging environments and database migrations.
 
 ## Independent Projects
 <!-- Projects outside of employment: freelance, open source, personal -->
-- **[PROJECT_NAME]**: [DESCRIPTION]
+- **Async Webhook Relay (Dummy Project)**: Built a lightweight retry-aware webhook dispatcher in Python and PostgreSQL with exponential backoff, dead-letter queuing, and Docker Compose setup.
+- **Spring Boot Kafka Starter Kit (Dummy Project)**: Created a reference microservice template demonstrating idempotent Kafka consumers, Flyway migrations, and GitLab CI/CD test stages.
 
 ## Technical Skills
 
 ### Programming & ML
-- **[LANGUAGE]** ([PROFICIENCY]): [FRAMEWORKS_AND_LIBRARIES]
-- [OTHER_SKILLS]
+- **Java** (Primary): Spring Boot, Spring Security, JPA/Hibernate, Maven, JUnit
+- **Python** (Proficient): FastAPI, Flask, pytest, asyncio, ETL scripting
+- **JavaScript / Node.js** (Proficient): Express, TypeScript, REST APIs
 
 ### Domain Expertise
-- [DOMAIN_1]
-- [DOMAIN_2]
+- Distributed backend systems, payment and ledger reliability, event-driven architecture
+- Database performance tuning, automated testing, and CI/CD delivery
 
 ### Software & Tools
-- [TOOL_LIST]
+- PostgreSQL, MySQL, Redis, Apache Kafka, Docker, Docker Compose, GitLab CI/CD, Git, Linux, Nginx
 
 ## Publications
 <!-- List peer-reviewed publications, if any -->
-1. [AUTHOR_LIST] ([YEAR]). [TITLE]. [JOURNAL]. [DOI_LINK]
+None (dummy test profile — no publications listed).
 
 ## Awards
-- [AWARD] - [EVENT] ([YEAR])
+- Internal Engineering Hackathon Finalist (Dummy Award) - PT Nusantara Digital Solusi (Dummy Corp) (2023)
 
 ## References
-- [NAME], [TITLE], [COMPANY] ([EMAIL], [PHONE])
-
-More references available upon request.
+Available upon request (dummy test profile — no personal contact details stored).
