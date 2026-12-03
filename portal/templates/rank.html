@@ -36,7 +36,7 @@
   {% if rows %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Skor</th><th>Putusan</th><th>Posisi</th><th>Perusahaan</th><th>Alasan penilaian</th><th>Alasan gugur</th><th>Shortlisted</th></tr></thead>
+      <thead><tr><th>Skor</th><th>Putusan</th><th>Posisi</th><th>Perusahaan</th><th>Alasan penilaian</th><th>Alasan gugur</th><th>Shortlisted</th><th>Aksi</th></tr></thead>
       <tbody>
       {% for row in rows %}
         <tr>
@@ -59,6 +59,25 @@
             {% else %}-{% endif %}
           </td>
           <td>{% if row.shortlisted %}<span class="badge" data-status="ya">ya</span>{% else %}<span class="badge" data-status="tidak">tidak</span>{% endif %}</td>
+          <td>
+            <div class="rank-cell-actions">
+              {% if row.app_status %}
+              <div class="rank-app-meta">
+                <span class="badge" data-status="{{ row.app_status }}">{{ row.app_status }}</span>
+                {% if row.app_id %}<a href="/apply#review-{{ row.app_id }}">Review</a>{% endif %}
+              </div>
+              {% endif %}
+              {% if row.url and row.url.startswith(('http://', 'https://')) %}
+              <form class="table-action-form" method="post" action="/apply">
+                {% include "_csrf.html" %}
+                <input type="hidden" name="url" value="{{ row.url }}">
+                <button class="button" type="submit" data-busy-label="Menyiapkan lamaran…">Siapkan lamaran</button>
+              </form>
+              {% elif not row.app_status %}
+              -
+              {% endif %}
+            </div>
+          </td>
         </tr>
       {% endfor %}
       </tbody>

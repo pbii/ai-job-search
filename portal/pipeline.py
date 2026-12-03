@@ -13,6 +13,7 @@ from jobsearch import deterministic, finalize, workflow_state
 from jobsearch.cli import execute_agent_command
 from jobsearch.errors import JobSearchError
 
+from . import approvals
 from .errors import PortalError
 
 REPORT_PATH = "reports/application-dashboard.html"
@@ -117,13 +118,20 @@ def run_rank(state: Any, log) -> dict:
     return {"summary": _summary(execution)}
 
 
-def run_apply(state: Any, url: str, log) -> dict:
-    execution = _execute("apply", [url], state, log)
-    result = {
+def run_apply(state: Any, url: str, log, *, revision_note: str = "") -> dict:
+    extra = [url]
+    if revision_note:
+        extra.append(f"Catatan revisi pengguna: {revision_note}")
+    execution = _execute("apply", extra, state, log)
+    result: dict[str, Any] = {
         "summary": _summary(execution),
         "decision": None,
         "company": None,
         "role": None,
+        "url": url,
+        "app_id": None,
+        "approval_status": None,
+        "tailoring_decisions": [],
         "cv_file": None,
         "cover_letter_file": None,
     }
@@ -134,15 +142,50 @@ def run_apply(state: Any, url: str, log) -> dict:
     ]
     if records:
         args = records[-1].arguments
+        decision = str(args.get("decision", "applied"))
+        company = str(args.get("company") or "").strip()
+        role = str(args.get("role") or "").strip()
+        source_url = str(args.get("source") or url or "").strip()
+        decisions = approvals.extract_tailoring_decisions(
+            execution.text,
+            explicit=args.get("tailoring_decisions"),
+            notes=str(args.get("notes") or ""),
+        )
         result.update(
             {
-                "decision": args.get("decision", "applied"),
-                "company": args.get("company"),
-                "role": args.get("role"),
+                "decision": decision,
+                "company": company or args.get("company"),
+                "role": role or args.get("role"),
+                "url": source_url or url,
+                "tailoring_decisions": decisions,
                 "cv_file": args.get("cv_file"),
                 "cover_letter_file": args.get("cover_letter_file"),
             }
         )
+        if decision == "applied" and company and role:
+            draft = approvals.record_draft(
+                state.root,
+                company=company,
+                role=role,
+                url=source_url,
+                cv_file=str(args.get("cv_file") or ""),
+                cover_letter_file=str(args.get("cover_letter_file") or ""),
+                fit_rating=args.get("fit_rating"),
+                tailoring_decisions=decisions,
+            )
+            result["app_id"] = draft["id"]
+            result["approval_status"] = draft["status"]
+            result["tailoring_decisions"] = draft["tailoring_decisions"]
+        elif decision == "skipped_not_fit":
+            skipped = approvals.record_skipped_from_apply(
+                state.root,
+                company=company,
+                role=role,
+                url=source_url,
+            )
+            result["approval_status"] = "skipped"
+            if skipped is not None:
+                result["app_id"] = skipped["id"]
     return result
 
 

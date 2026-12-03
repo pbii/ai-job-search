@@ -1019,6 +1019,8 @@ tbody tr:last-child td {
 .badge[data-status="hired"],
 .badge[data-status="offer"],
 .badge[data-status="shortlisted"],
+.badge[data-status="approved"],
+.badge[data-status="applied"],
 .badge[data-status="high"],
 .badge[data-status="ya"],
 .badge[data-status="configured"],
@@ -1029,6 +1031,7 @@ tbody tr:last-child td {
 
 .badge[data-status="interview"],
 .badge[data-status="ranked"],
+.badge[data-status="drafted"],
 .badge[data-status="medium"],
 .badge[data-status="running"] {
   background: var(--warning-bg);
@@ -1685,6 +1688,75 @@ tbody tr:last-child td {
 
 .danger-zone {
   border-color: #fecaca;
+}
+
+.table-action-form {
+  margin: 0;
+}
+
+.rank-cell-actions {
+  display: grid;
+  gap: 0.45rem;
+  justify-items: start;
+}
+
+.rank-app-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+}
+
+.review-list {
+  display: grid;
+  gap: 1rem;
+}
+
+.review-card {
+  display: grid;
+  gap: 0.75rem;
+  padding: clamp(1rem, 2.5vw, 1.3rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-alt);
+}
+
+.review-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.review-head h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.review-head .card-meta {
+  margin: 0.2rem 0 0;
+}
+
+.review-subhead {
+  margin: 0.25rem 0 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.review-decisions {
+  margin: 0;
+  padding-left: 1.2rem;
+  font-size: 0.86rem;
+}
+
+.review-decisions li + li {
+  margin-top: 0.25rem;
+}
+
+.review-card .actions {
+  margin-top: 0.25rem;
 }
 
 @media (min-width: 769px) {

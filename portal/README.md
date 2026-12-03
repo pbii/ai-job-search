@@ -82,6 +82,10 @@ Reused from `jobsearch/`:
 Portal modules:
 
 - `app.py` defines routes and wires middleware.
+- `approvals.py` persists the approve-first application review state
+  (`drafted` → `approved` → `applied` / `skipped`) in
+  `job_scraper/apply_approvals.json` and syncs manual submissions/skips with
+  `jobsearch.tracker` and `jobsearch.workflow_state`.
 - `auth.py` hashes the password, verifies logins, and rate-limits failures.
 - `csrf.py` issues and checks per-session CSRF tokens.
 - `headers.py` adds security headers and the report-specific CSP exception.
@@ -121,6 +125,36 @@ scrape, dedup, or scoring logic.
   next scheduled run, last new-job count, and **Jalankan sekarang** /
   **Hentikan** (or **Aktifkan**) controls. `GET /api/scrape/scheduler` returns
   the same status as JSON.
+
+## Approve-First Apply & Review
+
+The portal never submits job applications or sends emails on the candidate's
+behalf. Every tailored CV and cover letter requires explicit human review and
+approval before manual submission outside the portal:
+
+- **Start from Rank or `/apply`**: each ranked/shortlisted row on `/rank`
+  includes a **Siapkan lamaran** action that starts `/apply` directly with
+  that job's URL. Manual URL entry on `/apply` remains supported.
+- **Draft & tailoring summary**: after `apply` finishes, the draft starts in
+  status `drafted` (never `approved` by default). `/apply` displays CV and
+  cover letter download links, on-demand previews, and the 3–5 extracted
+  tailoring decisions.
+- **Explicit review controls**:
+  - `POST /apply/{app_id}/approve` moves `drafted` → `approved`.
+  - `POST /apply/{app_id}/skip` moves `drafted` / `approved` → `skipped` (and
+    marks the posting `skipped` in `seen_jobs.json`).
+  - `POST /apply/{app_id}/revise` records a change note, returns the item to
+    `drafted`, and re-runs `apply` when a posting URL is available.
+  - `POST /apply/{app_id}/mark-applied` (only enabled after `approved`) marks
+    a manually submitted application as `applied` and updates
+    `job_search_tracker.csv`.
+- **Persistence & privacy**: review state is stored atomically in
+  `job_scraper/apply_approvals.json` (gitignored). Personal data (CV text,
+  emails, API keys) is never written to the approval state file or logs;
+  document previews are read on demand through `portal/paths.py`.
+- **JSON endpoints**: `GET /api/applications` and
+  `GET /api/applications/{app_id}` return persisted review records behind
+  session authentication.
 
 ## UI
 
