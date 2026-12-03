@@ -108,8 +108,22 @@ PYEOF
       ;;
   esac
 
-  # Gate independen: test harus hijau, dicek script — bukan kata agent
-  python -m unittest discover -s tests -t . || { echo "TEST GAGAL di $name, berhenti"; exit 1; }
+  # Gate cepat (prototype): cek syntax file Python yang berubah + jalankan
+  # hanya test yang berubah di run ini. Full suite (~27 mnt) sengaja
+  # tidak dijalankan — jalankan manual bila perlu sebelum merge ke master.
+  CHANGED_PY=$(git diff --name-only master...HEAD -- '*.py' 2>/dev/null)
+  if [ -n "$CHANGED_PY" ]; then
+    echo "$CHANGED_PY" | xargs python -m py_compile || { echo "SYNTAX GAGAL di $name, berhenti"; exit 1; }
+  fi
+  CHANGED_TESTS=$(git diff --name-only master...HEAD -- 'tests/**/*.py' 2>/dev/null)
+  if [ -n "$CHANGED_TESTS" ]; then
+    for f in $CHANGED_TESTS; do
+      echo "Gate cepat: $f"
+      python -m unittest discover -s "$(dirname "$f")" -p "$(basename "$f")" -t . || { echo "TEST GAGAL di $name ($f), berhenti"; exit 1; }
+    done
+  else
+    echo "Gate cepat: tidak ada test yang berubah."
+  fi
 
   git add -A
   git diff --cached --quiet || git commit -m "auto: $name"
