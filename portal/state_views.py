@@ -11,7 +11,7 @@ from typing import Any
 from jobsearch import tracker, workflow_state
 from jobsearch.errors import JobSearchError
 
-from . import approvals
+from . import approvals, gmail_proposals
 from .paths import VERIFY_DIRS, resolve_repo_path
 
 PIPELINE_KEYS = ("new", "ranked", "shortlisted")
@@ -373,6 +373,21 @@ def dashboard(
         by_pair,
         current_day,
     )
+    gmail_pending = gmail_proposals.pending_count(root)
+    gmail_conflicts = len(gmail_proposals.list_conflicts(root))
+    if gmail_pending > 0:
+        attention_items.insert(
+            0,
+            {
+                "kind": "gmail_proposals",
+                "title": "Proposal Gmail Sync menunggu review",
+                "detail": f"{gmail_pending} pembaruan status dari Gmail belum disetujui",
+                "badge_status": "drafted",
+                "badge_label": f"{gmail_pending} menunggu",
+                "href": "/integrations#gmail-proposals",
+                "action_label": "Review proposal",
+            },
+        )
     recent_activity = _recent_activity(scrape_status, approval_items, rows)
 
     return {
@@ -382,6 +397,8 @@ def dashboard(
         "approval_queue": approval_queue,
         "attention_items": attention_items,
         "recent_activity": recent_activity,
+        "gmail_pending_count": gmail_pending,
+        "gmail_conflicts_count": gmail_conflicts,
     }
 
 

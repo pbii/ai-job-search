@@ -84,6 +84,8 @@ For a matched message, classify by content (require the signal phrase in the sub
 
 **Nothing has been written yet.** Present every classified change from Step 5 as a single batch, so the user can review the full picture before anything touches the tracker or `outcome.md`:
 
+> **Non-interactive portal branch:** When running non-interactively from the local web portal, do not wait for a chat reply and do not write `job_search_tracker.csv`, `documents/applications/*/outcome.md`, or `gmail_sync/state.json`. Write the classified proposals, conflicts, unmatched emails, and `noise_message_ids` as structured JSON to `gmail_sync/proposals.json` and stop — the portal presents the pending proposals for approve/skip review and executes Step 7a and Step 8 deterministically only after user approval.
+
 ```
 ## Gmail Sync - Proposed Updates - YYYY-MM-DD
 

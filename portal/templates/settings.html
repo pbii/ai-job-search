@@ -99,14 +99,29 @@
     </fieldset>
 
     <fieldset id="penjadwal">
-      <legend>Penjadwal scrape</legend>
-      <p class="fieldset-copy">Atur frekuensi pencarian lowongan otomatis di latar belakang.</p>
+      <legend>Penjadwal otomatis</legend>
+      <p class="fieldset-copy">Atur frekuensi pencarian lowongan dan sinkronisasi Gmail di latar belakang.</p>
       <div class="field field--wide">
-        <label for="scrape_interval_hours">Interval refresh (jam) <span class="field-flag">wajib</span></label>
+        <label for="scrape_interval_hours">Interval refresh scrape (jam) <span class="field-flag">wajib</span></label>
         <input id="scrape_interval_hours" name="scrape_interval_hours" type="number" min="{{ scheduler.min_interval_hours }}" max="{{ scheduler.max_interval_hours }}" step="1" inputmode="numeric" value="{{ scheduler.interval_hours }}" required aria-describedby="scrape_interval_hours-help">
         <p class="field-help" id="scrape_interval_hours-help">Rentang 1–12 jam (bawaan 3 jam). Minimum 1 jam untuk menghormati rate limit sumber pencarian.</p>
       </div>
-      <p class="source-note">Status penjadwal saat ini: <strong>{{ scheduler.badge_label }}</strong> · Terakhir jalan: {{ scheduler.last_run_display }} · Berikutnya: {{ scheduler.next_run_display }}. <a href="/scrape#scheduler">Kelola penjadwal</a>.</p>
+      <div class="field-grid">
+        <div class="field">
+          <label for="gmail_sync_enabled">Jadwal Gmail Sync otomatis</label>
+          <select id="gmail_sync_enabled" name="gmail_sync_enabled" aria-describedby="gmail_sync_enabled-help">
+            <option value="false" {% if not cfg.schedule.gmail_sync_enabled %}selected{% endif %}>Nonaktif</option>
+            <option value="true" {% if cfg.schedule.gmail_sync_enabled %}selected{% endif %}>Aktif</option>
+          </select>
+          <p class="field-help" id="gmail_sync_enabled-help">Default nonaktif. Hanya membuat proposal untuk direview (tidak menulis tracker otomatis).</p>
+        </div>
+        <div class="field">
+          <label for="gmail_sync_interval_hours">Interval Gmail Sync (jam)</label>
+          <input id="gmail_sync_interval_hours" name="gmail_sync_interval_hours" type="number" min="{{ gmail_scheduler.min_interval_hours }}" max="{{ gmail_scheduler.max_interval_hours }}" step="1" inputmode="numeric" value="{{ cfg.schedule.gmail_sync_interval_hours }}" aria-describedby="gmail_sync_interval_hours-help">
+          <p class="field-help" id="gmail_sync_interval_hours-help">Rentang 1–24 jam (bawaan 6 jam).</p>
+        </div>
+      </div>
+      <p class="source-note">Scrape: <strong>{{ scheduler.badge_label }}</strong> (terakhir {{ scheduler.last_run_display }}, berikutnya {{ scheduler.next_run_display }}). <a href="/scrape#scheduler">Kelola scrape</a> · Gmail Sync: <strong>{{ 'aktif' if gmail_scheduler.enabled else 'nonaktif' }}</strong> (berikutnya {{ gmail_scheduler.next_run_display }}). <a href="/integrations#gmail-proposals">Lihat proposal</a>.</p>
     </fieldset>
 
     <fieldset id="notifikasi">
@@ -117,7 +132,7 @@
         <input id="notify_recipient_email" name="notify_recipient_email" type="email" value="{{ cfg.notifications.recipient_email }}" placeholder="nama@contoh.com" aria-describedby="notify_recipient_email-help">
         <p class="field-help" id="notify_recipient_email-help">Wajib diisi jika salah satu notifikasi diaktifkan. Memakai kredensial Gmail SMTP (<code>GMAIL_APP_PASSWORD</code>). {% if not gmail_ready %}Status Gmail saat ini belum terkonfigurasi (<a href="/integrations">lihat Integrations</a>).{% else %}Kredensial Gmail siap.{% endif %}</p>
       </div>
-      <div class="field-grid field-grid--3">
+      <div class="field-grid">
         <div class="field">
           <label for="notify_new_jobs">Lowongan baru (scrape terjadwal)</label>
           <select id="notify_new_jobs" name="notify_new_jobs" aria-describedby="notify_new_jobs-help">
@@ -134,6 +149,8 @@
           </select>
           <p class="field-help" id="notify_draft_ready-help">Kirim email saat draf berstatus drafted siap direview.</p>
         </div>
+      </div>
+      <div class="field-grid">
         <div class="field">
           <label for="notify_scrape_error">Scrape gagal / rate-limit</label>
           <select id="notify_scrape_error" name="notify_scrape_error" aria-describedby="notify_scrape_error-help">
@@ -141,6 +158,14 @@
             <option value="true" {% if cfg.notifications.notify_scrape_error %}selected{% endif %}>Aktif</option>
           </select>
           <p class="field-help" id="notify_scrape_error-help">Kirim email saat penjadwal scrape gagal atau terkena rate-limit.</p>
+        </div>
+        <div class="field">
+          <label for="notify_gmail_proposals">Proposal Gmail Sync baru</label>
+          <select id="notify_gmail_proposals" name="notify_gmail_proposals" aria-describedby="notify_gmail_proposals-help">
+            <option value="false" {% if not cfg.notifications.notify_gmail_proposals %}selected{% endif %}>Nonaktif</option>
+            <option value="true" {% if cfg.notifications.notify_gmail_proposals %}selected{% endif %}>Aktif</option>
+          </select>
+          <p class="field-help" id="notify_gmail_proposals-help">Kirim email saat Gmail Sync menemukan proposal status baru untuk direview.</p>
         </div>
       </div>
     </fieldset>

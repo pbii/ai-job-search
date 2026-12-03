@@ -13,7 +13,7 @@ from jobsearch import deterministic, finalize, workflow_state
 from jobsearch.cli import execute_agent_command
 from jobsearch.errors import JobSearchError
 
-from . import approvals, notifier
+from . import approvals, gmail_proposals, notifier
 from .errors import PortalError
 
 REPORT_PATH = "reports/application-dashboard.html"
@@ -333,6 +333,25 @@ def run_add_template(
 
 
 def run_sync(state: Any, command: str, log) -> dict:
+    if command == "gmail-sync":
+        before = gmail_proposals.load_store(state.root)
+        execution = _execute(command, [], state, log)
+        ingest = gmail_proposals.ingest_proposals(state.root, previous=before)
+        if ingest["new_proposals"]:
+            try:
+                notifier.notify_gmail_proposals(
+                    state.root,
+                    getattr(state, "config_path", None),
+                    proposals=ingest["new_proposals"],
+                    portal_url=getattr(state, "portal_url", None),
+                )
+            except Exception:  # noqa: BLE001 - notification error must not fail gmail-sync
+                pass
+        return {
+            "summary": _summary(execution),
+            "text": execution.text,
+            **ingest,
+        }
     execution = _execute(command, [], state, log)
     return {"summary": _summary(execution), "text": execution.text}
 

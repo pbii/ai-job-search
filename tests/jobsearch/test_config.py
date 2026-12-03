@@ -29,10 +29,13 @@ ENV_KEYS = [
     "JOBSEARCH_CV_ENGINE",
     "JOBSEARCH_COVER_ENGINE",
     "JOBSEARCH_SCRAPE_INTERVAL_HOURS",
+    "JOBSEARCH_GMAIL_SYNC_ENABLED",
+    "JOBSEARCH_GMAIL_SYNC_INTERVAL_HOURS",
     "JOBSEARCH_NOTIFY_EMAIL",
     "JOBSEARCH_NOTIFY_NEW_JOBS",
     "JOBSEARCH_NOTIFY_DRAFT_READY",
     "JOBSEARCH_NOTIFY_SCRAPE_ERROR",
+    "JOBSEARCH_NOTIFY_GMAIL_PROPOSALS",
 ]
 
 
@@ -354,22 +357,31 @@ class ConfigTest(unittest.TestCase):
             self.assertFalse(cfg.notifications.notify_new_jobs)
             self.assertFalse(cfg.notifications.notify_draft_ready)
             self.assertFalse(cfg.notifications.notify_scrape_error)
+            self.assertFalse(cfg.notifications.notify_gmail_proposals)
+            self.assertFalse(cfg.schedule.gmail_sync_enabled)
+            self.assertEqual(cfg.schedule.gmail_sync_interval_hours, 6)
 
             with mock.patch.dict(
                 os.environ,
                 {
+                    "JOBSEARCH_GMAIL_SYNC_ENABLED": "true",
+                    "JOBSEARCH_GMAIL_SYNC_INTERVAL_HOURS": "8",
                     "JOBSEARCH_NOTIFY_EMAIL": "me@example.com",
                     "JOBSEARCH_NOTIFY_NEW_JOBS": "true",
                     "JOBSEARCH_NOTIFY_DRAFT_READY": "true",
                     "JOBSEARCH_NOTIFY_SCRAPE_ERROR": "false",
+                    "JOBSEARCH_NOTIFY_GMAIL_PROPOSALS": "true",
                 },
                 clear=False,
             ):
                 env_cfg = config.load(path)
+                self.assertTrue(env_cfg.schedule.gmail_sync_enabled)
+                self.assertEqual(env_cfg.schedule.gmail_sync_interval_hours, 8)
                 self.assertEqual(env_cfg.notifications.recipient_email, "me@example.com")
                 self.assertTrue(env_cfg.notifications.notify_new_jobs)
                 self.assertTrue(env_cfg.notifications.notify_draft_ready)
                 self.assertFalse(env_cfg.notifications.notify_scrape_error)
+                self.assertTrue(env_cfg.notifications.notify_gmail_proposals)
 
             cfg.notifications.recipient_email = "owner@example.com"
             cfg.notifications.notify_new_jobs = True

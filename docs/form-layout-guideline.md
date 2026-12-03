@@ -15,8 +15,8 @@ implementasi mengikuti guideline ini dan penyimpangan harus dilaporkan.
    Dua field dalam satu baris = 50% / 50%. Tiga field = 33% / 33% / 33%.
    Tidak ada field yang dibatasi 80% atau persentase lain.
    - Dua field: `.field-grid` (grid dua kolom bawaan).
-   - Tiga field: `.field-grid field-grid--3` (dipakai pada tiga toggle notifikasi
-     email di `/settings#notifikasi`).
+   - Tiga field: `.field-grid field-grid--3`. Class ini cadangan untuk form
+     3-kolom di masa depan; belum ada halaman yang memakainya saat ini.
 
 3. **Tidak ada field pendek.**
    `.field--short` dan `max-width: 13rem` sudah dihapus. Field yang tampak

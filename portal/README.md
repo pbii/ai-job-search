@@ -53,10 +53,13 @@ jobsearch portal --host 127.0.0.1 --port 8000
 | `JOBSEARCH_PORTAL_SECURE_COOKIES` | `false` | Set to `true` behind HTTPS so the session cookie gets the `Secure` flag. |
 | `JOBSEARCH_CONFIG` | user config path | Optional jobsearch config file used by the portal's settings and integration pages. |
 | `JOBSEARCH_SCRAPE_INTERVAL_HOURS` | `3` | Default scrape refresh interval in hours (`1`–`12`). |
+| `JOBSEARCH_GMAIL_SYNC_ENABLED` | `false` | Enable periodic background Gmail sync (`true`/`false`). |
+| `JOBSEARCH_GMAIL_SYNC_INTERVAL_HOURS` | `6` | Default Gmail sync interval in hours (`1`–`24`). |
 | `JOBSEARCH_NOTIFY_EMAIL` | `""` | Optional recipient email for opt-in portal notifications. |
 | `JOBSEARCH_NOTIFY_NEW_JOBS` | `false` | Send summary email on scheduled scrape new jobs (`true`/`false`). |
 | `JOBSEARCH_NOTIFY_DRAFT_READY` | `false` | Send email when an apply draft reaches `drafted` (`true`/`false`). |
 | `JOBSEARCH_NOTIFY_SCRAPE_ERROR` | `false` | Send email when scheduled scrape fails or hits rate limits (`true`/`false`). |
+| `JOBSEARCH_NOTIFY_GMAIL_PROPOSALS` | `false` | Send email when Gmail sync produces new pending proposals (`true`/`false`). |
 
 Secrets and API keys used by the underlying workflows are read from the same
 environment variables as `jobsearch` (for example `OPENAI_API_KEY`); they are
@@ -92,6 +95,8 @@ Portal modules:
   `jobsearch.tracker` and `jobsearch.workflow_state`.
 - `auth.py` hashes the password, verifies logins, and rate-limits failures.
 - `csrf.py` issues and checks per-session CSRF tokens.
+- `gmail_proposals.py` normalizes non-interactive `gmail-sync` proposals in `gmail_sync/proposals.json`, enforces Step 5/conflict guards, and executes deterministic Step 7a (`job_search_tracker.csv` + `outcome.md`) and Step 8 (`gmail_sync/state.json`) writes on explicit approval or skip.
+- `gmail_scheduler.py` provides the optional (default OFF) periodic trigger for `gmail-sync`.
 - `headers.py` adds security headers and the report-specific CSP exception.
 - `notifier.py` sends opt-in email notifications exclusively to the user via Gmail SMTP STARTTLS and tracks sent event keys in `job_scraper/notifications_sent.json`.
 - `paths.py` is the single file-path allowlist resolver.
@@ -186,6 +191,35 @@ approval before manual submission outside the portal:
     secrets).
   - SMTP errors are sanitized, logged without secrets, and never fail scrape or
     apply jobs.
+
+## Gmail Sync (Approve-First)
+
+- **Non-interactive proposal capture**: Running `gmail-sync` from
+  `/integrations` (or the optional scheduler) runs the agent non-interactively
+  with `RecordOutcome`, `Bash`, and direct writes to `job_search_tracker.csv` /
+  `outcome.md` / `gmail_sync/state.json` blocked. Classified updates are
+  written as structured JSON to `gmail_sync/proposals.json` (gitignored under
+  `gmail_sync/`).
+- **Portal review (`/integrations#gmail-proposals`)**: Pending proposals are
+  surfaced on `/dashboard` (count + link) and reviewed per item on
+  `/integrations`:
+  - **Setujui & simpan** (`POST /integrations/gmail/{id}/approve`) updates
+    `job_search_tracker.csv` (with commas, double quotes, and line breaks
+    stripped from subjects per Step 7a), creates/updates
+    `documents/applications/<company>_<role>/outcome.md` (ticking matching
+    stage checkboxes and appending verbatim source notes), and marks the
+    `message_id` processed in `gmail_sync/state.json`. For rows leaving
+    `drafted`, an optional submission date input lets the user supply the real
+    application date.
+  - **Lewati** (`POST /integrations/gmail/{id}/skip`) leaves the tracker and
+    `outcome.md` untouched while marking the `message_id` processed in
+    `gmail_sync/state.json`.
+- **Hard guards**: `hired` and `offer_declined` are never proposed from email,
+  and signals contradicting a `Final` tracker status (or a conflicting offer)
+  are routed to manual resolution via `/outcome`.
+- **Optional schedule & notification**: Disabled by default; configurable in
+  `/settings` (`gmail_sync_enabled`, `gmail_sync_interval_hours`, and
+  `notify_gmail_proposals`).
 
 ## UI
 

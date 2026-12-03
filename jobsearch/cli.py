@@ -184,9 +184,34 @@ def execute_agent_command(
     security = SecurityPolicy(root)
     scratchpad = Path(tempfile.mkdtemp(prefix="jobsearch-run-"))
     outcome_before = finalize.snapshot_outcomes(root) if name == "outcome" else None
+    effective_interactive = sys.stdin.isatty() if interactive is None else bool(interactive)
     try:
-        system, user = build_prompts(root, name, " ".join(extra).strip(), scratchpad)
+        system, user = build_prompts(
+            root,
+            name,
+            " ".join(extra).strip(),
+            scratchpad,
+            interactive=effective_interactive,
+        )
         verbose = bool(getattr(args, "verbose", False))
+        allowed_tools = None
+        deny_write_globs: tuple[str, ...] = ()
+        if name == "gmail-sync" and not effective_interactive:
+            allowed_tools = [
+                "Read",
+                "Glob",
+                "Grep",
+                "Write",
+                "GmailLabels",
+                "GmailSearch",
+                "GmailGet",
+            ]
+            deny_write_globs = (
+                "job_search_tracker.csv",
+                "documents/applications/*/outcome.md",
+                "documents/applications/**/outcome.md",
+                "gmail_sync/state.json",
+            )
         agent = Agent(
             root=root,
             config=cfg,
@@ -194,7 +219,9 @@ def execute_agent_command(
             security=security,
             scratchpad=scratchpad,
             max_steps=max(1, int(getattr(args, "max_steps", 40) or 40)),
-            interactive=sys.stdin.isatty() if interactive is None else bool(interactive),
+            allowed_tools=allowed_tools,
+            deny_write_globs=deny_write_globs,
+            interactive=effective_interactive,
             auto_approve=bool(getattr(args, "yes", False)),
             verbose=verbose,
         )

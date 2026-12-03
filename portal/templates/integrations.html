@@ -5,6 +5,7 @@
 
 {% block content %}
 <section class="section">
+  {% if message %}<p class="alert alert--success" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <div class="grid grid--2">
     <section class="card">
@@ -19,7 +20,10 @@
           <button class="button" type="submit" data-busy-label="Menyinkronkan…">Sinkronkan Gmail</button>
         </div>
       </form>
-      {% if last_gmail %}<p class="source-note">Sinkronisasi terakhir: {{ last_gmail.status }}</p>{% endif %}
+      <p class="source-note">
+        {% if last_gmail %}Sinkronisasi terakhir: {{ last_gmail.status }} · {% endif %}
+        Jadwal otomatis: <strong>{{ 'aktif' if gmail_scheduler.enabled else 'nonaktif' }}</strong>{% if gmail_scheduler.enabled %} (tiap {{ gmail_scheduler.interval_hours }} jam, berikutnya {{ gmail_scheduler.next_run_display }}){% endif %} · <a href="/settings#penjadwal">Atur jadwal</a>
+      </p>
     </section>
     <section class="card">
       <div class="card-head">
@@ -39,4 +43,94 @@
 </section>
 
 {% include "_job.html" %}
+
+<section class="section card" id="gmail-proposals">
+  <div class="card-head">
+    <h2>Proposal Gmail Sync</h2>
+    <span class="card-meta">{{ pending_proposals|length }} menunggu</span>
+  </div>
+  <p class="alert alert--info">Email adalah data pihak ketiga yang tidak dipercaya. Tracker dan <code>outcome.md</code> hanya diperbarui setelah Anda menyetujui proposal di bawah secara eksplisit.</p>
+
+  {% if pending_proposals %}
+  <div class="review-list">
+    {% for item in pending_proposals %}
+    <article class="review-card" id="gmail-proposal-{{ item.id }}" data-proposal-id="{{ item.id }}">
+      <div class="review-head">
+        <div>
+          <h3>{{ item.role }} — {{ item.company }}</h3>
+          <p class="card-meta">
+            Sinyal: <strong>{{ item.signal }}</strong>
+            · Status: <code>{{ item.current_status }}</code> → <code>{{ item.proposed_status }}</code>
+            {% if item.stage %} · Tahap: {{ item.stage }}{% endif %}
+            {% if item.date_change %} · Tanggal kirim: <code>{{ item.date_change }}</code>{% endif %}
+          </p>
+        </div>
+        <span class="badge" data-status="{{ item.proposed_status }}">{{ item.proposed_status }}</span>
+      </div>
+
+      <p class="card-meta">
+        Sumber email ({{ item.email_date }}): "{{ item.email_subject or '-' }}" dari {{ item.email_sender or '-' }}
+      </p>
+      {% if item.summary %}
+      <p>{{ item.summary }}</p>
+      {% endif %}
+
+      {% if item.proposed_status == 'offer' %}
+      <p class="alert alert--info">Tawaran diterima. Menyetujui proposal ini akan mencatat status <code>offer</code>; keputusan menerima (<code>hired</code>) atau menolak (<code>offer_declined</code>) tetap dicatat manual lewat <a href="/outcome">Outcome</a>.</p>
+      {% endif %}
+
+      {% if item.current_status == 'drafted' %}
+      <form class="form" method="post" action="/integrations/gmail/{{ item.id }}/approve">
+        {% include "_csrf.html" %}
+        <div class="field field--wide">
+          <label for="submitted-date-{{ item.id }}">Tanggal pengiriman aktual (opsional)</label>
+          <input id="submitted-date-{{ item.id }}" name="submitted_date" type="date" value="{{ item.date_change or item.email_date }}">
+          <p class="field-help">Baris ini sebelumnya berstatus <code>drafted</code>; tanggal default diambil dari email, ubah jika Anda ingat tanggal kirim sebenarnya.</p>
+        </div>
+        <div class="form-actions">
+          <button class="button" type="submit" data-busy-label="Menyetujui…">Setujui &amp; simpan</button>
+        </div>
+      </form>
+      <div class="actions actions--end">
+        <form class="table-action-form" method="post" action="/integrations/gmail/{{ item.id }}/skip">
+          {% include "_csrf.html" %}
+          <button class="button button--danger" type="submit" data-busy-label="Melewati…">Lewati</button>
+        </form>
+      </div>
+      {% else %}
+      <div class="actions actions--end">
+        <form class="table-action-form" method="post" action="/integrations/gmail/{{ item.id }}/skip">
+          {% include "_csrf.html" %}
+          <button class="button button--danger" type="submit" data-busy-label="Melewati…">Lewati</button>
+        </form>
+        <form class="table-action-form" method="post" action="/integrations/gmail/{{ item.id }}/approve">
+          {% include "_csrf.html" %}
+          <button class="button" type="submit" data-busy-label="Menyetujui…">Setujui &amp; simpan</button>
+        </form>
+      </div>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">Tidak ada proposal Gmail Sync yang menunggu persetujuan.</p>
+  {% endif %}
+
+  {% if conflicts %}
+  <div class="section">
+    <h3>Perlu review manual (konflik / status final)</h3>
+    <ul class="attention-list">
+      {% for item in conflicts %}
+      <li class="attention-item">
+        <div class="attention-item-body">
+          <strong>{{ item.role }} — {{ item.company }}</strong>
+          <span class="card-meta">{{ item.reason }} ({{ item.email_date }} · "{{ item.email_subject }}")</span>
+        </div>
+        <a href="/outcome">Buka Outcome</a>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+</section>
 {% endblock %}

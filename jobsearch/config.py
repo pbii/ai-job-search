@@ -24,42 +24,63 @@ from .scoring import DEFAULT_WEIGHTS
 MIN_SCRAPE_INTERVAL_HOURS = 1
 MAX_SCRAPE_INTERVAL_HOURS = 12
 DEFAULT_SCRAPE_INTERVAL_HOURS = 3
+MIN_GMAIL_SYNC_INTERVAL_HOURS = 1
+MAX_GMAIL_SYNC_INTERVAL_HOURS = 24
+DEFAULT_GMAIL_SYNC_INTERVAL_HOURS = 6
 
 
-def parse_interval_hours(value: Any) -> int:
-    """Parse and validate a scrape refresh interval in hours (1-12)."""
+def _parse_bounded_hours(
+    value: Any,
+    *,
+    label: str,
+    minimum: int,
+    maximum: int,
+) -> int:
     if isinstance(value, bool):
         raise ValueError(
-            f"Interval refresh scrape harus berupa angka bulat "
-            f"{MIN_SCRAPE_INTERVAL_HOURS}–{MAX_SCRAPE_INTERVAL_HOURS} jam."
+            f"{label} harus berupa angka bulat {minimum}–{maximum} jam."
         )
     if isinstance(value, int):
         parsed = value
     elif isinstance(value, str):
         stripped = value.strip()
         if not stripped:
-            raise ValueError(
-                f"Interval refresh scrape wajib diisi "
-                f"({MIN_SCRAPE_INTERVAL_HOURS}–{MAX_SCRAPE_INTERVAL_HOURS} jam)."
-            )
+            raise ValueError(f"{label} wajib diisi ({minimum}–{maximum} jam).")
         try:
             parsed = int(stripped)
         except ValueError as exc:
             raise ValueError(
-                f"Interval refresh scrape harus berupa angka bulat "
-                f"{MIN_SCRAPE_INTERVAL_HOURS}–{MAX_SCRAPE_INTERVAL_HOURS} jam."
+                f"{label} harus berupa angka bulat {minimum}–{maximum} jam."
             ) from exc
     else:
         raise ValueError(
-            f"Interval refresh scrape harus berupa angka bulat "
-            f"{MIN_SCRAPE_INTERVAL_HOURS}–{MAX_SCRAPE_INTERVAL_HOURS} jam."
+            f"{label} harus berupa angka bulat {minimum}–{maximum} jam."
         )
-    if not MIN_SCRAPE_INTERVAL_HOURS <= parsed <= MAX_SCRAPE_INTERVAL_HOURS:
+    if not minimum <= parsed <= maximum:
         raise ValueError(
-            f"Interval refresh scrape harus antara "
-            f"{MIN_SCRAPE_INTERVAL_HOURS} dan {MAX_SCRAPE_INTERVAL_HOURS} jam."
+            f"{label} harus antara {minimum} dan {maximum} jam."
         )
     return parsed
+
+
+def parse_interval_hours(value: Any) -> int:
+    """Parse and validate a scrape refresh interval in hours (1-12)."""
+    return _parse_bounded_hours(
+        value,
+        label="Interval refresh scrape",
+        minimum=MIN_SCRAPE_INTERVAL_HOURS,
+        maximum=MAX_SCRAPE_INTERVAL_HOURS,
+    )
+
+
+def parse_gmail_sync_interval_hours(value: Any) -> int:
+    """Parse and validate a gmail-sync interval in hours (1-24)."""
+    return _parse_bounded_hours(
+        value,
+        label="Interval gmail-sync",
+        minimum=MIN_GMAIL_SYNC_INTERVAL_HOURS,
+        maximum=MAX_GMAIL_SYNC_INTERVAL_HOURS,
+    )
 
 
 @dataclass
@@ -134,6 +155,8 @@ _EMAIL_RE = re.compile(r"^[^@\s\r\n]+@[^@\s\r\n]+\.[^@\s\r\n]+$")
 @dataclass
 class ScheduleConfig:
     interval_hours: int = DEFAULT_SCRAPE_INTERVAL_HOURS
+    gmail_sync_enabled: bool = False
+    gmail_sync_interval_hours: int = DEFAULT_GMAIL_SYNC_INTERVAL_HOURS
 
 
 @dataclass
@@ -142,6 +165,7 @@ class NotificationsConfig:
     notify_new_jobs: bool = False
     notify_draft_ready: bool = False
     notify_scrape_error: bool = False
+    notify_gmail_proposals: bool = False
 
 
 @dataclass
@@ -236,10 +260,13 @@ def _apply_env(cfg: Config) -> None:
         "JOBSEARCH_NOTION_VERSION": (cfg.notion, "version"),
         "JOBSEARCH_NOTION_BASE_URL": (cfg.notion, "base_url"),
         "JOBSEARCH_SCRAPE_INTERVAL_HOURS": (cfg.schedule, "interval_hours"),
+        "JOBSEARCH_GMAIL_SYNC_ENABLED": (cfg.schedule, "gmail_sync_enabled"),
+        "JOBSEARCH_GMAIL_SYNC_INTERVAL_HOURS": (cfg.schedule, "gmail_sync_interval_hours"),
         "JOBSEARCH_NOTIFY_EMAIL": (cfg.notifications, "recipient_email"),
         "JOBSEARCH_NOTIFY_NEW_JOBS": (cfg.notifications, "notify_new_jobs"),
         "JOBSEARCH_NOTIFY_DRAFT_READY": (cfg.notifications, "notify_draft_ready"),
         "JOBSEARCH_NOTIFY_SCRAPE_ERROR": (cfg.notifications, "notify_scrape_error"),
+        "JOBSEARCH_NOTIFY_GMAIL_PROPOSALS": (cfg.notifications, "notify_gmail_proposals"),
     }
     for name, (obj, attr) in mapping.items():
         value = os.environ.get(name)
@@ -324,6 +351,14 @@ def validate(cfg: Config) -> Config:
         cfg.schedule.interval_hours = parse_interval_hours(cfg.schedule.interval_hours)
     except ValueError as exc:
         raise ConfigError(str(exc)) from exc
+    if not isinstance(cfg.schedule.gmail_sync_enabled, bool):
+        raise ConfigError("schedule.gmail_sync_enabled harus berupa boolean true/false")
+    try:
+        cfg.schedule.gmail_sync_interval_hours = parse_gmail_sync_interval_hours(
+            cfg.schedule.gmail_sync_interval_hours
+        )
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
     if not isinstance(cfg.notifications.recipient_email, str):
         raise ConfigError("notifications.recipient_email harus berupa string")
     cfg.notifications.recipient_email = cfg.notifications.recipient_email.strip()
@@ -331,7 +366,12 @@ def validate(cfg: Config) -> Config:
         cfg.notifications.recipient_email
     ):
         raise ConfigError("notifications.recipient_email bukan alamat email yang valid.")
-    for name in ("notify_new_jobs", "notify_draft_ready", "notify_scrape_error"):
+    for name in (
+        "notify_new_jobs",
+        "notify_draft_ready",
+        "notify_scrape_error",
+        "notify_gmail_proposals",
+    ):
         if not isinstance(getattr(cfg.notifications, name), bool):
             raise ConfigError(f"notifications.{name} harus berupa boolean true/false")
     return cfg
@@ -438,12 +478,15 @@ def dump(cfg: Config) -> str:
             "",
             "[schedule]",
             f"interval_hours = {_toml_value(cfg.schedule.interval_hours)}",
+            f"gmail_sync_enabled = {_toml_value(cfg.schedule.gmail_sync_enabled)}",
+            f"gmail_sync_interval_hours = {_toml_value(cfg.schedule.gmail_sync_interval_hours)}",
             "",
             "[notifications]",
             f"recipient_email = {_toml_value(cfg.notifications.recipient_email)}",
             f"notify_new_jobs = {_toml_value(cfg.notifications.notify_new_jobs)}",
             f"notify_draft_ready = {_toml_value(cfg.notifications.notify_draft_ready)}",
             f"notify_scrape_error = {_toml_value(cfg.notifications.notify_scrape_error)}",
+            f"notify_gmail_proposals = {_toml_value(cfg.notifications.notify_gmail_proposals)}",
             "",
         ]
     )

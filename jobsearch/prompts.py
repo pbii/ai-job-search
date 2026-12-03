@@ -120,6 +120,8 @@ def build_prompts(
     command_name: str,
     arguments: str,
     scratchpad: Path,
+    *,
+    interactive: bool = True,
 ) -> tuple[str, str]:
     spec: AgentCommand | None = AGENT_COMMANDS.get(command_name)
     if spec is None:
@@ -139,6 +141,21 @@ def build_prompts(
             "Gmail. Use GmailLabels/GmailSearch/GmailGet for Gmail and NotionAPI for Notion, "
             "as described in the runtime binding. If those tools report missing credentials, "
             "report that and stop."
+        )
+    if command_name == "gmail-sync" and not interactive:
+        template += (
+            "\n\n---\n\nNON-INTERACTIVE PORTAL MODE (approve-first): You are running "
+            "from the local web portal without an interactive chat user. Do NOT wait "
+            "for a reply in chat, do NOT call RecordOutcome, and NEVER write to "
+            "`job_search_tracker.csv`, `documents/applications/*/outcome.md`, or "
+            "`gmail_sync/state.json`. Instead, after finishing Step 5 classification, "
+            "use the Write tool to save structured JSON to `gmail_sync/proposals.json` "
+            'with top-level keys `version` (1), `proposals` (list of objects with '
+            "`company`, `role`, `signal`, `stage`, `current_status`, `proposed_status`, "
+            "`email_subject`, `email_sender`, `email_date`, `message_id`, `summary`, "
+            "`date_change`), `conflicts`, `unmatched`, and `noise_message_ids`. "
+            "Never propose `hired` or `offer_declined`, and never propose overwriting a "
+            "Final status."
         )
     system = (
         core_system_prompt(root, scratchpad)

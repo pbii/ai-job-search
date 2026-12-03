@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import tempfile
 from dataclasses import dataclass
@@ -45,6 +46,7 @@ class Agent:
         max_depth: int = 2,
         max_steps: int = 40,
         allowed_tools: list[str] | None = None,
+        deny_write_globs: tuple[str, ...] = (),
         interactive: bool = True,
         auto_approve: bool = False,
         verbose: bool = False,
@@ -61,6 +63,7 @@ class Agent:
         self.max_depth = max_depth
         self.max_steps = max_steps
         self.allowed_tools = set(allowed_tools) if allowed_tools else None
+        self.deny_write_globs = tuple(deny_write_globs)
         self.interactive = interactive
         self.auto_approve = auto_approve
         self.verbose = verbose
@@ -70,6 +73,15 @@ class Agent:
     def execute(self, name: str, arguments: dict[str, Any]) -> str:
         if self.allowed_tools is not None and name not in self.allowed_tools:
             return f"ERROR: tool {name} tidak diizinkan untuk agent ini."
+        if name in {"Write", "Edit"} and self.deny_write_globs and isinstance(arguments, dict):
+            resolved = self.security._resolve(str(arguments.get("file_path", "")))
+            if resolved is not None:
+                rel = self.security._relative(resolved)
+                if any(fnmatch.fnmatch(rel, pat) for pat in self.deny_write_globs):
+                    return (
+                        f"ERROR: menulis {rel} dilarang pada mode non-interaktif "
+                        "sebelum persetujuan pengguna di portal."
+                    )
         decision, reason = self.security.check(name, arguments)
         if decision == Decision.DENY:
             return f"ERROR: ditolak oleh kebijakan: {reason}"

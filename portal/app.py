@@ -28,9 +28,10 @@ from jobsearch import config as config_module
 from jobsearch.errors import ConfigError
 from jobsearch.repo import find_root
 
-from . import approvals, auth, pipeline, profile, state_views
+from . import approvals, auth, gmail_proposals, pipeline, profile, state_views
 from .csrf import CSRFMiddleware
 from .errors import PortalPasswordError, UnsafePathError
+from .gmail_scheduler import GmailSyncScheduler
 from .headers import REPORT_CONTENT_SECURITY_POLICY, SecurityHeadersMiddleware
 from .jobs import JobRunner
 from .paths import DOWNLOAD_DIRS, VERIFY_DIRS, resolve_repo_path
@@ -102,8 +103,13 @@ def create_app(
         else os.environ.get("JOBSEARCH_CONFIG")
     )
     initial_interval = None
+    initial_gmail_enabled = False
+    initial_gmail_interval = 6
     try:
-        initial_interval = config_module.load(resolved_config_path).schedule.interval_hours
+        loaded_cfg = config_module.load(resolved_config_path)
+        initial_interval = loaded_cfg.schedule.interval_hours
+        initial_gmail_enabled = loaded_cfg.schedule.gmail_sync_enabled
+        initial_gmail_interval = loaded_cfg.schedule.gmail_sync_interval_hours
     except ConfigError:
         initial_interval = None
 
@@ -111,10 +117,12 @@ def create_app(
     async def lifespan(current_app: FastAPI):
         if start_scheduler:
             current_app.state.scheduler.start_worker(poll_seconds=scheduler_poll_seconds)
+            current_app.state.gmail_scheduler.start_worker()
         try:
             yield
         finally:
             current_app.state.scheduler.stop_worker()
+            current_app.state.gmail_scheduler.stop_worker()
 
     app = FastAPI(
         title="Job Search Portal",
@@ -134,6 +142,12 @@ def create_app(
         app.state,
         app.state.jobs,
         interval_hours=initial_interval,
+    )
+    app.state.gmail_scheduler = GmailSyncScheduler(
+        app.state,
+        app.state.jobs,
+        enabled=initial_gmail_enabled,
+        interval_hours=initial_gmail_interval,
     )
     app.state.login_limiter = auth.LoginRateLimiter()
     app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
@@ -381,6 +395,7 @@ def create_app(
             "config_error": config_error,
             "doctor": pipeline.run_doctor(app.state),
             "scheduler": app.state.scheduler.status(),
+            "gmail_scheduler": app.state.gmail_scheduler.status(),
             "gmail_ready": bool(
                 cfg and cfg.gmail.username and cfg.gmail_password()
             ),
@@ -394,7 +409,11 @@ def create_app(
         }
 
     @app.get("/integrations", response_class=HTMLResponse)
-    def integrations_page(request: Request, error: str | None = None) -> HTMLResponse:
+    def integrations_page(
+        request: Request,
+        error: str | None = None,
+        message: str | None = None,
+    ) -> HTMLResponse:
         cfg = None
         try:
             cfg = config_module.load(app.state.config_path)
@@ -407,8 +426,14 @@ def create_app(
                 "status": state_views.integration_status(cfg),
                 "last_gmail": app.state.jobs.latest("gmail-sync"),
                 "last_notion": app.state.jobs.latest("notion-sync"),
+                "pending_proposals": gmail_proposals.list_proposals(
+                    app.state.root, status_filter="pending"
+                ),
+                "conflicts": gmail_proposals.list_conflicts(app.state.root),
+                "gmail_scheduler": app.state.gmail_scheduler.status(),
                 "job": _job_record(app, request),
                 "error": error,
+                "message": message,
             },
         )
 
@@ -423,6 +448,59 @@ def create_app(
             action, lambda log: pipeline.run_sync(app.state, action, log)
         )
         return RedirectResponse(f"/integrations?job={job_id}", status_code=303)
+
+    @app.post("/integrations/gmail/{proposal_id}/approve")
+    def integrations_gmail_approve(
+        proposal_id: str,
+        submitted_date: str = Form(""),
+    ) -> RedirectResponse:
+        try:
+            approved = gmail_proposals.approve_proposal(
+                app.state.root, proposal_id, submitted_date=submitted_date
+            )
+        except LookupError as exc:
+            raise HTTPException(
+                status_code=404, detail="proposal gmail-sync tidak ditemukan"
+            ) from exc
+        except ValueError as exc:
+            return RedirectResponse(
+                f"/integrations?error={quote(str(exc))}#gmail-proposals",
+                status_code=303,
+            )
+        msg = f"Proposal disetujui dan disimpan untuk {approved['role']} — {approved['company']}."
+        return RedirectResponse(
+            f"/integrations?message={quote(msg)}#gmail-proposals",
+            status_code=303,
+        )
+
+    @app.post("/integrations/gmail/{proposal_id}/skip")
+    def integrations_gmail_skip(proposal_id: str) -> RedirectResponse:
+        try:
+            skipped = gmail_proposals.skip_proposal(app.state.root, proposal_id)
+        except LookupError as exc:
+            raise HTTPException(
+                status_code=404, detail="proposal gmail-sync tidak ditemukan"
+            ) from exc
+        except ValueError as exc:
+            return RedirectResponse(
+                f"/integrations?error={quote(str(exc))}#gmail-proposals",
+                status_code=303,
+            )
+        msg = f"Proposal dilewati untuk {skipped['role']} — {skipped['company']}."
+        return RedirectResponse(
+            f"/integrations?message={quote(msg)}#gmail-proposals",
+            status_code=303,
+        )
+
+    @app.get("/api/gmail/proposals")
+    def gmail_proposals_list() -> dict:
+        pending = gmail_proposals.list_proposals(app.state.root, status_filter="pending")
+        conflicts = gmail_proposals.list_conflicts(app.state.root)
+        return {
+            "pending_count": len(pending),
+            "proposals": pending,
+            "conflicts": conflicts,
+        }
 
     @app.get("/settings", response_class=HTMLResponse)
     def settings_page(
@@ -453,10 +531,13 @@ def create_app(
         provider: str = Form(""),
         fallback_providers: str = Form(""),
         scrape_interval_hours: str | None = Form(None),
+        gmail_sync_enabled: str | None = Form(None),
+        gmail_sync_interval_hours: str | None = Form(None),
         notify_recipient_email: str | None = Form(None),
         notify_new_jobs: str | None = Form(None),
         notify_draft_ready: str | None = Form(None),
         notify_scrape_error: str | None = Form(None),
+        notify_gmail_proposals: str | None = Form(None),
     ) -> HTMLResponse:
         try:
             cfg = config_module.load(app.state.config_path)
@@ -485,12 +566,28 @@ def create_app(
                     )
                 except ValueError as exc:
                     raise ConfigError(str(exc)) from exc
+            if gmail_sync_enabled is not None:
+                if gmail_sync_enabled not in {"true", "false"}:
+                    raise ConfigError(
+                        "Pilihan jadwal gmail-sync tidak valid. Pilih Aktif atau Nonaktif."
+                    )
+                cfg.schedule.gmail_sync_enabled = gmail_sync_enabled == "true"
+            if gmail_sync_interval_hours is not None:
+                try:
+                    cfg.schedule.gmail_sync_interval_hours = (
+                        config_module.parse_gmail_sync_interval_hours(
+                            gmail_sync_interval_hours
+                        )
+                    )
+                except ValueError as exc:
+                    raise ConfigError(str(exc)) from exc
             if notify_recipient_email is not None:
                 cfg.notifications.recipient_email = notify_recipient_email.strip()
             for attr, raw_val, label in (
                 ("notify_new_jobs", notify_new_jobs, "lowongan baru"),
                 ("notify_draft_ready", notify_draft_ready, "draf siap direview"),
                 ("notify_scrape_error", notify_scrape_error, "scrape gagal"),
+                ("notify_gmail_proposals", notify_gmail_proposals, "proposal gmail-sync"),
             ):
                 if raw_val is not None:
                     if raw_val not in {"true", "false"}:
@@ -502,6 +599,7 @@ def create_app(
                 cfg.notifications.notify_new_jobs
                 or cfg.notifications.notify_draft_ready
                 or cfg.notifications.notify_scrape_error
+                or cfg.notifications.notify_gmail_proposals
             ) and not cfg.notifications.recipient_email:
                 raise ConfigError(
                     "Alamat email penerima wajib diisi saat notifikasi diaktifkan."
@@ -521,6 +619,10 @@ def create_app(
             config_module.save(cfg)
             app.state.config_path = cfg.path
             app.state.scheduler.set_interval_hours(cfg.schedule.interval_hours)
+            app.state.gmail_scheduler.configure(
+                enabled=cfg.schedule.gmail_sync_enabled,
+                interval_hours=cfg.schedule.gmail_sync_interval_hours,
+            )
         except ConfigError as exc:
             return render(
                 request,

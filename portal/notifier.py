@@ -6,6 +6,7 @@ applications to employers/companies on the candidate's behalf.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -324,6 +325,55 @@ def notify_scrape_error(
         Path(root),
         config_path,
         toggle_name="notify_scrape_error",
+        event_key=event_key,
+        subject=subject,
+        body="\n".join(lines),
+    )
+
+
+def notify_gmail_proposals(
+    root: Path,
+    config_path: str | Path | None,
+    *,
+    proposals: list[dict[str, Any]],
+    portal_url: str | None = None,
+) -> dict[str, Any]:
+    """Notify the owner when Gmail sync finds new status-update proposals."""
+    items = [item for item in (proposals or []) if isinstance(item, dict)]
+    if not items:
+        return {"sent": False, "reason": "no_proposals"}
+    ids_seed = "|".join(sorted(str(item.get("id") or "") for item in items))
+    digest = hashlib.sha1(ids_seed.encode("utf-8")).hexdigest()[:12]
+    event_key = f"gmail_proposals:{digest}"
+    base = resolve_portal_url(portal_url)
+    review_url = f"{base}/integrations#gmail-proposals"
+    subject = f"[Job Search] {len(items)} proposal Gmail Sync menunggu review"
+
+    lines = [
+        f"Gmail Sync menemukan {len(items)} usulan pembaruan status yang menunggu persetujuan Anda.",
+        "",
+    ]
+    for item in items[:MAX_LISTED_JOBS]:
+        company = _clean_text(item.get("company") or "-", max_len=100)
+        role = _clean_text(item.get("role") or "-", max_len=120)
+        signal = _clean_text(item.get("signal") or "-", max_len=60)
+        cur = _clean_text(item.get("current_status") or "-", max_len=32)
+        prop = _clean_text(item.get("proposed_status") or "-", max_len=32)
+        lines.append(f"- {role} — {company}: {signal} ({cur} -> {prop})")
+    if len(items) > MAX_LISTED_JOBS:
+        lines.append(f"...dan {len(items) - MAX_LISTED_JOBS} proposal lainnya.")
+    lines.extend(
+        [
+            "",
+            f"Review dan setujui di portal: {review_url}",
+            "",
+            "Tidak ada perubahan yang ditulis ke tracker sebelum Anda menyetujuinya di portal.",
+        ]
+    )
+    return _dispatch(
+        Path(root),
+        config_path,
+        toggle_name="notify_gmail_proposals",
         event_key=event_key,
         subject=subject,
         body="\n".join(lines),
