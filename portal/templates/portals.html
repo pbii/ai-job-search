@@ -23,6 +23,40 @@
 
 <section class="section card">
   <div class="card-head">
+    <h2>Adapter Sumber Lowongan ({{ plan.name if plan else 'Aktif' }})</h2>
+    <span class="card-meta">{{ adapters|selectattr('allowed_for_plan')|list|length }}/{{ adapters|length }} sumber terbuka</span>
+  </div>
+  {% if adapters %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Adapter</th><th>Tier</th><th>Status Paket</th><th>Catatan ToS</th></tr></thead>
+      <tbody>
+      {% for item in adapters %}
+        <tr>
+          <td><strong>{{ item.display_name }}</strong><br><small>{{ item.name }}</small></td>
+          <td>Adapter {{ item.tier }} ({{ item.source_type }})</td>
+          <td>
+            {% if not item.allowed_for_plan %}
+              <span class="badge" data-status="skipped">Terkunci (Pro)</span>
+              <div><small>{{ item.plan_lock_reason }}</small></div>
+            {% elif not item.enabled %}
+              <span class="badge" data-status="rejected">Nonaktif</span>
+              <div><small>{{ item.disabled_reason }}</small></div>
+            {% else %}
+              <span class="badge" data-status="approved">Aktif</span>
+            {% endif %}
+          </td>
+          <td><small>{{ item.tos_notice }}</small></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>
+
+<section class="section card">
+  <div class="card-head">
     <h2>Portal terpasang</h2>
   </div>
   {% if skills %}

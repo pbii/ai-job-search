@@ -435,10 +435,16 @@ def scrape_rows(root: Path) -> list[dict]:
             {
                 "key": key,
                 "portal": entry.get("portal") or "-",
+                "source": entry.get("source") or "-",
+                "sources": entry.get("sources") or ([entry["portal"]] if entry.get("portal") else []),
+                "also_found_on": entry.get("also_found_on") or [],
                 "title": entry.get("title") or "-",
                 "company": entry.get("company") or "-",
+                "posted_date": entry.get("posted_date") or "-",
                 "fit": entry.get("fit") or "-",
                 "status": entry.get("status") or "-",
+                "manual_reason": entry.get("manual_reason") or "",
+                "raw_capture_path": entry.get("raw_capture_path") or "",
                 "url": entry.get("url") or "",
             }
         )

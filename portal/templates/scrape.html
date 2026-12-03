@@ -72,6 +72,28 @@
 
 <section class="section card">
   <div class="card-head">
+    <h2>Sumber &amp; Adapter Paket {{ plan.name if plan else '-' }}</h2>
+    <span class="card-meta"><a href="/portals">Lihat detail &amp; ToS</a></span>
+  </div>
+  <p>
+    Sumber aktif:
+    {% for item in adapters if item.allowed_for_plan and item.enabled %}
+      <span class="badge" data-status="approved">{{ item.name }}</span>
+    {% endfor %}
+    {% for item in adapters if not item.allowed_for_plan %}
+      <span class="badge" data-status="skipped">{{ item.name }} (Pro)</span>
+    {% endfor %}
+  </p>
+  <form class="form" method="post" action="/scrape/adapters">
+    {% include "_csrf.html" %}
+    <div class="actions actions--end">
+      <button class="button button--secondary" type="submit" data-busy-label="Menjalankan adapter…">Jalankan adapter sumber paket</button>
+    </div>
+  </form>
+</section>
+
+<section class="section card">
+  <div class="card-head">
     <h2>Kandidat</h2>
     <span class="card-meta">{{ rows|length }} entri</span>
   </div>
@@ -82,11 +104,21 @@
       <tbody>
       {% for row in rows %}
         <tr>
-          <td>{{ row.portal }}</td>
+          <td>
+            {{ row.portal }}
+            {% if row.also_found_on %}
+              <div><small>+{{ row.also_found_on|length }} sumber lain</small></div>
+            {% endif %}
+          </td>
           <td>{{ row.title }}</td>
           <td>{{ row.company }}</td>
           <td><span class="badge" data-status="{{ row.fit }}">{{ row.fit }}</span></td>
-          <td><span class="badge" data-status="{{ row.status }}">{{ row.status }}</span></td>
+          <td>
+            <span class="badge" data-status="{{ row.status }}">{{ row.status }}</span>
+            {% if row.manual_reason %}
+              <div><small>{{ row.manual_reason }}</small></div>
+            {% endif %}
+          </td>
         </tr>
       {% endfor %}
       </tbody>

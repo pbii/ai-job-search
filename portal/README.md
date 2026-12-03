@@ -118,6 +118,14 @@ Portal modules:
   end-of-period downgrade/cancel, and invoice history.
 - `payment_gateway.py` defines `PaymentGatewayAdapter` and currently wires
   `DummyPaymentGateway` (no-op local adapter; live Midtrans/Xendit/Stripe
+  pending configuration).
+- `adapters/` implements the unified multi-portal adapter contract (`PortalAdapter`
+  in `adapters/base.py`: `search`, `detail`, JSON output, `enabled` toggle, raw capture
+  persistence):
+  - Adapter 1: `SerpDorkAdapter` (dork SERP + polite detail fetch via `robots_check.py` / `fetch_page.py`).
+  - Adapter 2: `LinkedInPublicAdapter` (public guest listings + explicit personal-use / ToS warning; marks login/CAPTCHA `butuh_manual` without bypassing, auto-deactivates cleanly on HTTP 999 / access closure).
+  - Adapter 3: `RemotiveAdapter` (Remotive public API with attribution link-back, 24h delay notice, and rate limit).
+  - Cross-portal dedup (`adapters/dedup.py` using `tools/job_key.py`, URL normalization, fuzzy match) and plan-aware selection (`adapters/registry.py`: Gratis = Adapter 1 only; Pro/Trial = all adapters).
   integration is deferred).
 - `state_views.py` turns tracker and workflow state into page data.
 - `jobs.py` runs in-memory background jobs and keeps their logs.

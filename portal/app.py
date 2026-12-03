@@ -32,6 +32,7 @@ from jobsearch.errors import ConfigError
 from jobsearch.repo import find_root
 
 from . import (
+    adapters,
     approvals,
     auth,
     billing,
@@ -850,16 +851,29 @@ def create_app(
 
     @app.get("/portals", response_class=HTMLResponse)
     def portals_page(request: Request, error: str | None = None) -> HTMLResponse:
+        uid = _current_user_id(request)
         ctx = _ctx(request)
+        summary = billing.get_billing_summary(app.state.root, uid)
         return render(
             request,
             "portals.html",
             {
                 "skills": state_views.portal_skills(ctx.root),
+                "adapters": adapters.adapter_catalog(app.state.root, uid),
+                "plan": summary["plan"],
                 "job": _job_record(app, request),
                 "error": error,
             },
         )
+
+    @app.get("/api/portals/adapters")
+    def api_portal_adapters(request: Request) -> dict:
+        uid = _current_user_id(request)
+        summary = billing.get_billing_summary(app.state.root, uid)
+        return {
+            "plan": summary["plan"],
+            "adapters": adapters.adapter_catalog(app.state.root, uid),
+        }
 
     @app.post("/portals")
     def portals_run(request: Request, url: str = Form("")) -> RedirectResponse:
@@ -1579,16 +1593,59 @@ def create_app(
     def scrape_page(request: Request, message: str | None = None) -> HTMLResponse:
         uid = _current_user_id(request)
         ctx = _ctx(request)
+        summary = billing.get_billing_summary(app.state.root, uid)
         return render(
             request,
             "scrape.html",
             {
                 "rows": state_views.scrape_rows(ctx.root),
+                "adapters": adapters.adapter_catalog(app.state.root, uid),
+                "plan": summary["plan"],
                 "job": _job_record(app, request),
                 "scheduler": _scrape_scheduler_for(uid).status(),
                 "message": message,
             },
         )
+
+    @app.post("/scrape/adapters")
+    def scrape_adapters_run(
+        request: Request,
+        query: str = Form(""),
+        location: str = Form(""),
+    ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
+        job_id = app.state.jobs.submit(
+            "scrape",
+            lambda log: pipeline.run_scrape_adapters(
+                ctx,
+                log,
+                query=query or None,
+                location=location or None,
+            ),
+            user_id=uid,
+        )
+        return RedirectResponse(f"/scrape?job={job_id}", status_code=303)
+
+    @app.post("/api/scrape/adapters")
+    async def api_scrape_adapters_run(request: Request) -> dict:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
+        payload: dict = {}
+        try:
+            body = await request.json()
+            if isinstance(body, dict):
+                payload = body
+        except Exception:  # noqa: BLE001 - optional JSON body
+            payload = {}
+        report = pipeline.run_scrape_adapters(
+            ctx,
+            lambda _msg: None,
+            query=payload.get("query"),
+            location=payload.get("location"),
+            fetch_details=bool(payload.get("fetch_details", True)),
+        )
+        return report
 
     @app.post("/scrape")
     def scrape_start(request: Request) -> RedirectResponse:

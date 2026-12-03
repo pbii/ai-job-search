@@ -13,6 +13,7 @@ from jobsearch import deterministic, finalize, workflow_state
 from jobsearch.cli import execute_agent_command
 from jobsearch.errors import JobSearchError
 
+from . import adapters as portal_adapters
 from . import approvals, billing, gmail_proposals, notifier, saas_db
 from .errors import PortalError
 
@@ -142,6 +143,9 @@ def _criteria_extra(owner_root: Path, user_id: str) -> list[str]:
     ]
     if criteria.get("min_salary"):
         parts.append(f"min_salary={criteria['min_salary']}")
+    allowed = portal_adapters.adapters_for_plan(owner_root, user_id)
+    if allowed:
+        parts.append(f"allowed_sources={','.join(a.name for a in allowed)}")
     return ["; ".join(parts)]
 
 
@@ -176,6 +180,38 @@ def run_scrape(state: Any, log) -> dict:
         "summary": _summary(execution),
         "new_jobs": max(0, after - before),
     }
+
+
+def run_scrape_adapters(
+    state: Any,
+    log,
+    *,
+    query: str | None = None,
+    location: str | None = None,
+    fetch_details: bool = True,
+    adapters=None,
+) -> dict[str, Any]:
+    """Run multi-portal adapter scrape respecting the logged-in user's plan."""
+    user_id, owner_root = _tenant_meta(state)
+    log(f"Menjalankan adapter multi-portal untuk {user_id}...")
+    report = portal_adapters.run_multi_portal_scrape(
+        state.root,
+        user_id,
+        owner_root=owner_root,
+        query=query,
+        location=location,
+        fetch_details=fetch_details,
+        adapters=adapters,
+    )
+    for item in report.get("portal_reports", []):
+        warning_suffix = f" ({item['warning']})" if item.get("warning") else ""
+        log(f"[{item.get('portal')}] status={item.get('status')} hits={item.get('count')}{warning_suffix}")
+    report["summary"] = (
+        f"Scrape multi-portal ({', '.join(report.get('allowed_adapters', []))}): "
+        f"{report.get('new_jobs', 0)} baru, "
+        f"{report.get('dedup_stats', {}).get('deduped_count', 0)} duplikat/ter-dedup"
+    )
+    return report
 
 
 def run_rank(state: Any, log) -> dict:
