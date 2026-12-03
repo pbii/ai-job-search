@@ -20,11 +20,22 @@ command -v agy >/dev/null 2>&1 || { echo "agy tidak ditemukan di PATH. Pastikan 
 for prompt in "$1"/*.md; do
   [ -e "$prompt" ] || { echo "Tidak ada prompt di $1, berhenti."; exit 0; }
   name=$(basename "$prompt" .md)
+  # Lewati prompt yang sudah done/reviewed di QUEUE.md — supaya prompt lama
+  # tidak dijalankan ulang tiap kali master berubah (pengganti hapus manual).
+  # Hanya done/reviewed yang dilewati: blocked tetap berhenti (butuh jawaban),
+  # in_progress/pending tetap dijalankan (boleh retry).
+  QSTATUS=$(python3 orchestration/queue.py status "$name" 2>/dev/null || echo missing)
+  if [ "$QSTATUS" = "done" ] || [ "$QSTATUS" = "reviewed" ]; then
+    echo "=== Lewati $name — sudah $QSTATUS di QUEUE.md ==="
+    continue
+  fi
   echo "=== Menjalankan $name ==="
   git pull origin master
 
   branch="auto/$name"
   git checkout -B "$branch"
+  # Tandai in_progress di QUEUE.md (tambah baris baru kalau belum ada).
+  python3 orchestration/queue.py set "$name" in_progress "$branch" "" 2>/dev/null || true
 
   # Suntikkan jawaban Muse terakhir sebagai konteks
   CONTEXT=$(cat orchestration/ANSWERS.md 2>/dev/null || echo "(belum ada jawaban)")
@@ -92,6 +103,9 @@ PYEOF
       ;;
     BLOCKED:*)
       echo "AGENT BLOCKED di $name (${AGY_CHECK#BLOCKED:}) — lihat orchestration/INBOX.md, berhenti."
+      # Catat blocked di QUEUE.md (hanya file kerja, tanpa commit/push:
+      # run berikutnya tetap menjalankan ulang prompt ini setelah ada jawaban).
+      python3 orchestration/queue.py set "$name" blocked-butuh-jawaban "$branch" "" 2>/dev/null || true
       exit 2
       ;;
     FAIL:*)
@@ -128,6 +142,12 @@ PYEOF
   git add -A
   git diff --cached --quiet || git commit -m "auto: $name"
   git push -u origin "$branch"
+  # Tandai done di QUEUE.md beserta commit-nya, lalu push perubahan status itu.
+  COMMIT_SHA=$(git rev-parse HEAD)
+  python3 orchestration/queue.py set "$name" done "$branch" "$COMMIT_SHA" 2>/dev/null || true
+  git add orchestration/QUEUE.md
+  git diff --cached --quiet || git commit -m "chore(orchestration): mark $name done in QUEUE.md"
+  git push origin "$branch"
   echo "=== Selesai $name — kirim commit hash ke Muse untuk review ==="
 done
 echo "=== Semua prompt di $1 selesai ==="
