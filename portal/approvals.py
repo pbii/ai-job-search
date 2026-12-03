@@ -23,7 +23,11 @@ from urllib.parse import urlsplit
 from jobsearch import tracker, workflow_state
 from jobsearch.errors import JobSearchError
 
-from . import saas_db
+from . import billing, saas_db
+
+
+class QuotaExceededError(ValueError):
+    """Raised when a user's monthly application quota is exhausted and the item is queued."""
 
 STATE_RELATIVE_PATH = Path("job_scraper") / "apply_approvals.json"
 VALID_STATUSES = ("drafted", "approved", "applied", "skipped")
@@ -379,6 +383,21 @@ def _sync_entry_to_db(
             )
 
 
+def _quota_flags_map(db_root: Path, user_id: str) -> dict[str, tuple[bool, str]]:
+    if not saas_db.db_path(db_root).is_file():
+        return {}
+    uid = saas_db.validate_user_id(user_id)
+    with saas_db._connect(db_root) as conn:
+        rows = conn.execute(
+            "SELECT id, queued_for_quota, quota_reason FROM applications WHERE user_id = ?",
+            (uid,),
+        ).fetchall()
+    return {
+        str(row["id"]): (bool(row["queued_for_quota"]), str(row["quota_reason"] or ""))
+        for row in rows
+    }
+
+
 def list_applications(
     root: Path,
     *,
@@ -388,8 +407,15 @@ def list_applications(
 ) -> list[dict[str, Any]]:
     """Return persisted application review records ordered newest-first."""
     saas_db.validate_user_id(user_id)
+    store_root = Path(db_root or root)
     with _LOCK:
         merged = list(_reconciled_map(Path(root)).values())
+
+    quota_flags = _quota_flags_map(store_root, user_id)
+    for item in merged:
+        queued, reason = quota_flags.get(str(item.get("id") or ""), (False, ""))
+        item["queued_for_quota"] = queued
+        item["quota_reason"] = reason
 
     if status_filter and status_filter in VALID_STATUSES:
         merged = [item for item in merged if item["status"] == status_filter]
@@ -409,10 +435,18 @@ def get_application(
     app_id: str,
     *,
     user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
 ) -> dict[str, Any] | None:
     saas_db.validate_user_id(user_id)
+    store_root = Path(db_root or root)
     with _LOCK:
-        return _reconciled_map(Path(root)).get(app_id)
+        entry = _reconciled_map(Path(root)).get(app_id)
+    if entry is None:
+        return None
+    queued, reason = _quota_flags_map(store_root, user_id).get(app_id, (False, ""))
+    entry["queued_for_quota"] = queued
+    entry["quota_reason"] = reason
+    return entry
 
 
 def status_counts(
@@ -516,19 +550,29 @@ def approve_application(
             stored[app_id] = entry
             _save_raw(root_path, stored)
             _sync_entry_to_db(store_root, user_id, entry)
-            return entry
-        if current != "drafted":
+        elif current != "drafted":
             raise ValueError(
                 f"Hanya draf berstatus 'drafted' yang bisa disetujui (status saat ini: {current})."
             )
-        now = _utc_now()
-        entry["status"] = "approved"
-        entry["approved_at"] = now
-        entry["updated_at"] = now
-        stored[app_id] = entry
-        _save_raw(root_path, stored)
-        _sync_entry_to_db(store_root, user_id, entry)
-        return entry
+        else:
+            now = _utc_now()
+            entry["status"] = "approved"
+            entry["approved_at"] = now
+            entry["updated_at"] = now
+            stored[app_id] = entry
+            _save_raw(root_path, stored)
+            _sync_entry_to_db(store_root, user_id, entry)
+
+    if saas_db.db_path(store_root).is_file() and saas_db.get_user(store_root, user_id) is not None:
+        allowed, _ = billing.can_send_application(store_root, user_id)
+        if not allowed:
+            reason = billing.queue_application_for_quota(store_root, user_id, app_id)
+            entry["queued_for_quota"] = True
+            entry["quota_reason"] = reason
+        else:
+            entry["queued_for_quota"] = False
+            entry["quota_reason"] = ""
+    return entry
 
 
 def _is_http_url(url: str) -> bool:
@@ -700,6 +744,12 @@ def mark_applied(
             raise ValueError(
                 "Setujui draf terlebih dahulu sebelum menandai lamaran terkirim."
             )
+        if saas_db.db_path(store_root).is_file() and saas_db.get_user(store_root, user_id) is not None:
+            allowed, _ = billing.can_send_application(store_root, user_id)
+            if not allowed:
+                _sync_entry_to_db(store_root, user_id, entry)
+                reason = billing.queue_application_for_quota(store_root, user_id, app_id)
+                raise QuotaExceededError(reason)
         now = _utc_now()
         entry["status"] = "applied"
         entry["applied_at"] = now
@@ -707,6 +757,14 @@ def mark_applied(
         stored[app_id] = entry
         _save_raw(root_path, stored)
         _sync_entry_to_db(store_root, user_id, entry)
+
+    if saas_db.db_path(store_root).is_file() and saas_db.get_user(store_root, user_id) is not None:
+        billing.record_usage(store_root, user_id, applications_sent=1)
+        with saas_db._connect(store_root) as conn:
+            conn.execute(
+                "UPDATE applications SET queued_for_quota = 0, quota_reason = '' WHERE user_id = ? AND id = ?",
+                (user_id, app_id),
+            )
 
     day = str(applied_date or "").strip() or date.today().isoformat()
     note_text = _sanitize_text(notes, max_len=200) or "dikirim manual setelah persetujuan portal"

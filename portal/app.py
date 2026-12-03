@@ -34,6 +34,7 @@ from jobsearch.repo import find_root
 from . import (
     approvals,
     auth,
+    billing,
     extension_api,
     gmail_proposals,
     pipeline,
@@ -233,12 +234,22 @@ def create_app(
             if sched is None:
                 t_ctx = tenants.context_for_user(app.state, user_id)
                 u_settings = saas_db.get_user_settings(app.state.root, user_id)
+                effective_hours = billing.effective_scrape_interval(
+                    app.state.root, user_id, u_settings["scrape_interval_hours"]
+                )
                 sched = ScrapeScheduler(
                     t_ctx,
                     app.state.jobs,
-                    interval_hours=u_settings["scrape_interval_hours"],
+                    interval_hours=effective_hours,
                 )
                 app.state.tenant_schedulers[user_id] = sched
+            else:
+                u_settings = saas_db.get_user_settings(app.state.root, user_id)
+                effective_hours = billing.effective_scrape_interval(
+                    app.state.root, user_id, u_settings["scrape_interval_hours"]
+                )
+                if sched.status()["interval_hours"] != effective_hours:
+                    sched.set_interval_hours(effective_hours)
             return sched
 
     def _gmail_scheduler_for(user_id: str) -> GmailSyncScheduler:
@@ -469,8 +480,69 @@ def create_app(
             state_views.dashboard(
                 ctx.root,
                 scheduler_status=_scrape_scheduler_for(uid).status(),
+                user_id=uid,
+                db_root=app.state.root,
             ),
         )
+
+    @app.get("/billing", response_class=HTMLResponse)
+    def billing_page(
+        request: Request,
+        message: str | None = None,
+        error: str | None = None,
+    ) -> HTMLResponse:
+        uid = _current_user_id(request)
+        summary = billing.get_billing_summary(app.state.root, uid)
+        return render(
+            request,
+            "billing.html",
+            {
+                "billing": summary,
+                "message": message,
+                "error": error,
+            },
+        )
+
+    @app.post("/billing/upgrade")
+    def billing_upgrade_form(request: Request) -> RedirectResponse:
+        uid = _current_user_id(request)
+        result = billing.upgrade_to_pro(app.state.root, uid)
+        msg = result.get("message") or "Upgrade ke Pro berhasil."
+        return RedirectResponse(f"/billing?message={quote(msg)}", status_code=303)
+
+    @app.post("/billing/downgrade")
+    def billing_downgrade_form(request: Request) -> RedirectResponse:
+        uid = _current_user_id(request)
+        result = billing.schedule_downgrade_to_free(app.state.root, uid)
+        msg = result.get("message") or "Downgrade dijadwalkan untuk akhir periode."
+        return RedirectResponse(f"/billing?message={quote(msg)}", status_code=303)
+
+    @app.post("/billing/cancel")
+    def billing_cancel_form(request: Request) -> RedirectResponse:
+        uid = _current_user_id(request)
+        result = billing.cancel_subscription(app.state.root, uid)
+        msg = result.get("message") or "Langganan dijadwalkan berhenti pada akhir periode."
+        return RedirectResponse(f"/billing?message={quote(msg)}", status_code=303)
+
+    @app.get("/api/billing")
+    def api_billing_get(request: Request) -> dict:
+        uid = _current_user_id(request)
+        return billing.get_billing_summary(app.state.root, uid)
+
+    @app.post("/api/billing/upgrade")
+    def api_billing_upgrade(request: Request) -> dict:
+        uid = _current_user_id(request)
+        return billing.upgrade_to_pro(app.state.root, uid)
+
+    @app.post("/api/billing/downgrade")
+    def api_billing_downgrade(request: Request) -> dict:
+        uid = _current_user_id(request)
+        return billing.schedule_downgrade_to_free(app.state.root, uid)
+
+    @app.post("/api/billing/cancel")
+    def api_billing_cancel(request: Request) -> dict:
+        uid = _current_user_id(request)
+        return billing.cancel_subscription(app.state.root, uid)
 
     @app.get("/profile", response_class=HTMLResponse)
     def profile_page(
@@ -798,6 +870,12 @@ def create_app(
             )
         uid = _current_user_id(request)
         ctx = _ctx(request)
+        existing_portals = state_views.portal_skills(ctx.root)
+        allowed, limit_msg = billing.check_portal_limit(
+            app.state.root, uid, len(existing_portals)
+        )
+        if not allowed and limit_msg:
+            return RedirectResponse(f"/portals?error={quote(limit_msg)}", status_code=303)
         job_id = app.state.jobs.submit(
             "add-portal",
             lambda log: pipeline.run_add_portal(ctx, url, log),
@@ -1128,6 +1206,13 @@ def create_app(
             ]
             config_module.validate(cfg)
             uid = _current_user_id(request)
+            if scrape_interval_hours is not None:
+                try:
+                    billing.validate_scrape_interval_for_plan(
+                        app.state.root, uid, cfg.schedule.interval_hours
+                    )
+                except ValueError as exc:
+                    raise ConfigError(str(exc)) from exc
             if uid == saas_db.OWNER_USER_ID:
                 config_module.save(cfg)
                 app.state.config_path = cfg.path
@@ -1236,7 +1321,14 @@ def create_app(
         except Exception as exc:
             raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
         try:
-            return extension_api.record_submission(ctx.root, payload)
+            return extension_api.record_submission(
+                ctx.root, payload, user_id=token_uid, db_root=app.state.root
+            )
+        except approvals.QuotaExceededError as exc:
+            return JSONResponse(
+                {"detail": str(exc), "queued": True},
+                status_code=402,
+            )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -1603,8 +1695,12 @@ def create_app(
                 "status_filter": status_filter,
                 "counts": counts,
                 "total_applications": sum(counts.values()),
+                "billing": billing.get_billing_summary(app.state.root, uid),
                 "applications": state_views.apply_review_items(
-                    ctx.root, status_filter=status_filter
+                    ctx.root,
+                    status_filter=status_filter,
+                    user_id=uid,
+                    db_root=app.state.root,
                 ),
             },
         )
@@ -1732,7 +1828,10 @@ def create_app(
         return {
             "counts": approvals.status_counts(ctx.root, user_id=uid),
             "applications": approvals.list_applications(
-                ctx.root, status_filter=status_filter, user_id=uid
+                ctx.root,
+                status_filter=status_filter,
+                user_id=uid,
+                db_root=app.state.root,
             ),
         }
 
@@ -1740,7 +1839,9 @@ def create_app(
     def application_detail(request: Request, app_id: str) -> dict:
         uid = _current_user_id(request)
         ctx = _ctx(request)
-        entry = approvals.get_application(ctx.root, app_id, user_id=uid)
+        entry = approvals.get_application(
+            ctx.root, app_id, user_id=uid, db_root=app.state.root
+        )
         if entry is None:
             raise HTTPException(status_code=404, detail="lamaran tidak ditemukan")
         return entry

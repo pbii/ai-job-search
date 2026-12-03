@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+
+{% block title %}Paket &amp; Kuota — Job Search Portal{% endblock %}
+{% block page_title %}Paket &amp; Kuota{% endblock %}
+
+{% block content %}
+<section class="section">
+  {% if message %}<p class="alert alert--success" role="status">{{ message }}</p>{% endif %}
+  {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
+  <p class="alert alert--info">{{ billing.gateway.mode_notice }}</p>
+
+  <div class="card">
+    <div class="card-head">
+      <h2>Langganan saat ini: {{ billing.plan.name }}</h2>
+      <span class="badge" data-status="{% if billing.subscription.status == 'canceled' %}rejected{% elif billing.subscription.status == 'trialing' %}drafted{% else %}active{% endif %}">{{ billing.subscription.status }}</span>
+    </div>
+    <p class="source-note">
+      {% if billing.subscription.status == 'trialing' %}
+        Trial Pro aktif ({{ billing.subscription.trial_days_left }} hari tersisa, berakhir {{ billing.subscription.trial_ends_at[:10] }}). Setelah trial berakhir tanpa upgrade, otomatis turun ke Gratis.
+      {% elif billing.subscription.pending_plan_id %}
+        Perubahan ke paket <strong>{{ billing.subscription.pending_plan_id }}</strong> dijadwalkan untuk akhir periode ({{ billing.subscription.current_period_end[:10] }}).
+      {% else %}
+        Periode aktif: {{ billing.subscription.current_period_start[:10] }} s/d {{ billing.subscription.current_period_end[:10] }}.
+      {% endif %}
+    </p>
+    {% if billing.quota.quota_banner %}
+    <p class="alert alert--error" role="alert">{{ billing.quota.quota_banner }}</p>
+    {% endif %}
+    <div class="stat-grid">
+      <article class="stat-card">
+        <span class="stat-label">{{ billing.quota.display_label }}</span>
+        <strong class="stat-value">{{ billing.quota.applications_used }}/{{ billing.quota.applications_limit }}</strong>
+        <span class="stat-delta">Sisa {{ billing.quota.applications_remaining }} · Antre kuota: {{ billing.quota.queued_count }}</span>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">Token LLM ({{ billing.usage.period_month }})</span>
+        <strong class="stat-value">{{ billing.usage.llm_tokens }}</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">Query SERP ({{ billing.usage.period_month }})</span>
+        <strong class="stat-value">{{ billing.usage.serp_queries }}</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">Batas refresh scrape</span>
+        <strong class="stat-value">{{ billing.quota.scrape_interval_hours }} jam sekali</strong>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section grid grid--2">
+  <article class="card">
+    <div class="card-head">
+      <h3>Paket {{ billing.plans.free.name }}</h3>
+      <span class="badge" data-status="{% if billing.plan.id == 'free' %}active{% else %}idle{% endif %}">Rp 0 / bulan</span>
+    </div>
+    <p>{{ billing.plans.free.description }}</p>
+    <ul>
+      <li>{{ billing.plans.free.monthly_applications_limit }} lamaran / bulan</li>
+      <li>{{ billing.plans.free.portal_sources_limit }} sumber lowongan</li>
+      <li>Refresh scrape {{ billing.plans.free.scrape_interval_hours }} jam sekali</li>
+    </ul>
+    <p class="source-note">{{ billing.policies.downgrade }}</p>
+    {% if billing.plan.id == 'pro' and billing.subscription.pending_plan_id != 'free' %}
+    <form class="form" method="post" action="/billing/downgrade">
+      {% include "_csrf.html" %}
+      <div class="form-actions">
+        <button class="button button--secondary" type="submit" data-busy-label="Menjadwalkan…">Downgrade ke Gratis</button>
+      </div>
+    </form>
+    {% endif %}
+  </article>
+
+  <article class="card">
+    <div class="card-head">
+      <h3>Paket {{ billing.plans.pro.name }}</h3>
+      <span class="badge" data-status="{% if billing.plan.id == 'pro' %}active{% else %}idle{% endif %}">Rp {{ billing.plans.pro.monthly_price_idr }} / bulan</span>
+    </div>
+    <p>{{ billing.plans.pro.description }}</p>
+    <ul>
+      <li>{{ billing.plans.pro.monthly_applications_limit }} lamaran / bulan</li>
+      <li>Semua sumber lowongan</li>
+      <li>Refresh scrape {{ billing.plans.pro.scrape_interval_hours }} jam sekali</li>
+    </ul>
+    <p class="source-note">{{ billing.policies.upgrade }}</p>
+    {% if billing.plan.id != 'pro' or billing.subscription.status == 'trialing' or billing.subscription.pending_plan_id %}
+    <form class="form" method="post" action="/billing/upgrade">
+      {% include "_csrf.html" %}
+      <div class="form-actions">
+        <button class="button" type="submit" data-busy-label="Memproses…">Upgrade ke Pro</button>
+      </div>
+    </form>
+    {% endif %}
+  </article>
+</section>
+
+{% if billing.plan.id == 'pro' and billing.subscription.status != 'canceled' %}
+<section class="section card">
+  <div class="card-head">
+    <h3>Batalkan langganan</h3>
+  </div>
+  <p class="source-note">{{ billing.policies.downgrade }}</p>
+  <form class="form" method="post" action="/billing/cancel">
+    {% include "_csrf.html" %}
+    <div class="form-actions">
+      <button class="button button--danger" type="submit" data-busy-label="Membatalkan…">Batalkan langganan</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+
+<section class="section card" id="invoices">
+  <div class="card-head">
+    <h2>Riwayat pembayaran &amp; invoice</h2>
+  </div>
+  {% if billing.invoices %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Tanggal</th>
+          <th>Invoice</th>
+          <th>Paket</th>
+          <th>Aksi</th>
+          <th>Jumlah</th>
+          <th>Status</th>
+          <th>Gateway</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for inv in billing.invoices %}
+        <tr>
+          <td>{{ inv.created_at[:10] }}</td>
+          <td><code>{{ inv.id }}</code></td>
+          <td>{{ inv.plan_name }}</td>
+          <td>{{ inv.action }}</td>
+          <td>Rp {{ inv.amount_idr }}</td>
+          <td><span class="badge" data-status="{{ inv.status }}">{{ inv.status }}</span></td>
+          <td>{{ inv.gateway_provider }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">Belum ada riwayat pembayaran atau invoice.</p>
+  {% endif %}
+</section>
+{% endblock %}

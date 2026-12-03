@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "plans": {
+    "free": {
+      "id": "free",
+      "name": "Gratis",
+      "monthly_price_idr": 0,
+      "monthly_applications_limit": 5,
+      "portal_sources_limit": 1,
+      "scrape_interval_hours": 8,
+      "trial_days": 0,
+      "description": "5 lamaran/bulan, 1 sumber lowongan, refresh scrape 8 jam sekali."
+    },
+    "pro": {
+      "id": "pro",
+      "name": "Pro",
+      "monthly_price_idr": 149000,
+      "monthly_applications_limit": 50,
+      "portal_sources_limit": null,
+      "scrape_interval_hours": 2,
+      "trial_days": 7,
+      "description": "50 lamaran/bulan, semua sumber lowongan, refresh scrape 2 jam sekali."
+    }
+  }
+}

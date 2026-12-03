@@ -110,6 +110,15 @@ Portal modules:
 - `tenants.py` resolves and initializes isolated per-user workspace directories
   under `job_scraper/tenants/<user_id>` (while `user-1` keeps the root
   workspace).
+- `billing.py` & `plans.json` implement data-driven SaaS plans (`Gratis`: 5
+  lamaran/bulan, 1 sumber, refresh 8 jam; `Pro`: 50 lamaran/bulan, semua
+  sumber, refresh 2 jam), 7-day Pro trial without credit card, monthly usage
+  metering (`applications_sent`, `llm_tokens`, `serp_queries`), quota
+  enforcement (queued on exhaustion, never auto-sent), immediate upgrade,
+  end-of-period downgrade/cancel, and invoice history.
+- `payment_gateway.py` defines `PaymentGatewayAdapter` and currently wires
+  `DummyPaymentGateway` (no-op local adapter; live Midtrans/Xendit/Stripe
+  integration is deferred).
 - `state_views.py` turns tracker and workflow state into page data.
 - `jobs.py` runs in-memory background jobs and keeps their logs.
 - `scheduler.py` persists the periodic scrape schedule, enforces single-run

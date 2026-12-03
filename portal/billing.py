@@ -1,0 +1,817 @@
+"""SaaS plans, monthly usage metering, quota enforcement, and subscription billing.
+
+Aturan perubahan paket:
+- **Upgrade (Gratis -> Pro):** berlaku langsung seketika; kuota lamaran dan batas
+  refresh scrape langsung naik sesuai paket Pro, dan lamaran yang sempat antre
+  karena kuota langsung dibuka kembali untuk diproses user.
+- **Downgrade (Pro -> Gratis) & Cancel:** berlaku pada akhir periode berjalan
+  (``current_period_end``); akses Pro tetap aktif hingga periode selesai, lalu
+  otomatis turun ke paket Gratis.
+- **Trial:** user baru mendapat trial paket Pro 7 hari tanpa kartu kredit;
+  setelah ``trial_ends_at`` terlewati tanpa upgrade berbayar, otomatis turun
+  ke paket Gratis.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import secrets
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from . import payment_gateway, saas_db
+
+PLANS_FILE = Path(__file__).resolve().parent / "plans.json"
+
+UPGRADE_POLICY = (
+    "Upgrade berlaku langsung seketika: kuota lamaran dan batas refresh scrape "
+    "langsung aktif sesuai paket Pro."
+)
+DOWNGRADE_POLICY = (
+    "Downgrade & pembatalan berlaku di akhir periode berjalan: akses Pro tetap aktif "
+    "sampai tanggal akhir periode, lalu otomatis turun ke paket Gratis."
+)
+
+_FALLBACK_PLANS: dict[str, dict[str, Any]] = {
+    "free": {
+        "id": "free",
+        "name": "Gratis",
+        "monthly_price_idr": 0,
+        "monthly_applications_limit": 5,
+        "portal_sources_limit": 1,
+        "scrape_interval_hours": 8,
+        "trial_days": 0,
+        "description": "5 lamaran/bulan, 1 sumber lowongan, refresh scrape 8 jam sekali.",
+    },
+    "pro": {
+        "id": "pro",
+        "name": "Pro",
+        "monthly_price_idr": 149000,
+        "monthly_applications_limit": 50,
+        "portal_sources_limit": None,
+        "scrape_interval_hours": 2,
+        "trial_days": 7,
+        "description": "50 lamaran/bulan, semua sumber lowongan, refresh scrape 2 jam sekali.",
+    },
+}
+
+
+def _now_dt(now: datetime | None = None) -> datetime:
+    current = now if now is not None else datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        return current.replace(tzinfo=timezone.utc)
+    return current.astimezone(timezone.utc)
+
+
+def _iso(dt: datetime) -> str:
+    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _parse_iso(raw: Any) -> datetime | None:
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def current_period_month(now: datetime | None = None) -> str:
+    return _now_dt(now).strftime("%Y-%m")
+
+
+def load_plans(plans_path: str | Path | None = None) -> dict[str, dict[str, Any]]:
+    """Load plan definitions from ``portal/plans.json`` (or ``JOBSEARCH_PLANS_FILE``)."""
+    raw_path = plans_path or os.environ.get("JOBSEARCH_PLANS_FILE") or PLANS_FILE
+    path = Path(raw_path)
+    if path.is_file():
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            raw_plans = payload.get("plans") if isinstance(payload, dict) else None
+            if isinstance(raw_plans, dict) and raw_plans:
+                loaded: dict[str, dict[str, Any]] = {}
+                for pid, item in raw_plans.items():
+                    if isinstance(pid, str) and isinstance(item, dict):
+                        entry = dict(item)
+                        entry.setdefault("id", pid)
+                        loaded[pid] = entry
+                if "free" in loaded and "pro" in loaded:
+                    return loaded
+        except (OSError, json.JSONDecodeError):
+            pass
+    return copy.deepcopy(_FALLBACK_PLANS)
+
+
+def get_plan(plan_id: str, plans_path: str | Path | None = None) -> dict[str, Any]:
+    plans = load_plans(plans_path)
+    return dict(plans.get(plan_id) or plans["free"])
+
+
+def _record_invoice(
+    conn,
+    *,
+    user_id: str,
+    plan: dict[str, Any],
+    amount_idr: int,
+    status: str,
+    action: str,
+    gateway_provider: str,
+    gateway_reference: str,
+    period_start: str,
+    period_end: str,
+    now_iso: str,
+) -> dict[str, Any]:
+    inv_id = f"inv-{secrets.token_hex(6)}"
+    plan_id = str(plan.get("id") or "free")
+    plan_name = str(plan.get("name") or plan_id)
+    conn.execute(
+        """
+        INSERT INTO invoices (
+            id, user_id, plan_id, plan_name, amount_idr, currency,
+            status, action, gateway_provider, gateway_reference,
+            period_start, period_end, created_at
+        ) VALUES (?, ?, ?, ?, ?, 'IDR', ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            inv_id,
+            user_id,
+            plan_id,
+            plan_name,
+            max(0, int(amount_idr)),
+            status,
+            action,
+            gateway_provider,
+            gateway_reference,
+            period_start,
+            period_end,
+            now_iso,
+        ),
+    )
+    return {
+        "id": inv_id,
+        "user_id": user_id,
+        "plan_id": plan_id,
+        "plan_name": plan_name,
+        "amount_idr": max(0, int(amount_idr)),
+        "currency": "IDR",
+        "status": status,
+        "action": action,
+        "gateway_provider": gateway_provider,
+        "gateway_reference": gateway_reference,
+        "period_start": period_start,
+        "period_end": period_end,
+        "created_at": now_iso,
+    }
+
+
+def _row_to_subscription(row) -> dict[str, Any]:
+    return {
+        "user_id": str(row["user_id"]),
+        "plan_id": str(row["plan_id"]),
+        "status": str(row["status"]),
+        "trial_started_at": row["trial_started_at"],
+        "trial_ends_at": row["trial_ends_at"],
+        "current_period_start": str(row["current_period_start"]),
+        "current_period_end": str(row["current_period_end"]),
+        "pending_plan_id": row["pending_plan_id"],
+        "cancel_at_period_end": bool(row["cancel_at_period_end"]),
+        "gateway_provider": str(row["gateway_provider"] or "dummy"),
+        "external_subscription_id": str(row["external_subscription_id"] or ""),
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def _enforce_user_scrape_floor(conn, user_id: str, min_hours: int, now_iso: str) -> None:
+    row = conn.execute(
+        "SELECT scrape_interval_hours FROM user_settings WHERE user_id = ?",
+        (user_id,),
+    ).fetchone()
+    if row is None:
+        conn.execute(
+            """
+            INSERT INTO user_settings (user_id, scrape_interval_hours, updated_at)
+            VALUES (?, ?, ?)
+            """,
+            (user_id, int(min_hours), now_iso),
+        )
+        return
+    current_hours = int(row["scrape_interval_hours"] or min_hours)
+    if current_hours < min_hours:
+        conn.execute(
+            "UPDATE user_settings SET scrape_interval_hours = ?, updated_at = ? WHERE user_id = ?",
+            (int(min_hours), now_iso, user_id),
+        )
+
+
+def resolve_subscription(
+    root: Path,
+    user_id: str,
+    *,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Return effective subscription for *user_id*, applying trial/period-end transitions."""
+    uid = saas_db.validate_user_id(user_id)
+    current_dt = _now_dt(now)
+    now_iso = _iso(current_dt)
+    plans = load_plans()
+
+    with saas_db._connect(root) as conn:
+        row = conn.execute(
+            "SELECT * FROM subscriptions WHERE user_id = ?", (uid,)
+        ).fetchone()
+        if row is None:
+            pro_plan = plans["pro"]
+            trial_days = max(1, int(pro_plan.get("trial_days") or 7))
+            end_iso = _iso(current_dt + timedelta(days=trial_days))
+            conn.execute(
+                """
+                INSERT INTO subscriptions (
+                    user_id, plan_id, status, trial_started_at, trial_ends_at,
+                    current_period_start, current_period_end, pending_plan_id,
+                    cancel_at_period_end, gateway_provider, external_subscription_id, updated_at
+                ) VALUES (?, 'pro', 'trialing', ?, ?, ?, ?, NULL, 0, 'dummy', '', ?)
+                """,
+                (uid, now_iso, end_iso, now_iso, end_iso, now_iso),
+            )
+            row = conn.execute(
+                "SELECT * FROM subscriptions WHERE user_id = ?", (uid,)
+            ).fetchone()
+
+        sub = _row_to_subscription(row)
+
+        # 1. Auto-downgrade expired trial -> Gratis (free)
+        if sub["status"] == "trialing":
+            trial_end = _parse_iso(sub.get("trial_ends_at"))
+            if trial_end is not None and current_dt >= trial_end:
+                free_plan = plans["free"]
+                next_end = _iso(current_dt + timedelta(days=30))
+                conn.execute(
+                    """
+                    UPDATE subscriptions
+                    SET plan_id = 'free',
+                        status = 'active',
+                        pending_plan_id = NULL,
+                        cancel_at_period_end = 0,
+                        current_period_start = ?,
+                        current_period_end = ?,
+                        updated_at = ?
+                    WHERE user_id = ?
+                    """,
+                    (now_iso, next_end, now_iso, uid),
+                )
+                _enforce_user_scrape_floor(
+                    conn, uid, int(free_plan["scrape_interval_hours"]), now_iso
+                )
+                _record_invoice(
+                    conn,
+                    user_id=uid,
+                    plan=free_plan,
+                    amount_idr=0,
+                    status="paid",
+                    action="trial_expired",
+                    gateway_provider=sub["gateway_provider"],
+                    gateway_reference="trial_expired_auto_free",
+                    period_start=now_iso,
+                    period_end=next_end,
+                    now_iso=now_iso,
+                )
+                row = conn.execute(
+                    "SELECT * FROM subscriptions WHERE user_id = ?", (uid,)
+                ).fetchone()
+                sub = _row_to_subscription(row)
+
+        # 2. Apply scheduled end-of-period downgrade/cancellation
+        pending_plan_id = sub.get("pending_plan_id")
+        if pending_plan_id:
+            period_end = _parse_iso(sub.get("current_period_end"))
+            if period_end is not None and current_dt >= period_end:
+                target_plan = plans.get(str(pending_plan_id), plans["free"])
+                next_end = _iso(current_dt + timedelta(days=30))
+                conn.execute(
+                    """
+                    UPDATE subscriptions
+                    SET plan_id = ?,
+                        status = 'active',
+                        pending_plan_id = NULL,
+                        cancel_at_period_end = 0,
+                        current_period_start = ?,
+                        current_period_end = ?,
+                        updated_at = ?
+                    WHERE user_id = ?
+                    """,
+                    (target_plan["id"], now_iso, next_end, now_iso, uid),
+                )
+                _enforce_user_scrape_floor(
+                    conn, uid, int(target_plan["scrape_interval_hours"]), now_iso
+                )
+                _record_invoice(
+                    conn,
+                    user_id=uid,
+                    plan=target_plan,
+                    amount_idr=int(target_plan.get("monthly_price_idr") or 0),
+                    status="paid",
+                    action="downgrade_applied",
+                    gateway_provider=sub["gateway_provider"],
+                    gateway_reference="period_end_transition",
+                    period_start=now_iso,
+                    period_end=next_end,
+                    now_iso=now_iso,
+                )
+                row = conn.execute(
+                    "SELECT * FROM subscriptions WHERE user_id = ?", (uid,)
+                ).fetchone()
+                sub = _row_to_subscription(row)
+
+    return sub
+
+
+def get_usage(
+    root: Path,
+    user_id: str,
+    *,
+    period_month: str | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    uid = saas_db.validate_user_id(user_id)
+    month = period_month or current_period_month(now)
+    with saas_db._connect(root) as conn:
+        row = conn.execute(
+            "SELECT * FROM usage_monthly WHERE user_id = ? AND period_month = ?",
+            (uid, month),
+        ).fetchone()
+    if row is None:
+        return {
+            "user_id": uid,
+            "period_month": month,
+            "applications_sent": 0,
+            "llm_tokens": 0,
+            "serp_queries": 0,
+            "updated_at": None,
+        }
+    return {
+        "user_id": str(row["user_id"]),
+        "period_month": str(row["period_month"]),
+        "applications_sent": int(row["applications_sent"]),
+        "llm_tokens": int(row["llm_tokens"]),
+        "serp_queries": int(row["serp_queries"]),
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def record_usage(
+    root: Path,
+    user_id: str,
+    *,
+    applications_sent: int = 0,
+    llm_tokens: int = 0,
+    serp_queries: int = 0,
+    period_month: str | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Increment monthly usage counters for *user_id* (auto-separated per YYYY-MM)."""
+    uid = saas_db.validate_user_id(user_id)
+    current_dt = _now_dt(now)
+    month = period_month or current_period_month(current_dt)
+    now_iso = _iso(current_dt)
+    with saas_db._connect(root) as conn:
+        conn.execute(
+            """
+            INSERT INTO usage_monthly (
+                user_id, period_month, applications_sent, llm_tokens, serp_queries, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, period_month) DO UPDATE SET
+                applications_sent = usage_monthly.applications_sent + excluded.applications_sent,
+                llm_tokens = usage_monthly.llm_tokens + excluded.llm_tokens,
+                serp_queries = usage_monthly.serp_queries + excluded.serp_queries,
+                updated_at = excluded.updated_at
+            """,
+            (
+                uid,
+                month,
+                max(0, int(applications_sent)),
+                max(0, int(llm_tokens)),
+                max(0, int(serp_queries)),
+                now_iso,
+            ),
+        )
+    return get_usage(root, uid, period_month=month, now=current_dt)
+
+
+def reset_monthly_usage(
+    root: Path,
+    user_id: str,
+    *,
+    period_month: str | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    uid = saas_db.validate_user_id(user_id)
+    current_dt = _now_dt(now)
+    month = period_month or current_period_month(current_dt)
+    now_iso = _iso(current_dt)
+    with saas_db._connect(root) as conn:
+        conn.execute(
+            """
+            INSERT INTO usage_monthly (
+                user_id, period_month, applications_sent, llm_tokens, serp_queries, updated_at
+            ) VALUES (?, ?, 0, 0, 0, ?)
+            ON CONFLICT(user_id, period_month) DO UPDATE SET
+                applications_sent = 0,
+                llm_tokens = 0,
+                serp_queries = 0,
+                updated_at = excluded.updated_at
+            """,
+            (uid, month, now_iso),
+        )
+    return get_usage(root, uid, period_month=month, now=current_dt)
+
+
+def list_invoices(root: Path, user_id: str) -> list[dict[str, Any]]:
+    uid = saas_db.validate_user_id(user_id)
+    with saas_db._connect(root) as conn:
+        rows = conn.execute(
+            "SELECT * FROM invoices WHERE user_id = ? ORDER BY created_at DESC, rowid DESC",
+            (uid,),
+        ).fetchall()
+    return [
+        {
+            "id": str(row["id"]),
+            "user_id": str(row["user_id"]),
+            "plan_id": str(row["plan_id"]),
+            "plan_name": str(row["plan_name"]),
+            "amount_idr": int(row["amount_idr"]),
+            "currency": str(row["currency"]),
+            "status": str(row["status"]),
+            "action": str(row["action"]),
+            "gateway_provider": str(row["gateway_provider"]),
+            "gateway_reference": str(row["gateway_reference"]),
+            "period_start": str(row["period_start"]),
+            "period_end": str(row["period_end"]),
+            "created_at": str(row["created_at"]),
+        }
+        for row in rows
+    ]
+
+
+def queued_applications_count(root: Path, user_id: str) -> int:
+    uid = saas_db.validate_user_id(user_id)
+    with saas_db._connect(root) as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM applications WHERE user_id = ? AND queued_for_quota = 1",
+            (uid,),
+        ).fetchone()
+    return int(row[0]) if row is not None else 0
+
+
+def queue_application_for_quota(
+    root: Path,
+    user_id: str,
+    app_id: str,
+    *,
+    reason: str | None = None,
+    now: datetime | None = None,
+) -> str:
+    """Flag an application as queued due to exhausted monthly quota (never sent)."""
+    uid = saas_db.validate_user_id(user_id)
+    summary = get_billing_summary(root, uid, now=now)
+    limit = summary["quota"]["applications_limit"]
+    used = summary["quota"]["applications_used"]
+    msg = reason or (
+        f"Kuota lamaran bulan ini habis ({used}/{limit}). Lamaran masuk antrean "
+        "menunggu upgrade ke Pro atau reset awal bulan berikutnya."
+    )
+    with saas_db._connect(root) as conn:
+        conn.execute(
+            """
+            UPDATE applications
+            SET queued_for_quota = 1, quota_reason = ?
+            WHERE user_id = ? AND id = ?
+            """,
+            (msg, uid, app_id),
+        )
+    return msg
+
+
+def release_queued_applications(root: Path, user_id: str) -> int:
+    uid = saas_db.validate_user_id(user_id)
+    with saas_db._connect(root) as conn:
+        cur = conn.execute(
+            """
+            UPDATE applications
+            SET queued_for_quota = 0, quota_reason = ''
+            WHERE user_id = ? AND queued_for_quota = 1
+            """,
+            (uid,),
+        )
+        return int(cur.rowcount or 0)
+
+
+def get_billing_summary(
+    root: Path,
+    user_id: str,
+    *,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    uid = saas_db.validate_user_id(user_id)
+    current_dt = _now_dt(now)
+    sub = resolve_subscription(root, uid, now=current_dt)
+    plans = load_plans()
+    plan = dict(plans.get(sub["plan_id"]) or plans["free"])
+    usage = get_usage(root, uid, now=current_dt)
+
+    limit = int(plan.get("monthly_applications_limit") or 0)
+    used = int(usage["applications_sent"])
+    remaining = max(0, limit - used)
+    exhausted = used >= limit
+    queued_count = queued_applications_count(root, uid)
+
+    trial_days_left = 0
+    if sub["status"] == "trialing":
+        trial_end = _parse_iso(sub.get("trial_ends_at"))
+        if trial_end is not None and trial_end > current_dt:
+            delta = trial_end - current_dt
+            trial_days_left = max(1, (delta.days + (1 if delta.seconds > 0 else 0)))
+
+    gateway = payment_gateway.resolve_gateway(sub.get("gateway_provider"))
+    invoices = list_invoices(root, uid)
+    display_label = f"Lamaran: {used}/{limit} dipakai bulan ini"
+    quota_banner = None
+    if exhausted:
+        quota_banner = (
+            f"Kuota lamaran paket {plan['name']} bulan ini habis ({used}/{limit}). "
+            "Lamaran baru masuk antrean menunggu upgrade ke Pro atau reset awal bulan berikutnya."
+        )
+
+    return {
+        "subscription": {
+            **sub,
+            "trial_days_left": trial_days_left,
+        },
+        "plan": plan,
+        "plans": plans,
+        "usage": usage,
+        "quota": {
+            "applications_limit": limit,
+            "applications_used": used,
+            "applications_remaining": remaining,
+            "quota_exhausted": exhausted,
+            "portal_sources_limit": plan.get("portal_sources_limit"),
+            "scrape_interval_hours": int(plan.get("scrape_interval_hours") or 8),
+            "queued_count": queued_count,
+            "display_label": display_label,
+            "quota_banner": quota_banner,
+        },
+        "gateway": {
+            "provider": gateway.provider_name,
+            "is_dummy": gateway.is_dummy,
+            "mode_notice": gateway.mode_notice,
+        },
+        "policies": {
+            "upgrade": UPGRADE_POLICY,
+            "downgrade": DOWNGRADE_POLICY,
+        },
+        "invoices": invoices,
+    }
+
+
+def can_send_application(
+    root: Path,
+    user_id: str,
+    *,
+    now: datetime | None = None,
+) -> tuple[bool, dict[str, Any]]:
+    summary = get_billing_summary(root, user_id, now=now)
+    return not summary["quota"]["quota_exhausted"], summary
+
+
+def effective_scrape_interval(
+    root: Path,
+    user_id: str,
+    requested_hours: int,
+    *,
+    now: datetime | None = None,
+) -> int:
+    summary = get_billing_summary(root, user_id, now=now)
+    floor_hours = int(summary["quota"]["scrape_interval_hours"])
+    return max(int(requested_hours), floor_hours)
+
+
+def validate_scrape_interval_for_plan(
+    root: Path,
+    user_id: str,
+    requested_hours: int,
+    *,
+    now: datetime | None = None,
+) -> int:
+    summary = get_billing_summary(root, user_id, now=now)
+    plan = summary["plan"]
+    floor_hours = int(plan.get("scrape_interval_hours") or 8)
+    if int(requested_hours) < floor_hours:
+        raise ValueError(
+            f"Paket {plan['name']} membatasi refresh scrape minimal {floor_hours} jam sekali."
+        )
+    return int(requested_hours)
+
+
+def check_portal_limit(
+    root: Path,
+    user_id: str,
+    current_count: int,
+    *,
+    now: datetime | None = None,
+) -> tuple[bool, str | None]:
+    summary = get_billing_summary(root, user_id, now=now)
+    plan = summary["plan"]
+    limit = plan.get("portal_sources_limit")
+    if limit is None:
+        return True, None
+    if int(current_count) >= int(limit):
+        return (
+            False,
+            f"Paket {plan['name']} membatasi maksimal {int(limit)} sumber lowongan. "
+            "Upgrade ke Pro untuk memakai semua sumber.",
+        )
+    return True, None
+
+
+def upgrade_to_pro(
+    root: Path,
+    user_id: str,
+    *,
+    gateway_provider: str = "dummy",
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Upgrade Gratis/Trial -> Pro immediately and issue a paid invoice."""
+    uid = saas_db.validate_user_id(user_id)
+    current_dt = _now_dt(now)
+    now_iso = _iso(current_dt)
+    end_iso = _iso(current_dt + timedelta(days=30))
+    plans = load_plans()
+    pro_plan = plans["pro"]
+
+    user = saas_db.get_user(root, uid)
+    email = user["email"] if user is not None else ""
+    gateway = payment_gateway.resolve_gateway(gateway_provider)
+    checkout = gateway.create_checkout(
+        user_id=uid,
+        email=email,
+        plan=pro_plan,
+        amount_idr=int(pro_plan.get("monthly_price_idr") or 0),
+        period_start=now_iso,
+        period_end=end_iso,
+    )
+
+    with saas_db._connect(root) as conn:
+        conn.execute(
+            """
+            INSERT INTO subscriptions (
+                user_id, plan_id, status, trial_started_at, trial_ends_at,
+                current_period_start, current_period_end, pending_plan_id,
+                cancel_at_period_end, gateway_provider, external_subscription_id, updated_at
+            ) VALUES (?, 'pro', 'active', NULL, NULL, ?, ?, NULL, 0, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                plan_id = 'pro',
+                status = 'active',
+                pending_plan_id = NULL,
+                cancel_at_period_end = 0,
+                current_period_start = excluded.current_period_start,
+                current_period_end = excluded.current_period_end,
+                gateway_provider = excluded.gateway_provider,
+                external_subscription_id = excluded.external_subscription_id,
+                updated_at = excluded.updated_at
+            """,
+            (
+                uid,
+                now_iso,
+                end_iso,
+                checkout.provider,
+                checkout.external_subscription_id,
+                now_iso,
+            ),
+        )
+        conn.execute(
+            """
+            UPDATE user_settings
+            SET scrape_interval_hours = ?, updated_at = ?
+            WHERE user_id = ?
+            """,
+            (int(pro_plan["scrape_interval_hours"]), now_iso, uid),
+        )
+        invoice = _record_invoice(
+            conn,
+            user_id=uid,
+            plan=pro_plan,
+            amount_idr=checkout.amount_idr,
+            status=checkout.status,
+            action="upgrade",
+            gateway_provider=checkout.provider,
+            gateway_reference=checkout.reference_id,
+            period_start=now_iso,
+            period_end=end_iso,
+            now_iso=now_iso,
+        )
+
+    released = release_queued_applications(root, uid)
+    summary = get_billing_summary(root, uid, now=current_dt)
+    summary["last_invoice"] = invoice
+    summary["released_queued_count"] = released
+    summary["message"] = checkout.message
+    return summary
+
+
+def schedule_downgrade_to_free(
+    root: Path,
+    user_id: str,
+    *,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Schedule Pro -> Gratis downgrade at current_period_end."""
+    uid = saas_db.validate_user_id(user_id)
+    current_dt = _now_dt(now)
+    now_iso = _iso(current_dt)
+    sub = resolve_subscription(root, uid, now=current_dt)
+    plans = load_plans()
+    free_plan = plans["free"]
+
+    with saas_db._connect(root) as conn:
+        conn.execute(
+            """
+            UPDATE subscriptions
+            SET pending_plan_id = 'free',
+                cancel_at_period_end = 1,
+                updated_at = ?
+            WHERE user_id = ?
+            """,
+            (now_iso, uid),
+        )
+        invoice = _record_invoice(
+            conn,
+            user_id=uid,
+            plan=free_plan,
+            amount_idr=0,
+            status="paid",
+            action="downgrade_scheduled",
+            gateway_provider=sub["gateway_provider"],
+            gateway_reference="downgrade_end_of_period",
+            period_start=sub["current_period_start"],
+            period_end=sub["current_period_end"],
+            now_iso=now_iso,
+        )
+    summary = get_billing_summary(root, uid, now=current_dt)
+    summary["last_invoice"] = invoice
+    summary["message"] = (
+        f"Downgrade ke Gratis dijadwalkan untuk akhir periode ({sub['current_period_end'][:10]})."
+    )
+    return summary
+
+
+def cancel_subscription(
+    root: Path,
+    user_id: str,
+    *,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Cancel subscription effective at current_period_end (auto-falls back to Gratis)."""
+    uid = saas_db.validate_user_id(user_id)
+    current_dt = _now_dt(now)
+    now_iso = _iso(current_dt)
+    sub = resolve_subscription(root, uid, now=current_dt)
+    plans = load_plans()
+    current_plan = plans.get(sub["plan_id"], plans["free"])
+    gateway = payment_gateway.resolve_gateway(sub.get("gateway_provider"))
+    cancel_res = gateway.cancel_subscription(sub.get("external_subscription_id", ""))
+
+    with saas_db._connect(root) as conn:
+        conn.execute(
+            """
+            UPDATE subscriptions
+            SET status = 'canceled',
+                pending_plan_id = 'free',
+                cancel_at_period_end = 1,
+                updated_at = ?
+            WHERE user_id = ?
+            """,
+            (now_iso, uid),
+        )
+        invoice = _record_invoice(
+            conn,
+            user_id=uid,
+            plan=current_plan,
+            amount_idr=0,
+            status="paid",
+            action="cancel_scheduled",
+            gateway_provider=cancel_res.provider,
+            gateway_reference=cancel_res.external_subscription_id or "cancel_end_of_period",
+            period_start=sub["current_period_start"],
+            period_end=sub["current_period_end"],
+            now_iso=now_iso,
+        )
+    summary = get_billing_summary(root, uid, now=current_dt)
+    summary["last_invoice"] = invoice
+    summary["message"] = cancel_res.message
+    return summary

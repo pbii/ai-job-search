@@ -13,7 +13,7 @@ from jobsearch import deterministic, finalize, workflow_state
 from jobsearch.cli import execute_agent_command
 from jobsearch.errors import JobSearchError
 
-from . import approvals, gmail_proposals, notifier, saas_db
+from . import approvals, billing, gmail_proposals, notifier, saas_db
 from .errors import PortalError
 
 REPORT_PATH = "reports/application-dashboard.html"
@@ -145,12 +145,33 @@ def _criteria_extra(owner_root: Path, user_id: str) -> list[str]:
     return ["; ".join(parts)]
 
 
+def _meter_execution(owner_root: Path, user_id: str, execution: Any, *, command: str = "") -> None:
+    if saas_db.get_user(owner_root, user_id) is None:
+        return
+    history = list(getattr(execution, "tool_history", []) or [])
+    serp_count = sum(
+        1 for record in history if getattr(record, "name", "") == "WebSearch" and getattr(record, "ok", False)
+    )
+    if command == "scrape" and serp_count == 0:
+        serp_count = 1
+    # Approximate/extract LLM token usage when provider doesn't expose raw counters.
+    text_len = len(str(getattr(execution, "text", "") or ""))
+    llm_tokens = max(1, (text_len // 4) + (len(history) * 120))
+    billing.record_usage(
+        owner_root,
+        user_id,
+        llm_tokens=llm_tokens,
+        serp_queries=serp_count,
+    )
+
+
 def run_scrape(state: Any, log) -> dict:
     user_id, owner_root = _tenant_meta(state)
     before = _seen_count(state.root)
     execution = _execute("scrape", _criteria_extra(owner_root, user_id), state, log)
     after = _seen_count(state.root)
     _sync_seen_to_db(state.root, owner_root, user_id)
+    _meter_execution(owner_root, user_id, execution, command="scrape")
     return {
         "summary": _summary(execution),
         "new_jobs": max(0, after - before),
@@ -161,6 +182,7 @@ def run_rank(state: Any, log) -> dict:
     user_id, owner_root = _tenant_meta(state)
     execution = _execute("rank", [], state, log)
     _sync_seen_to_db(state.root, owner_root, user_id)
+    _meter_execution(owner_root, user_id, execution, command="rank")
     return {"summary": _summary(execution)}
 
 
@@ -170,6 +192,7 @@ def run_apply(state: Any, url: str, log, *, revision_note: str = "") -> dict:
     if revision_note:
         extra.append(f"Catatan revisi pengguna: {revision_note}")
     execution = _execute("apply", extra, state, log)
+    _meter_execution(owner_root, user_id, execution, command="apply")
     result: dict[str, Any] = {
         "summary": _summary(execution),
         "decision": None,
@@ -236,6 +259,14 @@ def run_apply(state: Any, url: str, log, *, revision_note: str = "") -> dict:
             result["app_id"] = draft["id"]
             result["approval_status"] = draft["status"]
             result["tailoring_decisions"] = draft["tailoring_decisions"]
+            if saas_db.get_user(owner_root, user_id) is not None:
+                allowed, _ = billing.can_send_application(owner_root, user_id)
+                if not allowed:
+                    reason = billing.queue_application_for_quota(
+                        owner_root, user_id, draft["id"]
+                    )
+                    result["quota_queued"] = True
+                    result["quota_reason"] = reason
         elif decision == "skipped_not_fit":
             skipped = approvals.record_skipped_from_apply(
                 state.root,

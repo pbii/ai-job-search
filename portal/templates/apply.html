@@ -6,6 +6,16 @@
 {% block content %}
 <section class="section">
   <p class="alert alert--info">Lamaran dikirim manual oleh Anda. Portal ini tidak memiliki tombol kirim otomatis dan tidak mengirim email atau aplikasi apa pun.</p>
+  {% if billing %}
+  <p class="alert {% if billing.quota.quota_exhausted %}alert--error{% else %}alert--info{% endif %}" role="status">
+    <strong>{{ billing.plan.name }}:</strong> {{ billing.quota.display_label }} (sisa {{ billing.quota.applications_remaining }}).
+    {% if billing.quota.quota_exhausted %}
+      Kuota habis — lamaran baru masuk antrean menunggu upgrade ke Pro atau awal bulan berikutnya. <a href="/billing">Kelola paket</a>
+    {% else %}
+      <a href="/billing">Detail kuota</a>
+    {% endif %}
+  </p>
+  {% endif %}
   {% if message %}<p class="alert alert--success" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/apply">
@@ -90,6 +100,10 @@
       </ul>
       {% else %}
       <p class="card-meta">Ringkasan keputusan tailoring belum tersedia untuk draf ini.</p>
+      {% endif %}
+
+      {% if item.queued_for_quota %}
+      <p class="alert alert--error" role="alert"><strong>Antrean kuota habis:</strong> {{ item.quota_reason or 'Menunggu upgrade ke Pro atau reset bulan berikutnya.' }} <a href="/billing">Upgrade sekarang</a></p>
       {% endif %}
 
       {% if item.revision_note %}

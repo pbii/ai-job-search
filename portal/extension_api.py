@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 
 from jobsearch import tracker
 
-from . import approvals, state_views
+from . import approvals, billing, saas_db, state_views
 
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _MAX_SUMMARY_CHARS = 300
@@ -101,11 +101,18 @@ def _lookup_job_metadata(root: Path, url: str) -> tuple[str, str]:
     return "", ""
 
 
-def record_submission(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
+def record_submission(
+    root: Path,
+    payload: dict[str, Any],
+    *,
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
+) -> dict[str, Any]:
     """Record a user-submitted ATS application into ``job_search_tracker.csv``.
 
     Never submits applications or sends email. Always tags ``channel="extension"``
-    and ``status="applied"``.
+    and ``status="applied"`` unless monthly quota is exhausted (in which case it
+    queues the item without marking it applied).
     """
     if not isinstance(payload, dict):
         raise ValueError("payload JSON tidak valid.")
@@ -122,6 +129,23 @@ def record_submission(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
             "company dan role wajib diisi jika URL belum dikenal di tracker/seen_jobs."
         )
 
+    store_root = Path(db_root or root)
+    if saas_db.db_path(store_root).is_file() and saas_db.get_user(store_root, user_id) is not None:
+        allowed, _ = billing.can_send_application(store_root, user_id)
+        if not allowed:
+            queued_draft = approvals.record_draft(
+                root,
+                company=company,
+                role=role,
+                url=url,
+                user_id=user_id,
+                db_root=store_root,
+            )
+            reason = billing.queue_application_for_quota(
+                store_root, user_id, queued_draft["id"]
+            )
+            raise approvals.QuotaExceededError(reason)
+
     notes = _normalize_summary(payload)
     result = tracker.upsert_outcome(
         root,
@@ -136,6 +160,8 @@ def record_submission(root: Path, payload: dict[str, Any]) -> dict[str, Any]:
         },
         today=submitted_date,
     )
+    if saas_db.db_path(store_root).is_file() and saas_db.get_user(store_root, user_id) is not None:
+        billing.record_usage(store_root, user_id, applications_sent=1)
 
     header, rows = tracker.load_tracker(root)
     matches = tracker._matches(rows, company, role)

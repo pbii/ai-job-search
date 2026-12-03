@@ -19,7 +19,7 @@ import shutil
 import sqlite3
 import threading
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -246,6 +246,8 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             approved_at TEXT,
             applied_at TEXT,
             skipped_at TEXT,
+            queued_for_quota INTEGER NOT NULL DEFAULT 0,
+            quota_reason TEXT NOT NULL DEFAULT '',
             PRIMARY KEY (user_id, id)
         );
         CREATE INDEX IF NOT EXISTS idx_applications_user ON applications(user_id);
@@ -332,8 +334,63 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             result_json TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_jobs_log_user ON jobs_log(user_id);
+
+        CREATE TABLE IF NOT EXISTS subscriptions (
+            user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            plan_id TEXT NOT NULL DEFAULT 'pro',
+            status TEXT NOT NULL DEFAULT 'trialing',
+            trial_started_at TEXT,
+            trial_ends_at TEXT,
+            current_period_start TEXT NOT NULL,
+            current_period_end TEXT NOT NULL,
+            pending_plan_id TEXT,
+            cancel_at_period_end INTEGER NOT NULL DEFAULT 0,
+            gateway_provider TEXT NOT NULL DEFAULT 'dummy',
+            external_subscription_id TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS usage_monthly (
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            period_month TEXT NOT NULL,
+            applications_sent INTEGER NOT NULL DEFAULT 0,
+            llm_tokens INTEGER NOT NULL DEFAULT 0,
+            serp_queries INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, period_month)
+        );
+        CREATE INDEX IF NOT EXISTS idx_usage_monthly_user ON usage_monthly(user_id);
+
+        CREATE TABLE IF NOT EXISTS invoices (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            plan_id TEXT NOT NULL,
+            plan_name TEXT NOT NULL,
+            amount_idr INTEGER NOT NULL DEFAULT 0,
+            currency TEXT NOT NULL DEFAULT 'IDR',
+            status TEXT NOT NULL DEFAULT 'paid',
+            action TEXT NOT NULL DEFAULT 'upgrade',
+            gateway_provider TEXT NOT NULL DEFAULT 'dummy',
+            gateway_reference TEXT NOT NULL DEFAULT '',
+            period_start TEXT NOT NULL,
+            period_end TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_invoices_user ON invoices(user_id);
         """
     )
+    app_cols = {
+        str(row["name"])
+        for row in conn.execute("PRAGMA table_info(applications)").fetchall()
+    }
+    if "queued_for_quota" not in app_cols:
+        conn.execute(
+            "ALTER TABLE applications ADD COLUMN queued_for_quota INTEGER NOT NULL DEFAULT 0"
+        )
+    if "quota_reason" not in app_cols:
+        conn.execute(
+            "ALTER TABLE applications ADD COLUMN quota_reason TEXT NOT NULL DEFAULT ''"
+        )
 
 
 def _json_loads(raw: Any, default: Any) -> Any:
@@ -448,6 +505,44 @@ def _insert_default_settings(conn: sqlite3.Connection, user_id: str, now: str) -
     )
 
 
+def _insert_default_trial_subscription(
+    conn: sqlite3.Connection,
+    user_id: str,
+    now: str,
+    *,
+    trial_days: int = 7,
+) -> None:
+    existing = conn.execute(
+        "SELECT user_id FROM subscriptions WHERE user_id = ?", (user_id,)
+    ).fetchone()
+    if existing is not None:
+        return
+    start_dt = datetime.fromisoformat(now.replace("Z", "+00:00"))
+    end_dt = start_dt + timedelta(days=max(1, int(trial_days)))
+    end_iso = end_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    conn.execute(
+        """
+        INSERT INTO subscriptions (
+            user_id, plan_id, status, trial_started_at, trial_ends_at,
+            current_period_start, current_period_end, pending_plan_id,
+            cancel_at_period_end, gateway_provider, external_subscription_id, updated_at
+        ) VALUES (?, 'pro', 'trialing', ?, ?, ?, ?, NULL, 0, 'dummy', '', ?)
+        """,
+        (user_id, now, end_iso, now, end_iso, now),
+    )
+    inv_id = f"inv-trial-{secrets.token_hex(5)}"
+    conn.execute(
+        """
+        INSERT INTO invoices (
+            id, user_id, plan_id, plan_name, amount_idr, currency,
+            status, action, gateway_provider, gateway_reference,
+            period_start, period_end, created_at
+        ) VALUES (?, ?, 'pro', 'Pro (Trial 7 hari)', 0, 'IDR', 'paid', 'trial_start', 'dummy', 'trial_no_card', ?, ?, ?)
+        """,
+        (inv_id, user_id, now, end_iso, now),
+    )
+
+
 def ensure_owner(
     root: Path,
     *,
@@ -520,6 +615,7 @@ def ensure_owner(
             )
         _insert_default_criteria(conn, OWNER_USER_ID, now)
         _insert_default_settings(conn, OWNER_USER_ID, now)
+        _insert_default_trial_subscription(conn, OWNER_USER_ID, now)
         user_row = conn.execute(
             "SELECT * FROM users WHERE id = ?", (OWNER_USER_ID,)
         ).fetchone()
@@ -792,6 +888,7 @@ def register_user(
         )
         _insert_default_criteria(conn, user_id, now)
         _insert_default_settings(conn, user_id, now)
+        _insert_default_trial_subscription(conn, user_id, now)
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
 
     result = _row_to_user(row)
@@ -1737,6 +1834,9 @@ def delete_user_account(owner_root: Path, user_id: str) -> bool:
         if existing is None:
             return False
         for table in (
+            "invoices",
+            "usage_monthly",
+            "subscriptions",
             "documents",
             "notifications",
             "gmail_proposals",

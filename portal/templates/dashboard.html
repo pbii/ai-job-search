@@ -4,6 +4,38 @@
 {% block page_title %}Dashboard{% endblock %}
 
 {% block content %}
+{% if billing %}
+<section class="section card" id="quota-summary">
+  <div class="card-head">
+    <h2>Paket &amp; Kuota — {{ billing.plan.name }}{% if billing.subscription.status == 'trialing' %} (Trial {{ billing.subscription.trial_days_left }} hari){% endif %}</h2>
+    <span class="badge" data-status="{% if billing.quota.quota_exhausted %}rejected{% else %}active{% endif %}">{{ billing.quota.display_label }}</span>
+  </div>
+  {% if billing.quota.quota_banner %}
+  <p class="alert alert--error" role="alert">{{ billing.quota.quota_banner }} <a href="/billing">Upgrade ke Pro</a>.</p>
+  {% endif %}
+  <div class="stat-grid">
+    <article class="stat-card">
+      <span class="stat-label">Kuota lamaran</span>
+      <strong class="stat-value">{{ billing.quota.applications_used }}/{{ billing.quota.applications_limit }}</strong>
+      <span class="stat-delta">Sisa {{ billing.quota.applications_remaining }} · Antre kuota: {{ billing.quota.queued_count }}</span>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Token LLM bulan ini</span>
+      <strong class="stat-value">{{ billing.usage.llm_tokens }}</strong>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Query SERP bulan ini</span>
+      <strong class="stat-value">{{ billing.usage.serp_queries }}</strong>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Refresh scrape</span>
+      <strong class="stat-value">{{ billing.quota.scrape_interval_hours }} jam</strong>
+    </article>
+  </div>
+  <p class="source-note">Periode pemakaian: <strong>{{ billing.usage.period_month }}</strong> · <a href="/billing">Kelola paket, kuota &amp; invoice</a></p>
+</section>
+{% endif %}
+
 <section class="section grid grid--2">
   <article class="card" id="scrape-status">
     <div class="card-head">

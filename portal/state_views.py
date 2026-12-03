@@ -11,7 +11,7 @@ from typing import Any
 from jobsearch import tracker, workflow_state
 from jobsearch.errors import JobSearchError
 
-from . import approvals, gmail_proposals
+from . import approvals, billing, gmail_proposals, saas_db
 from .paths import VERIFY_DIRS, resolve_repo_path
 
 PIPELINE_KEYS = ("new", "ranked", "shortlisted")
@@ -301,10 +301,13 @@ def dashboard(
     *,
     scheduler_status: dict[str, Any] | None = None,
     today: date | None = None,
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
 ) -> dict:
     seen = load_seen(root)
     rows = load_tracker_rows(root)
     current_day = today or date.today()
+    store_root = Path(db_root or root)
     counts = {key: 0 for key in PIPELINE_KEYS + APPROVAL_KEYS + APPLICATION_KEYS}
 
     for entry in seen.values():
@@ -316,7 +319,9 @@ def dashboard(
         if status == "ranked" and entry.get("score_shortlisted") is True:
             counts["shortlisted"] += 1
 
-    approval_items = approvals.list_applications(root)
+    approval_items = approvals.list_applications(
+        root, user_id=user_id, db_root=store_root
+    )
     for item in approval_items:
         status = item.get("status")
         if status in APPROVAL_KEYS:
@@ -390,6 +395,23 @@ def dashboard(
         )
     recent_activity = _recent_activity(scrape_status, approval_items, rows)
 
+    billing_summary = None
+    if saas_db.db_path(store_root).is_file() and saas_db.get_user(store_root, user_id) is not None:
+        billing_summary = billing.get_billing_summary(store_root, user_id)
+        if billing_summary["quota"]["quota_exhausted"]:
+            attention_items.insert(
+                0,
+                {
+                    "kind": "quota_exhausted",
+                    "title": "Kuota lamaran bulanan habis",
+                    "detail": billing_summary["quota"]["quota_banner"],
+                    "badge_status": "rejected",
+                    "badge_label": f"{billing_summary['quota']['applications_used']}/{billing_summary['quota']['applications_limit']}",
+                    "href": "/billing",
+                    "action_label": "Upgrade / Lihat kuota",
+                },
+            )
+
     return {
         "counts": counts,
         "latest": latest,
@@ -399,6 +421,7 @@ def dashboard(
         "recent_activity": recent_activity,
         "gmail_pending_count": gmail_pending,
         "gmail_conflicts_count": gmail_conflicts,
+        "billing": billing_summary,
     }
 
 
@@ -505,8 +528,15 @@ def apply_review_items(
     root: Path,
     *,
     status_filter: str | None = None,
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
 ) -> list[dict]:
-    items = approvals.list_applications(root, status_filter=status_filter)
+    items = approvals.list_applications(
+        root,
+        status_filter=status_filter,
+        user_id=user_id,
+        db_root=db_root,
+    )
     result = []
     for item in items:
         entry = dict(item)
