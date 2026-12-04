@@ -353,6 +353,33 @@ a:hover {
   color: var(--sidebar-800);
 }
 
+.topbar-public-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.45rem;
+}
+
+.topbar-nav-link {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.topbar-nav-link:hover,
+.topbar-nav-link.is-active {
+  background: var(--surface);
+  color: var(--sidebar-800);
+}
+
 .user-avatar {
   display: grid;
   width: 2.1rem;
@@ -511,11 +538,33 @@ a:hover {
 }
 
 .footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
   padding-block: 1.15rem;
 }
 
 .footer-inner p {
   margin: 0;
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.footer-links a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.footer-links a:hover {
+  color: var(--sidebar-800);
+  text-decoration: underline;
 }
 
 .eyebrow {
@@ -566,6 +615,73 @@ a:hover {
 .hero {
   max-width: 60rem;
   padding-block: clamp(2rem, 7vw, 4rem) clamp(1.25rem, 4vw, 2rem);
+}
+
+.hero--compact {
+  padding-block: clamp(1.5rem, 5vw, 2.75rem) clamp(1rem, 3vw, 1.5rem);
+}
+
+.pricing-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.pricing-card--featured {
+  border-color: var(--sidebar-700);
+  box-shadow: var(--shadow-lg);
+}
+
+.pricing-price {
+  margin: 0;
+  color: var(--ink);
+  font-size: clamp(1.45rem, 3.2vw, 2rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.pricing-features {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 0.4rem;
+  color: var(--ink);
+  font-size: 0.88rem;
+}
+
+.pricing-actions {
+  margin-top: auto;
+  padding-top: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.pricing-table {
+  min-width: 34rem;
+}
+
+.faq-list h3 {
+  margin: 0 0 0.45rem;
+  font-size: 0.98rem;
+}
+
+.cta-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+}
+
+.cta-band h2 {
+  margin: 0 0 0.35rem;
+}
+
+.cta-band .actions {
+  margin-top: 0;
 }
 
 .hero h1 {
@@ -1907,6 +2023,16 @@ tbody tr:last-child td {
   .hero h1 {
     max-width: 100%;
   }
+
+  .actions .button,
+  .pricing-actions .button {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .pricing-table {
+    min-width: 28rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1953,6 +2079,14 @@ tbody tr:last-child td {
 
   .topbar {
     padding-inline: 0.75rem;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .topbar-nav-link,
+  .topbar-login {
+    padding: 0.25rem 0.6rem;
+    font-size: 0.8rem;
   }
 
   .user-chip {

@@ -56,7 +56,7 @@ from .scheduler import DEFAULT_POLL_SECONDS, ScrapeScheduler
 from .secret import resolve_secret
 
 BASE_DIR = Path(__file__).resolve().parent
-PUBLIC_PATHS = {"/", "/health", "/login", "/register", "/api/auth/login", "/api/auth/register"}
+PUBLIC_PATHS = {"/", "/pricing", "/health", "/login", "/register", "/api/auth/login", "/api/auth/register"}
 STATIC_PREFIX = "/static/"
 REMOVED_PAGES = {"/expand", "/upskill"}
 TOKEN_API_PATHS = {"/api/profile", "/api/extension/submission"}
@@ -327,8 +327,29 @@ def create_app(
     app.add_middleware(ExtensionCORSMiddleware)
 
     @app.get("/", response_class=HTMLResponse)
-    def index(request: Request) -> HTMLResponse:
-        return render(request, "index.html")
+    def index(request: Request):
+        if request.session.get("authenticated"):
+            uid = request.session.get("user_id")
+            if not uid or saas_db.get_user(app.state.root, str(uid)) is not None:
+                return RedirectResponse("/dashboard", status_code=303)
+            request.session.clear()
+        return render(request, "index.html", {"pricing": billing.build_pricing_context()})
+
+    @app.get("/pricing", response_class=HTMLResponse)
+    def pricing_page(request: Request) -> HTMLResponse:
+        current_billing = None
+        if request.session.get("authenticated"):
+            uid = _current_user_id(request)
+            if saas_db.get_user(app.state.root, uid) is not None:
+                current_billing = billing.get_billing_summary(app.state.root, uid)
+        return render(
+            request,
+            "pricing.html",
+            {
+                "pricing": billing.build_pricing_context(),
+                "current_billing": current_billing,
+            },
+        )
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -372,7 +393,19 @@ def create_app(
     def register_page(request: Request):
         if request.session.get("authenticated"):
             return RedirectResponse("/dashboard", status_code=303)
-        return render(request, "register.html", {"error": None, "email": "", "name": ""})
+        pricing_ctx = billing.build_pricing_context()
+        selected_plan = "pro" if request.query_params.get("plan") == "pro" else ""
+        return render(
+            request,
+            "register.html",
+            {
+                "error": None,
+                "email": "",
+                "name": "",
+                "selected_plan": selected_plan,
+                "trial_days": pricing_ctx["pro"]["trial_days"],
+            },
+        )
 
     @app.post("/register", response_class=HTMLResponse)
     def register_submit(

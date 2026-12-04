@@ -243,7 +243,8 @@ class PortalBillingQuotaTest(unittest.TestCase):
             inv for inv in after_up["invoices"] if inv["action"] == "upgrade"
         ]
         self.assertEqual(len(upgrade_invoices), 1)
-        self.assertEqual(upgrade_invoices[0]["amount_idr"], 149000)
+        expected_price = int(billing.load_plans()["pro"].get("monthly_price_idr") or 0)
+        self.assertEqual(upgrade_invoices[0]["amount_idr"], expected_price)
         self.assertEqual(upgrade_invoices[0]["status"], "paid")
 
         # Queued 6th application is now released and can be marked applied.

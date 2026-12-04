@@ -49,7 +49,9 @@ _FALLBACK_PLANS: dict[str, dict[str, Any]] = {
     "pro": {
         "id": "pro",
         "name": "Pro",
-        "monthly_price_idr": 149000,
+        # TODO(pricing): Tetapkan monthly_price_idr paket Pro di portal/plans.json
+        # setelah hitungan HPP LLM + SERP per lamaran final (rencana §3.11/§5).
+        "monthly_price_idr": None,
         "monthly_applications_limit": 50,
         "portal_sources_limit": None,
         "scrape_interval_hours": 2,
@@ -57,6 +59,113 @@ _FALLBACK_PLANS: dict[str, dict[str, Any]] = {
         "description": "50 lamaran/bulan, semua sumber lowongan, refresh scrape 2 jam sekali.",
     },
 }
+
+
+def format_plan_price(plan: dict[str, Any]) -> dict[str, Any]:
+    """Format a plan's IDR price from data; returns 'Segera hadir' when unset."""
+    # TODO(pricing): Begitu monthly_price_idr diisi di portal/plans.json,
+    # tampilan harga di /pricing, /, dan /billing otomatis berubah tanpa ubah kode.
+    raw = plan.get("monthly_price_idr")
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return {
+            "amount_idr": None,
+            "is_free": False,
+            "is_tbd": True,
+            "display": "Segera hadir",
+            "short_display": "Segera hadir",
+            "note": "Harga final menunggu perhitungan HPP LLM + SERP per lamaran.",
+        }
+    amount = max(0, int(raw))
+    if amount == 0:
+        return {
+            "amount_idr": 0,
+            "is_free": True,
+            "is_tbd": False,
+            "display": "Rp 0 / bulan",
+            "short_display": "Gratis",
+            "note": "Gratis selamanya tanpa kartu kredit.",
+        }
+    formatted = f"{amount:,}".replace(",", ".")
+    return {
+        "amount_idr": amount,
+        "is_free": False,
+        "is_tbd": False,
+        "display": f"Rp {formatted} / bulan",
+        "short_display": f"Rp {formatted}",
+        "note": "Ditagih per bulan.",
+    }
+
+
+def format_portal_sources_label(limit: Any) -> str:
+    """Describe portal source count dynamically from plan data."""
+    if limit is None:
+        return "Semua sumber lowongan"
+    count = max(1, int(limit))
+    if count == 1:
+        return "1 sumber lowongan"
+    return f"{count} sumber lowongan"
+
+
+def build_pricing_context(plans_path: str | Path | None = None) -> dict[str, Any]:
+    """Build template-ready pricing and comparison data directly from plans.json."""
+    plans = load_plans(plans_path)
+    free_plan = plans["free"]
+    pro_plan = plans["pro"]
+    free_price = format_plan_price(free_plan)
+    pro_price = format_plan_price(pro_plan)
+    free_sources = format_portal_sources_label(free_plan.get("portal_sources_limit"))
+    pro_sources = format_portal_sources_label(pro_plan.get("portal_sources_limit"))
+    trial_days = int(pro_plan.get("trial_days") or 0)
+    return {
+        "plans": plans,
+        "free": {
+            **free_plan,
+            "price": free_price,
+            "sources_label": free_sources,
+        },
+        "pro": {
+            **pro_plan,
+            "price": pro_price,
+            "sources_label": pro_sources,
+            "trial_days": trial_days,
+        },
+        "comparison_rows": [
+            {
+                "label": "Harga per bulan",
+                "free": free_price["display"],
+                "pro": pro_price["display"],
+            },
+            {
+                "label": "Kuota lamaran per bulan",
+                "free": f"{int(free_plan.get('monthly_applications_limit') or 0)} lamaran / bulan",
+                "pro": f"{int(pro_plan.get('monthly_applications_limit') or 0)} lamaran / bulan",
+            },
+            {
+                "label": "Sumber lowongan",
+                "free": free_sources,
+                "pro": pro_sources,
+            },
+            {
+                "label": "Refresh scrape otomatis",
+                "free": f"Setiap {int(free_plan.get('scrape_interval_hours') or 8)} jam",
+                "pro": f"Setiap {int(pro_plan.get('scrape_interval_hours') or 2)} jam",
+            },
+            {
+                "label": "Trial tanpa kartu kredit",
+                "free": "Gratis selamanya",
+                "pro": (
+                    f"{trial_days} hari gratis tanpa kartu kredit"
+                    if trial_days > 0
+                    else "-"
+                ),
+            },
+            {
+                "label": "Mode kirim lamaran",
+                "free": "Approve-first (review & setujui dulu)",
+                "pro": "Approve-first (review & setujui dulu)",
+            },
+        ],
+    }
 
 
 def _now_dt(now: datetime | None = None) -> datetime:
@@ -554,6 +663,7 @@ def get_billing_summary(
         },
         "plan": plan,
         "plans": plans,
+        "price_info": {pid: format_plan_price(p) for pid, p in plans.items()},
         "usage": usage,
         "quota": {
             "applications_limit": limit,

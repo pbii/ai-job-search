@@ -1,76 +1,51 @@
 {% extends "base.html" %}
 
-{% block title %}Job Search Portal — copilot pencarian kerja pribadi{% endblock %}
+{% block title %}Job Search Portal — Copilot pencarian kerja remote Indonesia &amp; ASEAN{% endblock %}
 
 {% block content %}
 <section class="hero">
-  <p class="eyebrow">Copilot pencarian kerja pribadi</p>
-  <h1>Cari lowongan yang tepat, dengan proses yang bisa ditelusuri.</h1>
+  <p class="eyebrow">Copilot pencarian kerja pribadi · Pencari kerja remote Indonesia &amp; ASEAN</p>
+  <h1>Cari lowongan remote yang tepat, siapkan CV, lalu approve dulu sebelum melamar.</h1>
   <p class="lede">
-    Job Search membantu Anda mencari lowongan, menilai kecocokan, lalu
-    menyiapkan CV dan cover letter yang relevan. Setiap lamaran tetap Anda
-    kirim sendiri, dan semua data tersimpan di komputer Anda.
+    Job Search membantu pencari kerja remote di Indonesia dan ASEAN mencari lowongan
+    lintas portal, menilai kecocokan profil, lalu menyusun draf CV ATS dan cover letter.
+    <strong>Tidak ada auto-apply tanpa persetujuan</strong>: Anda selalu memeriksa
+    dan menyetujui setiap lamaran sebelum dikirim.
   </p>
   <div class="actions">
-    <a class="button" href="/login">Masuk</a>
-    <a class="button button--secondary" href="#cara-kerja">Lihat cara kerja</a>
+    <a class="button" href="/register?plan=pro">Mulai Trial Pro {{ pricing.pro.trial_days }} Hari</a>
+    <a class="button button--secondary" href="/pricing">Lihat Paket &amp; Pricing</a>
+    <a class="button button--secondary" href="/login">Masuk</a>
   </div>
-</section>
-
-<section class="section" id="apa-itu">
-  <h2>Apa itu</h2>
-  <p class="section-copy">
-    Ini ruang kerja pencarian kerja pribadi. Profil, preferensi, dan dokumen
-    Anda tersimpan di komputer Anda. AI membantu membaca lowongan, menilai
-    kecocokan, dan menyusun draf; keputusan akhir tetap di tangan Anda.
-  </p>
-</section>
-
-<section class="section" id="fitur">
-  <h2>Fitur</h2>
-  <div class="grid grid--features">
-    <article class="card card--feature">
-      <h3>Cari lowongan</h3>
-      <p>Cari lowongan dari berbagai portal, lalu hindari duplikasi secara otomatis.</p>
-    </article>
-    <article class="card card--feature">
-      <h3>Nilai kecocokan</h3>
-      <p>Skor menilai keahlian, pengalaman, dan arah karier. Lokasi dan bahasa menjadi syarat utama.</p>
-    </article>
-    <article class="card card--feature">
-      <h3>Draf CV + cover letter</h3>
-      <p>AI menyusun draf yang disesuaikan dengan lowongan, lalu Anda bisa memeriksa hasilnya.</p>
-    </article>
-    <article class="card card--feature">
-      <h3>Catatan lamaran</h3>
-      <p>Catat status, hasil, dan rencana tindak lanjut lamaran Anda.</p>
-    </article>
-  </div>
+  <p class="source-note">Tanpa kartu kredit · Mode approve-first · Bisa mulai dengan paket {{ pricing.free.name }}</p>
 </section>
 
 <section class="section" id="cara-kerja">
   <h2>Cara kerja</h2>
+  <p class="section-copy">
+    Alur pencarian kerja dari profil sampai pelacakan hasil yang dapat ditelusuri di setiap tahap.
+  </p>
   <div class="flow">
     <ol class="flow-steps" role="list">
       <li class="flow-step">
         <span class="step-kicker" aria-hidden="true">STEP 01</span>
-        <div class="step-body"><strong>setup</strong><span>Bangun profil dari dokumen, CV, atau wawancara.</span></div>
+        <div class="step-body"><strong>setup</strong><span>Susun profil, pengalaman, bahasa, dan kriteria remote Anda.</span></div>
       </li>
       <li class="flow-step">
         <span class="step-kicker" aria-hidden="true">STEP 02</span>
-        <div class="step-body"><strong>scrape</strong><span>Cari lowongan baru dan hindari duplikasi.</span></div>
+        <div class="step-body"><strong>scrape</strong><span>Cari lowongan remote berkala lintas portal dengan dedup otomatis.</span></div>
       </li>
       <li class="flow-step">
         <span class="step-kicker" aria-hidden="true">STEP 03</span>
-        <div class="step-body"><strong>rank</strong><span>Nilai kecocokan dan urutkan pilihan terbaik.</span></div>
+        <div class="step-body"><strong>rank</strong><span>Hitung skor kecocokan terhadap skill, lokasi, dan syarat bahasa.</span></div>
       </li>
       <li class="flow-step">
         <span class="step-kicker" aria-hidden="true">STEP 04</span>
-        <div class="step-body"><strong>apply</strong><span>Susun CV dan cover letter, lalu periksa PDF-nya.</span></div>
+        <div class="step-body"><strong>apply</strong><span>Siapkan CV ATS &amp; cover letter, lalu masuk antrean approve Anda.</span></div>
       </li>
       <li class="flow-step">
         <span class="step-kicker" aria-hidden="true">STEP 05</span>
-        <div class="step-body"><strong>outcome</strong><span>Catat hasil dan rencanakan tindak lanjut.</span></div>
+        <div class="step-body"><strong>outcome</strong><span>Catat status lamaran, jadwal interview, dan tindak lanjut.</span></div>
       </li>
     </ol>
     <div class="flow-band" aria-hidden="true">
@@ -93,10 +68,118 @@
   </div>
 </section>
 
+<section class="section" id="fitur">
+  <h2>Fitur utama</h2>
+  <div class="grid grid--features">
+    <article class="card card--feature">
+      <h3>Scrape berkala</h3>
+      <p>Jadwalkan pencarian lowongan otomatis dari berbagai sumber portal dan hindari duplikasi lintas situs.</p>
+    </article>
+    <article class="card card--feature">
+      <h3>Scoring kecocokan</h3>
+      <p>Evaluasi skill, pengalaman, zona waktu, dan syarat bahasa agar Anda fokus ke lowongan yang paling relevan.</p>
+    </article>
+    <article class="card card--feature">
+      <h3>CV ATS &amp; cover letter</h3>
+      <p>Susun draf CV dan cover letter yang disesuaikan dengan tiap posting, lengkap dengan verifikasi PDF sebelum dikirim.</p>
+    </article>
+    <article class="card card--feature">
+      <h3>Antrean approve</h3>
+      <p>Setiap draf masuk antrean review. Anda menyetujui atau meminta revisi dulu—tidak ada lamaran terkirim diam-diam.</p>
+    </article>
+    <article class="card card--feature">
+      <h3>Tracking lamaran</h3>
+      <p>Pantau progres lamaran, catatan interview, dan laporan tindak lanjut dalam satu workspace akun Anda.</p>
+    </article>
+  </div>
+</section>
+
+<section class="section" id="paket">
+  <div class="card-head">
+    <h2>Ringkasan paket</h2>
+    <a href="/pricing">Lihat perbandingan lengkap &rarr;</a>
+  </div>
+  <div class="grid grid--2">
+    <article class="card">
+      <div class="card-head">
+        <h3>Paket {{ pricing.free.name }}</h3>
+        <span class="badge" data-status="idle">{{ pricing.free.price.display }}</span>
+      </div>
+      <ul class="pricing-features">
+        <li>{{ pricing.free.monthly_applications_limit }} lamaran / bulan</li>
+        <li>{{ pricing.free.sources_label }}</li>
+        <li>Refresh scrape {{ pricing.free.scrape_interval_hours }} jam sekali</li>
+      </ul>
+      <div class="pricing-actions">
+        <a class="button button--secondary" href="/register">Daftar Gratis</a>
+      </div>
+    </article>
+    <article class="card pricing-card--featured">
+      <div class="card-head">
+        <h3>Paket {{ pricing.pro.name }}</h3>
+        <span class="badge" data-status="drafted">{{ pricing.pro.price.display }}</span>
+      </div>
+      <ul class="pricing-features">
+        <li>{{ pricing.pro.monthly_applications_limit }} lamaran / bulan</li>
+        <li>{{ pricing.pro.sources_label }}</li>
+        <li>Refresh scrape {{ pricing.pro.scrape_interval_hours }} jam sekali · Trial {{ pricing.pro.trial_days }} hari tanpa kartu kredit</li>
+      </ul>
+      <div class="pricing-actions">
+        <a class="button" href="/pricing">Lihat Detail Paket Pro</a>
+      </div>
+    </article>
+  </div>
+</section>
+
+<section class="section" id="faq">
+  <h2>Pertanyaan yang sering diajukan</h2>
+  <div class="grid grid--2 faq-list">
+    <article class="card">
+      <h3>Apakah lamaran dikirim otomatis tanpa izin saya?</h3>
+      <p class="section-copy">
+        Tidak. Produk ini memakai mode <strong>approve-first</strong>. AI menyiapkan draf CV dan
+        cover letter, lalu Anda memeriksa dan menyetujuinya dulu sebelum lamaran dikirim.
+      </p>
+    </article>
+    <article class="card">
+      <h3>Data CV dan profil saya dipakai untuk apa?</h3>
+      <p class="section-copy">
+        Data CV, profil, dan preferensi kerja hanya dipakai di workspace akun Anda untuk mencocokkan
+        lowongan, menyusun draf CV/cover letter milik Anda, dan mencatat progres lamaran.
+      </p>
+    </article>
+    <article class="card">
+      <h3>Apakah data pribadi saya dijual ke pihak lain?</h3>
+      <p class="section-copy">
+        Tidak. Kami tidak menjual atau menyewakan data CV, profil, maupun riwayat lamaran Anda ke
+        broker data atau pihak ketiga mana pun. Anda dapat menghapus akun dan data Anda kapan saja.
+      </p>
+    </article>
+    <article class="card">
+      <h3>Apakah trial Pro {{ pricing.pro.trial_days }} hari butuh kartu kredit?</h3>
+      <p class="section-copy">
+        Tidak perlu kartu kredit. Akun baru otomatis mencoba paket {{ pricing.pro.name }} selama
+        {{ pricing.pro.trial_days }} hari, lalu turun ke paket {{ pricing.free.name }} jika tidak dilanjutkan.
+      </p>
+    </article>
+  </div>
+</section>
+
+<section class="section card cta-band">
+  <div>
+    <h2>Siap mencari lowongan remote dengan alur yang terkendali?</h2>
+    <p class="section-copy">Buat akun baru atau masuk ke workspace Anda sekarang.</p>
+  </div>
+  <div class="actions">
+    <a class="button" href="/register">Daftar Sekarang</a>
+    <a class="button button--secondary" href="/login">Masuk</a>
+  </div>
+</section>
+
 <section class="section section-note">
   <p>
-    Halaman ini tidak memuat testimoni atau angka statistik karangan. Hasil
-    bergantung pada profil dan kualitas lowongan yang Anda pilih.
+    Halaman ini tidak memuat testimoni, jumlah pengguna, atau klaim keberhasilan karangan.
+    Hasil pencarian dan peluang interview bergantung pada profil, kecocokan syarat lowongan, serta keputusan Anda.
   </p>
 </section>
 {% endblock %}

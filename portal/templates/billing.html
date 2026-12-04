@@ -52,12 +52,12 @@
   <article class="card">
     <div class="card-head">
       <h3>Paket {{ billing.plans.free.name }}</h3>
-      <span class="badge" data-status="{% if billing.plan.id == 'free' %}active{% else %}idle{% endif %}">Rp 0 / bulan</span>
+      <span class="badge" data-status="{% if billing.plan.id == 'free' %}active{% else %}idle{% endif %}">{{ billing.price_info.free.display }}</span>
     </div>
     <p>{{ billing.plans.free.description }}</p>
     <ul>
       <li>{{ billing.plans.free.monthly_applications_limit }} lamaran / bulan</li>
-      <li>{{ billing.plans.free.portal_sources_limit }} sumber lowongan</li>
+      <li>{{ 'Semua sumber lowongan' if billing.plans.free.portal_sources_limit is none else (billing.plans.free.portal_sources_limit ~ ' sumber lowongan') }}</li>
       <li>Refresh scrape {{ billing.plans.free.scrape_interval_hours }} jam sekali</li>
     </ul>
     <p class="source-note">{{ billing.policies.downgrade }}</p>
@@ -74,12 +74,12 @@
   <article class="card">
     <div class="card-head">
       <h3>Paket {{ billing.plans.pro.name }}</h3>
-      <span class="badge" data-status="{% if billing.plan.id == 'pro' %}active{% else %}idle{% endif %}">Rp {{ billing.plans.pro.monthly_price_idr }} / bulan</span>
+      <span class="badge" data-status="{% if billing.plan.id == 'pro' %}active{% else %}idle{% endif %}">{{ billing.price_info.pro.display }}</span>
     </div>
     <p>{{ billing.plans.pro.description }}</p>
     <ul>
       <li>{{ billing.plans.pro.monthly_applications_limit }} lamaran / bulan</li>
-      <li>Semua sumber lowongan</li>
+      <li>{{ 'Semua sumber lowongan' if billing.plans.pro.portal_sources_limit is none else (billing.plans.pro.portal_sources_limit ~ ' sumber lowongan') }}</li>
       <li>Refresh scrape {{ billing.plans.pro.scrape_interval_hours }} jam sekali</li>
     </ul>
     <p class="source-note">{{ billing.policies.upgrade }}</p>
@@ -134,7 +134,7 @@
           <td><code>{{ inv.id }}</code></td>
           <td>{{ inv.plan_name }}</td>
           <td>{{ inv.action }}</td>
-          <td>Rp {{ inv.amount_idr }}</td>
+          <td>{% if inv.amount_idr %}Rp {{ inv.amount_idr }}{% else %}{{ billing.price_info.pro.display if inv.plan_id == 'pro' and inv.action == 'upgrade' else 'Rp 0' }}{% endif %}</td>
           <td><span class="badge" data-status="{{ inv.status }}">{{ inv.status }}</span></td>
           <td>{{ inv.gateway_provider }}</td>
         </tr>

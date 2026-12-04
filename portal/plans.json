@@ -14,7 +14,7 @@
     "pro": {
       "id": "pro",
       "name": "Pro",
-      "monthly_price_idr": 149000,
+      "monthly_price_idr": null,
       "monthly_applications_limit": 50,
       "portal_sources_limit": null,
       "scrape_interval_hours": 2,

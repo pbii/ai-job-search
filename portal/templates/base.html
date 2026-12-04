@@ -87,8 +87,16 @@
             </div>
           </div>
         </div>
-        {% elif request.url.path != '/login' %}
-        <a class="topbar-login" href="/login">Masuk</a>
+        {% else %}
+        <nav class="topbar-public-nav" aria-label="Navigasi publik">
+          <a class="topbar-nav-link{% if request.url.path == '/pricing' %} is-active{% endif %}" href="/pricing"{% if request.url.path == '/pricing' %} aria-current="page"{% endif %}>Pricing</a>
+          {% if request.url.path != '/register' %}
+          <a class="topbar-nav-link" href="/register">Daftar</a>
+          {% endif %}
+          {% if request.url.path != '/login' %}
+          <a class="topbar-login" href="/login">Masuk</a>
+          {% endif %}
+        </nav>
         {% endif %}
       </div>
     </header>
@@ -98,6 +106,24 @@
         {% block content %}{% endblock %}
       </div>
     </main>
+
+    <footer class="footer">
+      <div class="content-inner footer-inner">
+        <p>Job Search Portal · Mode approve-first, tanpa auto-apply.</p>
+        <nav class="footer-links" aria-label="Tautan footer">
+          {% if authenticated %}
+          <a href="/dashboard">Dashboard</a>
+          <a href="/pricing">Pricing</a>
+          <a href="/billing">Paket &amp; Kuota</a>
+          {% else %}
+          <a href="/">Beranda</a>
+          <a href="/pricing">Pricing</a>
+          <a href="/register">Daftar</a>
+          <a href="/login">Masuk</a>
+          {% endif %}
+        </nav>
+      </div>
+    </footer>
 
   </div>
   {% block scripts %}{% endblock %}
