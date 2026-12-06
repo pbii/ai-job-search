@@ -143,7 +143,7 @@ class FinalizeTest(unittest.TestCase):
             },
         )
         command = (
-            "python -c \"from pathlib import Path; "
+            "python3 -c \"from pathlib import Path; "
             "p = Path('documents/applications/acme_ml_engineer/outcome.md'); "
             "p.parent.mkdir(parents=True, exist_ok=True); "
             "p.write_text('# Outcome: Acme - ML Engineer\\n\\n"
