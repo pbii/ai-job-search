@@ -38,6 +38,7 @@ from . import (
     billing,
     extension_api,
     gmail_proposals,
+    interview_prep,
     pipeline,
     profile,
     profile_parser,
@@ -1413,17 +1414,130 @@ def create_app(
         return RedirectResponse(f"/settings?job={job_id}", status_code=303)
 
     @app.get("/interview", response_class=HTMLResponse)
-    def interview_page(request: Request, error: str | None = None) -> HTMLResponse:
+    def interview_page(
+        request: Request,
+        prep: str | None = None,
+        error: str | None = None,
+    ) -> HTMLResponse:
+        uid = _current_user_id(request)
         ctx = _ctx(request)
+        apps = interview_prep.list_preparable_applications(app.state.root, ctx.root, uid)
+        saved_preps = saas_db.list_interview_preps(app.state.root, uid)
+        if prep is not None and prep.strip():
+            active_prep = saas_db.get_interview_prep(app.state.root, uid, prep.strip())
+        else:
+            active_prep = saved_preps[0] if saved_preps else None
         return render(
             request,
             "interview.html",
             {
-                "applications": state_views.tracker_applications(ctx.root),
+                "applications": apps,
+                "saved_preps": saved_preps,
+                "active_prep": active_prep,
+                "requested_prep": prep,
                 "job": _job_record(app, request),
                 "error": error,
             },
         )
+
+    @app.post("/interview/generate")
+    def interview_generate_form(
+        request: Request,
+        application: str = Form(""),
+        stage: str = Form("general"),
+        date: str = Form(""),
+        format: str = Form(""),
+        interviewers: str = Form(""),
+        posting_text: str = Form(""),
+    ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
+        apps = interview_prep.list_preparable_applications(app.state.root, ctx.root, uid)
+        try:
+            index = int(application)
+            selected = apps[index]
+        except (ValueError, IndexError):
+            return RedirectResponse(
+                f"/interview?error={quote('Pilih lamaran yang valid')}", status_code=303
+            )
+        pack = interview_prep.generate_interview_prep(
+            app.state.root,
+            ctx.root,
+            uid,
+            company=str(selected.get("company") or ""),
+            role=str(selected.get("role") or ""),
+            app_id=str(selected.get("app_id") or ""),
+            url=str(selected.get("url") or ""),
+            stage=stage or "general",
+            interview_date=date,
+            interview_format=format,
+            interviewers=interviewers,
+            posting_text_override=posting_text,
+        )
+        return RedirectResponse(
+            f"/interview?prep={quote(pack['prep_key'])}", status_code=303
+        )
+
+    @app.get("/api/interview/prep")
+    def api_interview_prep_list(request: Request) -> dict:
+        uid = _current_user_id(request)
+        items = saas_db.list_interview_preps(app.state.root, uid)
+        return {"count": len(items), "preps": items}
+
+    @app.get("/api/interview/prep/{prep_key}")
+    def api_interview_prep_detail(request: Request, prep_key: str) -> dict:
+        uid = _current_user_id(request)
+        item = saas_db.get_interview_prep(app.state.root, uid, prep_key)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Materi interview tidak ditemukan.")
+        return item
+
+    @app.post("/api/interview/prep/generate")
+    async def api_interview_prep_generate(request: Request) -> dict:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
+        try:
+            payload = await request.json()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+        apps = interview_prep.list_preparable_applications(app.state.root, ctx.root, uid)
+        selected = None
+        if payload.get("app_id"):
+            target_id = str(payload["app_id"]).strip()
+            selected = next((a for a in apps if a.get("app_id") == target_id), None)
+            if selected is None:
+                raise HTTPException(status_code=404, detail="Lamaran tidak ditemukan untuk akun ini.")
+        elif payload.get("prep_key"):
+            target_key = str(payload["prep_key"]).strip()
+            selected = next((a for a in apps if a.get("prep_key") == target_key), None)
+            if selected is None:
+                raise HTTPException(status_code=404, detail="Lowongan tidak ditemukan untuk akun ini.")
+        elif payload.get("application") is not None:
+            try:
+                selected = apps[int(payload["application"])]
+            except (ValueError, IndexError) as exc:
+                raise HTTPException(status_code=400, detail="Indeks lamaran tidak valid.") from exc
+
+        if selected is None:
+            raise HTTPException(status_code=400, detail="Pilih lamaran milik akun Anda terlebih dahulu.")
+
+        pack = interview_prep.generate_interview_prep(
+            app.state.root,
+            ctx.root,
+            uid,
+            company=str(selected.get("company") or ""),
+            role=str(selected.get("role") or ""),
+            app_id=str(selected.get("app_id") or ""),
+            url=str(selected.get("url") or ""),
+            stage=str(payload.get("stage") or "general"),
+            interview_date=str(payload.get("interview_date") or ""),
+            interview_format=str(payload.get("interview_format") or ""),
+            interviewers=str(payload.get("interviewers") or ""),
+            posting_text_override=str(payload.get("posting_text") or ""),
+        )
+        return pack
 
     @app.post("/interview")
     def interview_start(

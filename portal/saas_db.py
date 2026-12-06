@@ -377,6 +377,26 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             created_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_invoices_user ON invoices(user_id);
+
+        CREATE TABLE IF NOT EXISTS interview_preps (
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            prep_key TEXT NOT NULL,
+            app_id TEXT NOT NULL DEFAULT '',
+            company TEXT NOT NULL,
+            role TEXT NOT NULL,
+            url TEXT NOT NULL DEFAULT '',
+            stage TEXT NOT NULL DEFAULT 'general',
+            interview_date TEXT NOT NULL DEFAULT '',
+            interview_format TEXT NOT NULL DEFAULT '',
+            interviewers TEXT NOT NULL DEFAULT '',
+            posting_hash TEXT NOT NULL DEFAULT '',
+            prep_file TEXT NOT NULL DEFAULT '',
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, prep_key)
+        );
+        CREATE INDEX IF NOT EXISTS idx_interview_preps_user ON interview_preps(user_id);
         """
     )
     app_cols = {
@@ -1725,6 +1745,7 @@ def get_user_data_summary(root: Path, user_id: str) -> dict[str, Any]:
             "gmail_proposals": _count("gmail_proposals"),
             "active_tokens": _count("extension_tokens", "AND revoked_at IS NULL"),
             "jobs_log": _count("jobs_log"),
+            "interview_preps": _count("interview_preps"),
         }
 
 
@@ -1847,6 +1868,7 @@ def delete_user_account(owner_root: Path, user_id: str) -> bool:
             "profiles",
             "user_settings",
             "jobs_log",
+            "interview_preps",
         ):
             conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))
         conn.execute("DELETE FROM users WHERE id = ?", (uid,))
@@ -1855,3 +1877,117 @@ def delete_user_account(owner_root: Path, user_id: str) -> bool:
         tenant_dir = Path(owner_root) / "job_scraper" / "tenants" / uid
         shutil.rmtree(tenant_dir, ignore_errors=True)
     return True
+
+
+def _row_to_interview_prep(row: sqlite3.Row | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    payload = _json_loads(row["payload_json"], {})
+    if not isinstance(payload, dict):
+        payload = {}
+    return {
+        **payload,
+        "user_id": str(row["user_id"]),
+        "prep_key": str(row["prep_key"]),
+        "app_id": str(row["app_id"]),
+        "company": str(row["company"]),
+        "role": str(row["role"]),
+        "url": str(row["url"]),
+        "stage": str(row["stage"]),
+        "interview_date": str(row["interview_date"]),
+        "interview_format": str(row["interview_format"]),
+        "interviewers": str(row["interviewers"]),
+        "posting_hash": str(row["posting_hash"]),
+        "prep_file": str(row["prep_file"]),
+        "created_at": str(row["created_at"]),
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def upsert_interview_prep(
+    root: Path, user_id: str, prep: dict[str, Any]
+) -> dict[str, Any]:
+    """Persist or update interview prep material scoped strictly to *user_id* and *prep_key*."""
+    uid = validate_user_id(user_id)
+    prep_key = str(prep.get("prep_key") or "").strip()
+    if not prep_key:
+        raise ValueError("prep_key wajib diisi.")
+    now = _utc_now()
+    payload = dict(prep)
+    with _connect(root) as conn:
+        existing = conn.execute(
+            "SELECT created_at FROM interview_preps WHERE user_id = ? AND prep_key = ?",
+            (uid, prep_key),
+        ).fetchone()
+        created_at = str(existing["created_at"]) if existing else now
+        conn.execute(
+            """
+            INSERT INTO interview_preps (
+                user_id, prep_key, app_id, company, role, url, stage,
+                interview_date, interview_format, interviewers,
+                posting_hash, prep_file, payload_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, prep_key) DO UPDATE SET
+                app_id=excluded.app_id,
+                company=excluded.company,
+                role=excluded.role,
+                url=excluded.url,
+                stage=excluded.stage,
+                interview_date=excluded.interview_date,
+                interview_format=excluded.interview_format,
+                interviewers=excluded.interviewers,
+                posting_hash=excluded.posting_hash,
+                prep_file=excluded.prep_file,
+                payload_json=excluded.payload_json,
+                updated_at=excluded.updated_at
+            """,
+            (
+                uid,
+                prep_key,
+                str(prep.get("app_id") or ""),
+                str(prep.get("company") or ""),
+                str(prep.get("role") or ""),
+                str(prep.get("url") or ""),
+                str(prep.get("stage") or "general"),
+                str(prep.get("interview_date") or ""),
+                str(prep.get("interview_format") or ""),
+                str(prep.get("interviewers") or ""),
+                str(prep.get("posting_hash") or ""),
+                str(prep.get("prep_file") or ""),
+                json.dumps(payload, ensure_ascii=False),
+                created_at,
+                now,
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM interview_preps WHERE user_id = ? AND prep_key = ?",
+            (uid, prep_key),
+        ).fetchone()
+    result = _row_to_interview_prep(row)
+    assert result is not None
+    return result
+
+
+def get_interview_prep(
+    root: Path, user_id: str, prep_key: str
+) -> dict[str, Any] | None:
+    uid = validate_user_id(user_id)
+    key = str(prep_key or "").strip()
+    if not key:
+        return None
+    with _connect(root) as conn:
+        row = conn.execute(
+            "SELECT * FROM interview_preps WHERE user_id = ? AND prep_key = ?",
+            (uid, key),
+        ).fetchone()
+    return _row_to_interview_prep(row)
+
+
+def list_interview_preps(root: Path, user_id: str) -> list[dict[str, Any]]:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        rows = conn.execute(
+            "SELECT * FROM interview_preps WHERE user_id = ? ORDER BY updated_at DESC",
+            (uid,),
+        ).fetchall()
+    return [item for row in rows if (item := _row_to_interview_prep(row)) is not None]

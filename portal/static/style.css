@@ -1352,6 +1352,12 @@ tbody tr:last-child td {
   font-size: 0.82rem;
 }
 
+.form textarea.textarea--compact {
+  min-height: 6.5rem;
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+}
+
 .form-actions {
   display: flex;
   flex-wrap: wrap;

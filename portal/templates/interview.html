@@ -7,16 +7,18 @@
 <section class="section">
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   {% if applications %}
-  <form class="form" method="post" action="/interview">
+  <form class="form" method="post" action="/interview/generate">
     {% include "_csrf.html" %}
     <div class="field field--wide">
       <label for="application">Lamaran <span class="field-flag">wajib</span></label>
       <select id="application" name="application" required>
         {% for row in applications %}
-        <option value="{{ loop.index0 }}">{{ row.company or '-' }} — {{ row.role or '-' }} ({{ row.status or '-' }})</option>
+        <option value="{{ loop.index0 }}"{% if active_prep and active_prep.prep_key == row.prep_key %} selected{% endif %}>
+          {{ row.company or '-' }} — {{ row.role or '-' }} ({{ row.status or '-' }}){% if row.has_prep %} [Materi tersimpan]{% endif %}
+        </option>
         {% endfor %}
       </select>
-      <p class="field-help">Pilih lamaran yang ingin disiapkan.</p>
+      <p class="field-help">Pilih lamaran yang sudah di-approve atau sedang diproses untuk disiapkan materinya.</p>
     </div>
     <fieldset>
       <legend>Detail wawancara</legend>
@@ -41,16 +43,146 @@
           <input id="interviewers" name="interviewers" placeholder="nama dan jabatan">
           <p class="field-help">Nama dan jabatan; pisahkan dengan koma.</p>
         </div>
+        <div class="field field--wide">
+          <label for="posting_text">Deskripsi lowongan tambahan (opsional)</label>
+          <textarea class="textarea--compact" id="posting_text" name="posting_text" rows="4" placeholder="Tempel deskripsi lowongan bila belum tersimpan di arsip agar pertanyaan &amp; riset perusahaan lebih spesifik."></textarea>
+        </div>
       </div>
     </fieldset>
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Menyiapkan wawancara…">Siapkan wawancara</button>
+      <button class="button" type="submit" data-busy-label="Menyusun materi…">Generate / Perbarui Materi</button>
+      <button class="button button--secondary" type="submit" formaction="/interview" data-busy-label="Menyiapkan wawancara…">Siapkan via agen CLI</button>
     </div>
   </form>
   {% else %}
-  <p class="empty">Belum ada lamaran. Tambahkan lamaran terlebih dahulu.</p>
+  <p class="empty">Belum ada lamaran yang di-approve atau diproses. Setujui draf di Apply atau catat lamaran terlebih dahulu.</p>
   {% endif %}
 </section>
+
+{% if saved_preps %}
+<section class="section card">
+  <div class="card-head">
+    <h2>Materi Interview Tersimpan</h2>
+    <span class="card-meta">{{ saved_preps|length }} lowongan</span>
+  </div>
+  <ul class="attention-list">
+    {% for item in saved_preps %}
+    <li class="attention-item">
+      <div class="attention-item-body">
+        <strong>{{ item.company }} — {{ item.role }}</strong>
+        <span class="card-meta">Tahap: {{ item.stage or 'general' }} · Diperbarui: {{ item.updated_at[:10] }}</span>
+      </div>
+      <div class="attention-item-actions">
+        {% if active_prep and active_prep.prep_key == item.prep_key %}
+        <span class="badge" data-status="active">Dibuka</span>
+        {% endif %}
+        <a href="/interview?prep={{ item.prep_key|urlencode }}">Buka materi</a>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if requested_prep and not active_prep %}
+<p class="alert alert--error" role="alert">Materi interview untuk lowongan tersebut tidak ditemukan pada akun Anda.</p>
+{% endif %}
+
+{% if active_prep %}
+<section class="section card" id="interview-prep-pack">
+  <div class="card-head">
+    <div>
+      <h2>Materi Interview — {{ active_prep.company }} ({{ active_prep.role }})</h2>
+      <p class="card-meta">
+        Tahap: {{ active_prep.stage or 'general' }}
+        {% if active_prep.interview_date %} · Tanggal: {{ active_prep.interview_date }}{% endif %}
+        {% if active_prep.interview_format %} · Format: {{ active_prep.interview_format }}{% endif %}
+      </p>
+    </div>
+    {% if active_prep.prep_file %}
+    <a class="button button--secondary" href="/download?path={{ active_prep.prep_file|urlencode }}">Unduh Markdown</a>
+    {% endif %}
+  </div>
+
+  <section class="section">
+    <h3>1. Ringkasan Riset Perusahaan</h3>
+    <p>{{ active_prep.company_research.summary }}</p>
+    <ul>
+      <li><strong>Proyek / Produk:</strong> {{ active_prep.company_research.projects }}</li>
+      <li><strong>Nilai / Budaya:</strong> {{ active_prep.company_research.values }}</li>
+      <li><strong>Posisi Pasar:</strong> {{ active_prep.company_research.market_position }}</li>
+      <li><strong>Struktur Tim:</strong> {{ active_prep.company_research.team_structure }}</li>
+    </ul>
+  </section>
+
+  <section class="section">
+    <h3>2. Pertanyaan yang Mungkin Ditanyakan</h3>
+    <h4>Pertanyaan Teknis</h4>
+    <ul>
+      {% for q in active_prep.questions.technical %}
+      <li>
+        <strong>{{ q.question }}</strong>
+        <div><small>Konteks: {{ q.reason }}</small></div>
+      </li>
+      {% endfor %}
+    </ul>
+
+    <h4>Pertanyaan Behavioral</h4>
+    <ul>
+      {% for q in active_prep.questions.behavioral %}
+      <li>
+        <strong>{{ q.question }}</strong>
+        <div><small>Konteks: {{ q.reason }} · Referensi STAR: {{ q.star_ref }}</small></div>
+      </li>
+      {% endfor %}
+    </ul>
+
+    <h4>Pertanyaan Sulit (Skill 07)</h4>
+    <ul>
+      {% for q in active_prep.questions.tough %}
+      <li>
+        <strong>{{ q.question }}</strong>
+        <div><small>Konteks: {{ q.reason }}</small></div>
+        <div><small>Panduan jujur: {{ q.guidance }}</small></div>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <section class="section">
+    <h3>3. STAR Stories (4–6 Contoh, 1–2 Menit)</h3>
+    <div class="review-list">
+      {% for story in active_prep.star_stories %}
+      <article class="review-card">
+        <div class="review-head">
+          <h4>{{ story.number }}. {{ story.title }}</h4>
+          {% if story.is_gap %}
+          <span class="badge" data-status="rejected">Celah kompetensi</span>
+          {% else %}
+          <span class="badge" data-status="approved">Dari profil nyata</span>
+          {% endif %}
+        </div>
+        <p><strong>S:</strong> {{ story.situation }}</p>
+        <p><strong>T:</strong> {{ story.task }}</p>
+        <p><strong>A:</strong> {{ story.action }}</p>
+        <p><strong>R:</strong> {{ story.result }}</p>
+        <p><small><strong>Pelajaran:</strong> {{ story.lesson }}</small></p>
+        <p><small><strong>Use for:</strong> {{ story.use_for|join(', ') }}</small></p>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="section">
+    <h3>4. Pertanyaan untuk Ditanyakan ke Interviewer</h3>
+    <ul>
+      {% for item in active_prep.questions_to_ask %}
+      <li><strong>[{{ item.category }}]</strong> {{ item.question }}</li>
+      {% endfor %}
+    </ul>
+  </section>
+</section>
+{% endif %}
 
 {% include "_job.html" %}
 
