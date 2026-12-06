@@ -397,6 +397,43 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             PRIMARY KEY (user_id, prep_key)
         );
         CREATE INDEX IF NOT EXISTS idx_interview_preps_user ON interview_preps(user_id);
+
+        CREATE TABLE IF NOT EXISTS interview_practice_attempts (
+            id TEXT NOT NULL,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            prep_key TEXT NOT NULL,
+            question_id TEXT NOT NULL,
+            question_category TEXT NOT NULL DEFAULT '',
+            question_text TEXT NOT NULL,
+            mock_session_id TEXT NOT NULL DEFAULT '',
+            answer_text TEXT NOT NULL,
+            overall_score INTEGER NOT NULL DEFAULT 0,
+            weakest_aspect TEXT NOT NULL DEFAULT '',
+            feedback_json TEXT NOT NULL DEFAULT '{}',
+            feedback_source TEXT NOT NULL DEFAULT 'llm',
+            is_best INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_practice_attempts_user_prep
+            ON interview_practice_attempts(user_id, prep_key, question_id);
+
+        CREATE TABLE IF NOT EXISTS interview_mock_sessions (
+            id TEXT NOT NULL,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            prep_key TEXT NOT NULL,
+            order_mode TEXT NOT NULL DEFAULT 'sequential',
+            question_order_json TEXT NOT NULL DEFAULT '[]',
+            current_index INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'in_progress',
+            summary_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            completed_at TEXT,
+            PRIMARY KEY (user_id, id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_mock_sessions_user
+            ON interview_mock_sessions(user_id, prep_key);
         """
     )
     app_cols = {
@@ -1746,6 +1783,8 @@ def get_user_data_summary(root: Path, user_id: str) -> dict[str, Any]:
             "active_tokens": _count("extension_tokens", "AND revoked_at IS NULL"),
             "jobs_log": _count("jobs_log"),
             "interview_preps": _count("interview_preps"),
+            "interview_practice_attempts": _count("interview_practice_attempts"),
+            "interview_mock_sessions": _count("interview_mock_sessions"),
         }
 
 
@@ -1868,6 +1907,8 @@ def delete_user_account(owner_root: Path, user_id: str) -> bool:
             "profiles",
             "user_settings",
             "jobs_log",
+            "interview_practice_attempts",
+            "interview_mock_sessions",
             "interview_preps",
         ):
             conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))
@@ -1991,3 +2032,298 @@ def list_interview_preps(root: Path, user_id: str) -> list[dict[str, Any]]:
             (uid,),
         ).fetchall()
     return [item for row in rows if (item := _row_to_interview_prep(row)) is not None]
+
+
+def _row_to_practice_attempt(
+    row: sqlite3.Row | None, *, attempt_number: int | None = None
+) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    feedback = _json_loads(row["feedback_json"], {})
+    if not isinstance(feedback, dict):
+        feedback = {}
+    out = {
+        "id": str(row["id"]),
+        "user_id": str(row["user_id"]),
+        "prep_key": str(row["prep_key"]),
+        "question_id": str(row["question_id"]),
+        "question_category": str(row["question_category"]),
+        "question_text": str(row["question_text"]),
+        "mock_session_id": str(row["mock_session_id"]),
+        "answer_text": str(row["answer_text"]),
+        "overall_score": int(row["overall_score"]),
+        "weakest_aspect": str(row["weakest_aspect"]),
+        "feedback": feedback,
+        "feedback_source": str(row["feedback_source"]),
+        "is_best": bool(row["is_best"]),
+        "created_at": str(row["created_at"]),
+    }
+    if attempt_number is not None:
+        out["attempt_number"] = attempt_number
+    return out
+
+
+def create_practice_attempt(
+    root: Path, user_id: str, data: dict[str, Any]
+) -> dict[str, Any]:
+    uid = validate_user_id(user_id)
+    attempt_id = str(data.get("id") or f"prac-{secrets.token_hex(6)}")
+    now = _utc_now()
+    with _connect(root) as conn:
+        conn.execute(
+            """
+            INSERT INTO interview_practice_attempts (
+                id, user_id, prep_key, question_id, question_category, question_text,
+                mock_session_id, answer_text, overall_score, weakest_aspect,
+                feedback_json, feedback_source, is_best, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+            """,
+            (
+                attempt_id,
+                uid,
+                str(data.get("prep_key") or ""),
+                str(data.get("question_id") or ""),
+                str(data.get("question_category") or ""),
+                str(data.get("question_text") or ""),
+                str(data.get("mock_session_id") or ""),
+                str(data.get("answer_text") or ""),
+                int(data.get("overall_score") or 0),
+                str(data.get("weakest_aspect") or ""),
+                json.dumps(data.get("feedback") or {}, ensure_ascii=False),
+                str(data.get("feedback_source") or "llm"),
+                now,
+            ),
+        )
+        count_row = conn.execute(
+            """
+            SELECT COUNT(*) FROM interview_practice_attempts
+            WHERE user_id = ? AND prep_key = ? AND question_id = ?
+            """,
+            (uid, str(data.get("prep_key") or ""), str(data.get("question_id") or "")),
+        ).fetchone()
+        row = conn.execute(
+            "SELECT * FROM interview_practice_attempts WHERE user_id = ? AND id = ?",
+            (uid, attempt_id),
+        ).fetchone()
+    item = _row_to_practice_attempt(row, attempt_number=int(count_row[0]) if count_row else 1)
+    assert item is not None
+    return item
+
+
+def get_practice_attempt(
+    root: Path, user_id: str, attempt_id: str
+) -> dict[str, Any] | None:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        row = conn.execute(
+            "SELECT * FROM interview_practice_attempts WHERE user_id = ? AND id = ?",
+            (uid, str(attempt_id or "")),
+        ).fetchone()
+    return _row_to_practice_attempt(row)
+
+
+def list_practice_attempts(
+    root: Path,
+    user_id: str,
+    prep_key: str,
+    *,
+    question_id: str | None = None,
+    mock_session_id: str | None = None,
+) -> list[dict[str, Any]]:
+    uid = validate_user_id(user_id)
+    clauses = ["user_id = ?", "prep_key = ?"]
+    params: list[Any] = [uid, str(prep_key or "")]
+    if question_id is not None and question_id.strip():
+        clauses.append("question_id = ?")
+        params.append(question_id.strip())
+    if mock_session_id is not None and mock_session_id.strip():
+        clauses.append("mock_session_id = ?")
+        params.append(mock_session_id.strip())
+    sql = (
+        "SELECT * FROM interview_practice_attempts "
+        f"WHERE {' AND '.join(clauses)} "
+        "ORDER BY created_at ASC, rowid ASC"
+    )
+    with _connect(root) as conn:
+        rows = conn.execute(sql, tuple(params)).fetchall()
+    per_q_counter: dict[str, int] = {}
+    items: list[dict[str, Any]] = []
+    for row in rows:
+        qid = str(row["question_id"])
+        per_q_counter[qid] = per_q_counter.get(qid, 0) + 1
+        item = _row_to_practice_attempt(row, attempt_number=per_q_counter[qid])
+        if item is not None:
+            items.append(item)
+    return items
+
+
+def mark_best_practice_attempt(
+    root: Path, user_id: str, attempt_id: str
+) -> dict[str, Any] | None:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        row = conn.execute(
+            "SELECT * FROM interview_practice_attempts WHERE user_id = ? AND id = ?",
+            (uid, str(attempt_id or "")),
+        ).fetchone()
+        if row is None:
+            return None
+        prep_key = str(row["prep_key"])
+        question_id = str(row["question_id"])
+        conn.execute(
+            """
+            UPDATE interview_practice_attempts
+            SET is_best = 0
+            WHERE user_id = ? AND prep_key = ? AND question_id = ?
+            """,
+            (uid, prep_key, question_id),
+        )
+        conn.execute(
+            """
+            UPDATE interview_practice_attempts
+            SET is_best = 1
+            WHERE user_id = ? AND id = ?
+            """,
+            (uid, str(attempt_id)),
+        )
+        updated = conn.execute(
+            "SELECT * FROM interview_practice_attempts WHERE user_id = ? AND id = ?",
+            (uid, str(attempt_id)),
+        ).fetchone()
+    return _row_to_practice_attempt(updated)
+
+
+def _row_to_mock_session(row: sqlite3.Row | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    q_order = _json_loads(row["question_order_json"], [])
+    if not isinstance(q_order, list):
+        q_order = []
+    summary = _json_loads(row["summary_json"], {})
+    if not isinstance(summary, dict):
+        summary = {}
+    return {
+        "id": str(row["id"]),
+        "user_id": str(row["user_id"]),
+        "prep_key": str(row["prep_key"]),
+        "order_mode": str(row["order_mode"]),
+        "question_order": q_order,
+        "current_index": int(row["current_index"]),
+        "status": str(row["status"]),
+        "summary": summary,
+        "created_at": str(row["created_at"]),
+        "updated_at": str(row["updated_at"]),
+        "completed_at": row["completed_at"],
+    }
+
+
+def create_interview_mock_session(
+    root: Path,
+    user_id: str,
+    *,
+    prep_key: str,
+    order_mode: str,
+    question_order: list[dict[str, Any]],
+) -> dict[str, Any]:
+    uid = validate_user_id(user_id)
+    session_id = f"mock-{secrets.token_hex(6)}"
+    now = _utc_now()
+    with _connect(root) as conn:
+        conn.execute(
+            """
+            INSERT INTO interview_mock_sessions (
+                id, user_id, prep_key, order_mode, question_order_json,
+                current_index, status, summary_json, created_at, updated_at, completed_at
+            ) VALUES (?, ?, ?, ?, ?, 0, 'in_progress', '{}', ?, ?, NULL)
+            """,
+            (
+                session_id,
+                uid,
+                str(prep_key),
+                str(order_mode or "sequential"),
+                json.dumps(question_order, ensure_ascii=False),
+                now,
+                now,
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM interview_mock_sessions WHERE user_id = ? AND id = ?",
+            (uid, session_id),
+        ).fetchone()
+    item = _row_to_mock_session(row)
+    assert item is not None
+    return item
+
+
+def get_interview_mock_session(
+    root: Path, user_id: str, session_id: str
+) -> dict[str, Any] | None:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        row = conn.execute(
+            "SELECT * FROM interview_mock_sessions WHERE user_id = ? AND id = ?",
+            (uid, str(session_id or "")),
+        ).fetchone()
+    return _row_to_mock_session(row)
+
+
+def list_interview_mock_sessions(
+    root: Path, user_id: str, prep_key: str | None = None
+) -> list[dict[str, Any]]:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        if prep_key:
+            rows = conn.execute(
+                """
+                SELECT * FROM interview_mock_sessions
+                WHERE user_id = ? AND prep_key = ?
+                ORDER BY created_at DESC, rowid DESC
+                """,
+                (uid, prep_key),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM interview_mock_sessions WHERE user_id = ? ORDER BY created_at DESC, rowid DESC",
+                (uid,),
+            ).fetchall()
+    return [item for row in rows if (item := _row_to_mock_session(row)) is not None]
+
+
+def update_interview_mock_session(
+    root: Path,
+    user_id: str,
+    session_id: str,
+    *,
+    current_index: int,
+    status: str,
+    summary: dict[str, Any] | None = None,
+    completed_at: str | None = None,
+) -> dict[str, Any] | None:
+    uid = validate_user_id(user_id)
+    now = _utc_now()
+    with _connect(root) as conn:
+        conn.execute(
+            """
+            UPDATE interview_mock_sessions
+            SET current_index = ?,
+                status = ?,
+                summary_json = ?,
+                updated_at = ?,
+                completed_at = ?
+            WHERE user_id = ? AND id = ?
+            """,
+            (
+                int(current_index),
+                str(status),
+                json.dumps(summary or {}, ensure_ascii=False),
+                now,
+                completed_at,
+                uid,
+                str(session_id),
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM interview_mock_sessions WHERE user_id = ? AND id = ?",
+            (uid, str(session_id)),
+        ).fetchone()
+    return _row_to_mock_session(row)

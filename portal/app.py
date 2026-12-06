@@ -38,6 +38,7 @@ from . import (
     billing,
     extension_api,
     gmail_proposals,
+    interview_practice,
     interview_prep,
     pipeline,
     profile,
@@ -1417,7 +1418,10 @@ def create_app(
     def interview_page(
         request: Request,
         prep: str | None = None,
+        q: str | None = None,
+        mock: str | None = None,
         error: str | None = None,
+        message: str | None = None,
     ) -> HTMLResponse:
         uid = _current_user_id(request)
         ctx = _ctx(request)
@@ -1427,6 +1431,39 @@ def create_app(
             active_prep = saas_db.get_interview_prep(app.state.root, uid, prep.strip())
         else:
             active_prep = saved_preps[0] if saved_preps else None
+
+        practice_questions: list[dict] = []
+        selected_question: dict | None = None
+        practice_history: list[dict] = []
+        active_mock: dict | None = None
+        mock_history: list[dict] = []
+
+        if active_prep is not None:
+            practice_questions = interview_practice.extract_practice_questions(active_prep)
+            if practice_questions:
+                selected_qid = (q or "").strip()
+                selected_question = next(
+                    (item for item in practice_questions if item["question_id"] == selected_qid),
+                    practice_questions[0],
+                )
+                practice_history = saas_db.list_practice_attempts(
+                    app.state.root,
+                    uid,
+                    active_prep["prep_key"],
+                    question_id=selected_question["question_id"],
+                )
+            mock_history = saas_db.list_interview_mock_sessions(
+                app.state.root, uid, prep_key=active_prep["prep_key"]
+            )
+            if mock is not None and mock.strip():
+                candidate_mock = saas_db.get_interview_mock_session(
+                    app.state.root, uid, mock.strip()
+                )
+                if candidate_mock is not None and candidate_mock["prep_key"] == active_prep["prep_key"]:
+                    active_mock = candidate_mock
+            elif mock_history:
+                active_mock = mock_history[0]
+
         return render(
             request,
             "interview.html",
@@ -1435,8 +1472,15 @@ def create_app(
                 "saved_preps": saved_preps,
                 "active_prep": active_prep,
                 "requested_prep": prep,
+                "practice_questions": practice_questions,
+                "selected_question": selected_question,
+                "practice_history": practice_history,
+                "active_mock": active_mock,
+                "mock_history": mock_history,
+                "aspect_labels": interview_practice.ASPECT_LABELS,
                 "job": _job_record(app, request),
                 "error": error,
+                "message": message,
             },
         )
 
@@ -1538,6 +1582,222 @@ def create_app(
             posting_text_override=str(payload.get("posting_text") or ""),
         )
         return pack
+
+    @app.post("/interview/practice")
+    def interview_practice_submit(
+        request: Request,
+        prep_key: str = Form(""),
+        question_id: str = Form(""),
+        answer_text: str = Form(""),
+    ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
+        try:
+            attempt = interview_practice.submit_practice_answer(
+                app.state.root,
+                ctx.root,
+                uid,
+                prep_key=prep_key.strip(),
+                question_id=question_id.strip(),
+                answer_text=answer_text,
+                config_path=app.state.config_path,
+            )
+        except (LookupError, ValueError) as exc:
+            return RedirectResponse(
+                f"/interview?prep={quote(prep_key.strip())}&error={quote(str(exc))}",
+                status_code=303,
+            )
+        return RedirectResponse(
+            f"/interview?prep={quote(attempt['prep_key'])}&q={quote(attempt['question_id'])}&message={quote('Feedback latihan tersimpan.')}#latihan-jawab",
+            status_code=303,
+        )
+
+    @app.post("/interview/practice/{attempt_id}/best")
+    def interview_practice_mark_best_form(
+        request: Request,
+        attempt_id: str,
+    ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        updated = saas_db.mark_best_practice_attempt(app.state.root, uid, attempt_id)
+        if updated is None:
+            return RedirectResponse(
+                f"/interview?error={quote('Percobaan latihan tidak ditemukan.')}",
+                status_code=303,
+            )
+        return RedirectResponse(
+            f"/interview?prep={quote(updated['prep_key'])}&q={quote(updated['question_id'])}&message={quote('Ditandai sebagai jawaban terbaik.')}#latihan-jawab",
+            status_code=303,
+        )
+
+    @app.post("/interview/mock/start")
+    def interview_mock_start_form(
+        request: Request,
+        prep_key: str = Form(""),
+        order_mode: str = Form("sequential"),
+    ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        try:
+            session = interview_practice.start_mock_interview(
+                app.state.root,
+                uid,
+                prep_key=prep_key.strip(),
+                order_mode=order_mode,
+            )
+        except (LookupError, ValueError) as exc:
+            return RedirectResponse(
+                f"/interview?prep={quote(prep_key.strip())}&error={quote(str(exc))}",
+                status_code=303,
+            )
+        return RedirectResponse(
+            f"/interview?prep={quote(session['prep_key'])}&mock={quote(session['id'])}#mock-interview",
+            status_code=303,
+        )
+
+    @app.post("/interview/mock/{session_id}/answer")
+    def interview_mock_answer_form(
+        request: Request,
+        session_id: str,
+        answer_text: str = Form(""),
+    ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
+        try:
+            res = interview_practice.submit_mock_answer(
+                app.state.root,
+                ctx.root,
+                uid,
+                session_id=session_id,
+                answer_text=answer_text,
+                config_path=app.state.config_path,
+            )
+        except LookupError as exc:
+            return RedirectResponse(
+                f"/interview?error={quote(str(exc))}", status_code=303
+            )
+        except ValueError as exc:
+            existing = saas_db.get_interview_mock_session(app.state.root, uid, session_id)
+            prep_q = quote(existing["prep_key"]) if existing else ""
+            return RedirectResponse(
+                f"/interview?prep={prep_q}&mock={quote(session_id)}&error={quote(str(exc))}#mock-interview",
+                status_code=303,
+            )
+        sess = res["session"]
+        return RedirectResponse(
+            f"/interview?prep={quote(sess['prep_key'])}&mock={quote(sess['id'])}#mock-interview",
+            status_code=303,
+        )
+
+    @app.get("/api/interview/practice")
+    def api_interview_practice_list(
+        request: Request,
+        prep_key: str = "",
+        question_id: str = "",
+    ) -> dict:
+        uid = _current_user_id(request)
+        if not prep_key.strip():
+            raise HTTPException(status_code=400, detail="prep_key wajib diisi.")
+        prep = saas_db.get_interview_prep(app.state.root, uid, prep_key.strip())
+        if prep is None:
+            raise HTTPException(status_code=404, detail="Materi interview tidak ditemukan.")
+        items = saas_db.list_practice_attempts(
+            app.state.root,
+            uid,
+            prep_key.strip(),
+            question_id=question_id.strip() or None,
+        )
+        return {"count": len(items), "attempts": items}
+
+    @app.post("/api/interview/practice/evaluate")
+    async def api_interview_practice_evaluate(request: Request) -> dict:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
+        try:
+            payload = await request.json()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+        try:
+            return interview_practice.submit_practice_answer(
+                app.state.root,
+                ctx.root,
+                uid,
+                prep_key=str(payload.get("prep_key") or "").strip(),
+                question_id=str(payload.get("question_id") or "").strip(),
+                answer_text=str(payload.get("answer_text") or ""),
+                config_path=app.state.config_path,
+            )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/interview/practice/{attempt_id}/best")
+    def api_interview_practice_mark_best(request: Request, attempt_id: str) -> dict:
+        uid = _current_user_id(request)
+        updated = saas_db.mark_best_practice_attempt(app.state.root, uid, attempt_id)
+        if updated is None:
+            raise HTTPException(status_code=404, detail="Percobaan latihan tidak ditemukan.")
+        return updated
+
+    @app.post("/api/interview/mock/start")
+    async def api_interview_mock_start(request: Request) -> dict:
+        uid = _current_user_id(request)
+        try:
+            payload = await request.json()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+        try:
+            return interview_practice.start_mock_interview(
+                app.state.root,
+                uid,
+                prep_key=str(payload.get("prep_key") or "").strip(),
+                order_mode=str(payload.get("order_mode") or "sequential"),
+            )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/interview/mock/{session_id}")
+    def api_interview_mock_detail(request: Request, session_id: str) -> dict:
+        uid = _current_user_id(request)
+        session = saas_db.get_interview_mock_session(app.state.root, uid, session_id)
+        if session is None:
+            raise HTTPException(status_code=404, detail="Sesi mock interview tidak ditemukan.")
+        attempts = saas_db.list_practice_attempts(
+            app.state.root,
+            uid,
+            session["prep_key"],
+            mock_session_id=session["id"],
+        )
+        return {"session": session, "attempts": attempts}
+
+    @app.post("/api/interview/mock/{session_id}/answer")
+    async def api_interview_mock_answer(request: Request, session_id: str) -> dict:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
+        try:
+            payload = await request.json()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+        try:
+            return interview_practice.submit_mock_answer(
+                app.state.root,
+                ctx.root,
+                uid,
+                session_id=session_id,
+                answer_text=str(payload.get("answer_text") or ""),
+                config_path=app.state.config_path,
+            )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.post("/interview")
     def interview_start(

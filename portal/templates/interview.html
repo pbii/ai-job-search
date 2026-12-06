@@ -5,6 +5,7 @@
 
 {% block content %}
 <section class="section">
+  {% if message %}<p class="alert alert--success" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   {% if applications %}
   <form class="form" method="post" action="/interview/generate">
@@ -181,6 +182,164 @@
       {% endfor %}
     </ul>
   </section>
+</section>
+
+<section class="section card" id="latihan-jawab">
+  <div class="card-head">
+    <h2>Latihan Jawab per Pertanyaan</h2>
+    <span class="card-meta">{{ practice_questions|length }} pertanyaan dari materi 4.1a</span>
+  </div>
+  {% if practice_questions %}
+  <div class="filter-links" aria-label="Pilih pertanyaan latihan">
+    {% for pq in practice_questions %}
+    <a class="{% if selected_question and selected_question.question_id == pq.question_id %}is-active{% endif %}" href="/interview?prep={{ active_prep.prep_key|urlencode }}&q={{ pq.question_id|urlencode }}#latihan-jawab">
+      [{{ pq.category_label }}] {{ pq.question[:48] }}{% if pq.question|length > 48 %}…{% endif %}
+    </a>
+    {% endfor %}
+  </div>
+
+  {% if selected_question %}
+  <div class="section">
+    <h3>{{ selected_question.question }}</h3>
+    <p class="source-note">
+      Kategori: <strong>{{ selected_question.category_label }}</strong>
+      {% if selected_question.reason %} · {{ selected_question.reason }}{% endif %}
+      {% if selected_question.star_ref %} · Rujukan STAR: <strong>{{ selected_question.star_ref }}</strong>{% endif %}
+    </p>
+    <form class="form" method="post" action="/interview/practice">
+      {% include "_csrf.html" %}
+      <input type="hidden" name="prep_key" value="{{ active_prep.prep_key }}">
+      <input type="hidden" name="question_id" value="{{ selected_question.question_id }}">
+      <div class="field field--wide">
+        <label for="answer_text">Jawaban Anda (teks, target bicara 1–2 menit)</label>
+        <textarea class="textarea--compact" id="answer_text" name="answer_text" rows="5" required placeholder="Tulis jawaban STAR Anda (Situation, Task, Action, Result)..."></textarea>
+      </div>
+      <div class="form-actions">
+        <button class="button" type="submit" data-busy-label="Menilai jawaban…">Kirim &amp; Dapatkan Feedback</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="section">
+    <h3>Riwayat Percobaan ({{ practice_history|length }})</h3>
+    {% if practice_history %}
+    <div class="review-list">
+      {% for att in practice_history %}
+      <article class="review-card">
+        <div class="review-head">
+          <div>
+            <h4>Percobaan #{{ att.attempt_number }} — Skor {{ att.overall_score }}/100</h4>
+            <p class="card-meta">{{ att.created_at[:19]|replace('T', ' ') }} · Sumber: {{ att.feedback_source }}</p>
+          </div>
+          <div class="attention-item-actions">
+            {% if att.is_best %}
+            <span class="badge" data-status="approved">Jawaban terbaik</span>
+            {% else %}
+            <form class="table-action-form" method="post" action="/interview/practice/{{ att.id }}/best">
+              {% include "_csrf.html" %}
+              <button class="button button--secondary" type="submit">Tandai jawaban terbaik</button>
+            </form>
+            {% endif %}
+          </div>
+        </div>
+        <p>{{ att.answer_text }}</p>
+        <p><strong>Ringkasan:</strong> {{ att.feedback.summary }}</p>
+        <ul>
+          <li><strong>Struktur STAR ({{ att.feedback.scores.star_structure.score }}/5):</strong> {{ att.feedback.scores.star_structure.comment }}</li>
+          <li><strong>Panjang ({{ att.feedback.scores.length_pacing.score }}/5):</strong> {{ att.feedback.scores.length_pacing.comment }}</li>
+          <li><strong>Spesifik ({{ att.feedback.scores.specificity.score }}/5):</strong> {{ att.feedback.scores.specificity.comment }}</li>
+          <li><strong>Konsistensi ({{ att.feedback.scores.consistency.score }}/5):</strong> {{ att.feedback.scores.consistency.comment }}</li>
+        </ul>
+        {% if att.feedback.suggestions %}
+        <p><strong>Saran perbaikan konkret:</strong></p>
+        <ul class="review-decisions">
+          {% for s in att.feedback.suggestions %}
+          <li>{{ s }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty">Belum ada percobaan latihan untuk pertanyaan ini.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% endif %}
+</section>
+
+<section class="section card" id="mock-interview">
+  <div class="card-head">
+    <h2>Mode Mock Interview (Teks, Tanpa Timer)</h2>
+    {% if active_mock %}
+    <span class="badge" data-status="{% if active_mock.status == 'completed' %}done{% else %}running{% endif %}">{{ active_mock.status }}</span>
+    {% endif %}
+  </div>
+  <form class="form" method="post" action="/interview/mock/start">
+    {% include "_csrf.html" %}
+    <input type="hidden" name="prep_key" value="{{ active_prep.prep_key }}">
+    <div class="field-grid">
+      <div class="field">
+        <label for="order_mode">Urutan pertanyaan</label>
+        <select id="order_mode" name="order_mode">
+          <option value="sequential">Berurutan (tersimpan)</option>
+          <option value="random">Acak</option>
+        </select>
+      </div>
+      <div class="field form-actions">
+        <button class="button button--secondary" type="submit" data-busy-label="Memulai…">Mulai Sesi Mock Baru</button>
+      </div>
+    </div>
+  </form>
+
+  {% if active_mock %}
+    {% if active_mock.status == 'in_progress' and active_mock.current_index < active_mock.question_order|length %}
+      {% set cur_q = active_mock.question_order[active_mock.current_index] %}
+      <div class="section">
+        <p class="card-meta">Pertanyaan {{ active_mock.current_index + 1 }} dari {{ active_mock.question_order|length }} ({{ cur_q.category_label }})</p>
+        <h3>{{ cur_q.question }}</h3>
+        <p class="source-note">{{ cur_q.reason }}</p>
+        <form class="form" method="post" action="/interview/mock/{{ active_mock.id }}/answer">
+          {% include "_csrf.html" %}
+          <div class="field field--wide">
+            <label for="mock_answer_text">Jawaban mock Anda</label>
+            <textarea class="textarea--compact" id="mock_answer_text" name="answer_text" rows="5" required placeholder="Tulis jawaban Anda untuk pertanyaan ini..."></textarea>
+          </div>
+          <div class="form-actions">
+            <button class="button" type="submit" data-busy-label="Menilai…">Kirim &amp; Lanjut</button>
+          </div>
+        </form>
+      </div>
+    {% elif active_mock.status == 'completed' and active_mock.summary %}
+      <div class="section">
+        <h3>Ringkasan Mock Interview</h3>
+        <div class="stat-grid">
+          <article class="stat-card">
+            <span class="stat-label">Rata-rata skor</span>
+            <strong class="stat-value">{{ active_mock.summary.average_score }}</strong>
+          </article>
+          <article class="stat-card">
+            <span class="stat-label">Pertanyaan terjawab</span>
+            <strong class="stat-value">{{ active_mock.summary.answered_count }}/{{ active_mock.summary.total_questions }}</strong>
+          </article>
+          <article class="stat-card">
+            <span class="stat-label">Aspek paling sering lemah</span>
+            <strong class="stat-value stat-value--compact">{{ active_mock.summary.most_frequent_weak_aspect_label }}</strong>
+            {% if active_mock.summary.most_missing_star_part %}
+            <span class="stat-delta">{{ active_mock.summary.most_missing_star_part }} paling sering hilang</span>
+            {% endif %}
+          </article>
+        </div>
+        {% if active_mock.summary.strongest %}
+        <p class="section-copy"><strong>Jawaban terkuat:</strong> {{ active_mock.summary.strongest.question }} (Skor {{ active_mock.summary.strongest.overall_score }}/100)</p>
+        {% endif %}
+        {% if active_mock.summary.weakest %}
+        <p class="section-copy"><strong>Perlu latihan lagi:</strong> {{ active_mock.summary.weakest.question }} (Skor {{ active_mock.summary.weakest.overall_score }}/100 — lemah di {{ active_mock.summary.weakest.weakest_aspect_label }})</p>
+        {% endif %}
+      </div>
+    {% endif %}
+  {% endif %}
 </section>
 {% endif %}
 

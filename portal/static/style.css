@@ -1067,6 +1067,12 @@ a:hover {
   line-height: 1;
 }
 
+.stat-value--compact {
+  font-size: clamp(1rem, 2vw, 1.2rem);
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
 .stat-delta {
   display: block;
   overflow: hidden;
