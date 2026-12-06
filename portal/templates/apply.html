@@ -115,6 +115,7 @@
         {% if item.cv_pdf %}<a class="button button--secondary" href="/download?path={{ item.cv_pdf|urlencode }}">Unduh CV (PDF)</a>{% endif %}
         {% if item.cover_letter_file and item.cover_exists %}<a class="button button--secondary" href="/download?path={{ item.cover_letter_file|urlencode }}">Unduh cover letter</a>{% endif %}
         {% if item.cover_letter_pdf %}<a class="button button--secondary" href="/download?path={{ item.cover_letter_pdf|urlencode }}">Unduh cover letter (PDF)</a>{% endif %}
+        <a class="button button--secondary" href="/skill-gaps?company={{ item.company|urlencode }}&role={{ item.role|urlencode }}">Analisis Celah Skill</a>
       </div>
 
       {% if item.cv_preview or item.cv_preview_note %}

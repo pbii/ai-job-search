@@ -67,6 +67,7 @@
                 {% if row.app_id %}<a href="/apply#review-{{ row.app_id }}">Review</a>{% endif %}
               </div>
               {% endif %}
+              <a href="/skill-gaps?company={{ row.company|urlencode }}&role={{ row.title|urlencode }}">Analisis celah skill</a>
               {% if row.url and row.url.startswith(('http://', 'https://')) %}
               <form class="table-action-form" method="post" action="/apply">
                 {% include "_csrf.html" %}

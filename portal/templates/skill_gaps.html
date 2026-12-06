@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+
+{% block title %}Analisis Celah Skill — Job Search Portal{% endblock %}
+{% block page_title %}Analisis Celah Skill{% endblock %}
+
+{% block content %}
+<section class="section">
+  {% if message %}<p class="alert alert--success" role="status">{{ message }}</p>{% endif %}
+  {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
+  {% if jobs %}
+  <form class="form" method="post" action="/skill-gaps/analyze">
+    {% include "_csrf.html" %}
+    <div class="field field--wide">
+      <label for="job_index">Lowongan <span class="field-flag">wajib</span></label>
+      <select id="job_index" name="job_index" required>
+        {% for j in jobs %}
+        <option value="{{ loop.index0 }}"{% if selected_gap_key == j.gap_key %} selected{% endif %}>
+          {{ j.company or '-' }} — {{ j.role or '-' }} ({{ j.status or '-' }}){% if j.has_analysis %} [Sudah dianalisis]{% endif %}
+        </option>
+        {% endfor %}
+      </select>
+      <p class="field-help">Pilih lowongan dari tracker, lamaran, atau hasil scrape untuk dibandingkan dengan profil Anda.</p>
+    </div>
+    <div class="field field--wide">
+      <label for="posting_text">Deskripsi lowongan (opsional jika sudah tersimpan di arsip)</label>
+      <textarea class="textarea--compact" id="posting_text" name="posting_text" rows="5" placeholder="Tempel syarat &amp; deskripsi lowongan di sini agar analisis celah akurat dan jujur tanpa menebak."></textarea>
+    </div>
+    <div class="form-actions">
+      <button class="button" type="submit" data-busy-label="Menganalisis…">Analisis / Perbarui Celah Skill</button>
+    </div>
+  </form>
+  {% else %}
+  <p class="empty">Belum ada lowongan atau lamaran pada akun Anda.</p>
+  {% endif %}
+</section>
+
+{% if saved_analyses %}
+<section class="section card">
+  <div class="card-head">
+    <h2>Riwayat Analisis Tersimpan</h2>
+    <span class="card-meta">{{ saved_analyses|length }} lowongan</span>
+  </div>
+  <ul class="attention-list">
+    {% for item in saved_analyses %}
+    <li class="attention-item">
+      <div class="attention-item-body">
+        <strong>{{ item.company }} — {{ item.role }}</strong>
+        <span class="card-meta">
+          Kritis: {{ item.summary.critical or 0 }} · Sedang: {{ item.summary.medium or 0 }} · Ringan: {{ item.summary.light or 0 }} · Cocok: {{ item.summary.matched_count or 0 }}
+        </span>
+      </div>
+      <div class="attention-item-actions">
+        {% if active_analysis and active_analysis.gap_key == item.gap_key %}
+        <span class="badge" data-status="active">Dibuka</span>
+        {% endif %}
+        <a href="/skill-gaps?gap={{ item.gap_key|urlencode }}">Lihat detail</a>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if requested_gap and not active_analysis %}
+<p class="alert alert--error" role="alert">Analisis celah skill untuk lowongan tersebut tidak ditemukan pada akun Anda.</p>
+{% endif %}
+
+{% if active_analysis %}
+<section class="section card" id="gap-analysis-result">
+  <div class="card-head">
+    <div>
+      <h2>Celah Skill — {{ active_analysis.company }} ({{ active_analysis.role }})</h2>
+      <p class="card-meta">Sumber analisis: {{ active_analysis.analysis_source }} · Diperbarui: {{ active_analysis.updated_at[:10] }}</p>
+    </div>
+  </div>
+
+  <div class="stat-grid">
+    <article class="stat-card">
+      <span class="stat-label">Celah kritis</span>
+      <strong class="stat-value">{{ active_analysis.summary.critical or 0 }}</strong>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Celah sedang</span>
+      <strong class="stat-value">{{ active_analysis.summary.medium or 0 }}</strong>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Celah ringan</span>
+      <strong class="stat-value">{{ active_analysis.summary.light or 0 }}</strong>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Skill sudah cocok</span>
+      <strong class="stat-value">{{ active_analysis.summary.matched_count or 0 }}</strong>
+    </article>
+  </div>
+
+  <section class="section">
+    <h3>Daftar Celah per Skill</h3>
+    {% if active_analysis.gaps %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Skill</th>
+            <th>Level Lowongan</th>
+            <th>Level Profil Anda</th>
+            <th>Kepentingan</th>
+            <th>Keparahan</th>
+            <th>Catatan</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for g in active_analysis.gaps %}
+          <tr>
+            <td><strong>{{ g.skill }}</strong></td>
+            <td>{{ g.required_level }}</td>
+            <td>{{ g.candidate_level }}</td>
+            <td><span class="badge" data-status="{% if g.importance == 'wajib' %}medium{% else %}idle{% endif %}">{{ g.importance }}</span></td>
+            <td><span class="badge" data-status="{% if g.severity == 'kritis' %}rejected{% elif g.severity == 'sedang' %}medium{% else %}idle{% endif %}">{{ g.severity }}</span></td>
+            <td><small>{{ g.evidence }}</small></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">Tidak ada celah skill yang ditemukan untuk syarat tertulis di lowongan ini.</p>
+    {% endif %}
+  </section>
+
+  <section class="section">
+    <h3>Skill yang Sudah Cocok</h3>
+    {% if active_analysis.matched_skills %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Skill</th>
+            <th>Level Lowongan</th>
+            <th>Level Profil Anda</th>
+            <th>Kepentingan</th>
+            <th>Bukti di Profil</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in active_analysis.matched_skills %}
+          <tr>
+            <td><strong>{{ m.skill }}</strong></td>
+            <td>{{ m.required_level }}</td>
+            <td><span class="badge" data-status="approved">{{ m.candidate_level }}</span></td>
+            <td>{{ m.importance }}</td>
+            <td><small>{{ m.evidence }}</small></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="empty">Belum ada skill profil yang cocok dengan syarat tertulis di lowongan ini.</p>
+    {% endif %}
+  </section>
+</section>
+{% endif %}
+{% endblock %}

@@ -47,6 +47,7 @@ from . import (
     state_views,
     tenants,
     tokens,
+    upskill_gap,
 )
 from .csrf import CSRFMiddleware
 from .errors import PortalPasswordError, UnsafePathError
@@ -1796,6 +1797,139 @@ def create_app(
             )
         except LookupError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/skill-gaps", response_class=HTMLResponse)
+    def skill_gaps_page(
+        request: Request,
+        gap: str | None = None,
+        company: str | None = None,
+        role: str | None = None,
+        message: str | None = None,
+        error: str | None = None,
+    ) -> HTMLResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
+        jobs = upskill_gap.list_analyzable_jobs(app.state.root, ctx.root, uid)
+        saved_analyses = saas_db.list_skill_gap_analyses(app.state.root, uid)
+        target_key = (gap or "").strip()
+        if not target_key and (company or "").strip() and (role or "").strip():
+            target_key = interview_prep.make_prep_key(company.strip(), role.strip())
+
+        if target_key:
+            active_analysis = saas_db.get_skill_gap_analysis(app.state.root, uid, target_key)
+        else:
+            active_analysis = saved_analyses[0] if saved_analyses else None
+
+        return render(
+            request,
+            "skill_gaps.html",
+            {
+                "jobs": jobs,
+                "saved_analyses": saved_analyses,
+                "active_analysis": active_analysis,
+                "requested_gap": gap.strip() if gap else "",
+                "selected_gap_key": target_key or (active_analysis["gap_key"] if active_analysis else ""),
+                "message": message,
+                "error": error,
+            },
+        )
+
+    @app.post("/skill-gaps/analyze")
+    def skill_gaps_analyze_form(
+        request: Request,
+        job_index: str = Form(""),
+        posting_text: str = Form(""),
+    ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
+        jobs = upskill_gap.list_analyzable_jobs(app.state.root, ctx.root, uid)
+        try:
+            idx = int(job_index)
+            selected = jobs[idx]
+        except (ValueError, IndexError):
+            return RedirectResponse(
+                f"/skill-gaps?error={quote('Pilih lowongan yang valid')}",
+                status_code=303,
+            )
+        try:
+            record = upskill_gap.analyze_skill_gaps(
+                app.state.root,
+                ctx.root,
+                uid,
+                company=str(selected.get("company") or ""),
+                role=str(selected.get("role") or ""),
+                app_id=str(selected.get("app_id") or ""),
+                url=str(selected.get("url") or ""),
+                posting_text_override=posting_text,
+                config_path=app.state.config_path,
+            )
+        except ValueError as exc:
+            return RedirectResponse(
+                f"/skill-gaps?gap={quote(selected['gap_key'])}&error={quote(str(exc))}",
+                status_code=303,
+            )
+        return RedirectResponse(
+            f"/skill-gaps?gap={quote(record['gap_key'])}&message={quote('Analisis celah skill tersimpan.')}",
+            status_code=303,
+        )
+
+    @app.get("/api/skill-gaps")
+    def api_skill_gaps_list(request: Request) -> dict:
+        uid = _current_user_id(request)
+        items = saas_db.list_skill_gap_analyses(app.state.root, uid)
+        return {"count": len(items), "analyses": items}
+
+    @app.get("/api/skill-gaps/{gap_key}")
+    def api_skill_gap_detail(request: Request, gap_key: str) -> dict:
+        uid = _current_user_id(request)
+        item = saas_db.get_skill_gap_analysis(app.state.root, uid, gap_key)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Analisis celah skill tidak ditemukan.")
+        return item
+
+    @app.post("/api/skill-gaps/analyze")
+    async def api_skill_gaps_analyze(request: Request) -> dict:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
+        try:
+            payload = await request.json()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+        jobs = upskill_gap.list_analyzable_jobs(app.state.root, ctx.root, uid)
+        selected = None
+        if payload.get("app_id"):
+            target_id = str(payload["app_id"]).strip()
+            selected = next((j for j in jobs if j.get("app_id") == target_id), None)
+            if selected is None:
+                raise HTTPException(status_code=404, detail="Lamaran tidak ditemukan untuk akun ini.")
+        elif payload.get("gap_key"):
+            target_key = str(payload["gap_key"]).strip()
+            selected = next((j for j in jobs if j.get("gap_key") == target_key), None)
+            if selected is None:
+                raise HTTPException(status_code=404, detail="Lowongan tidak ditemukan untuk akun ini.")
+        elif payload.get("job_index") is not None:
+            try:
+                selected = jobs[int(payload["job_index"])]
+            except (ValueError, IndexError) as exc:
+                raise HTTPException(status_code=400, detail="Indeks lowongan tidak valid.") from exc
+        if selected is None:
+            raise HTTPException(status_code=400, detail="Pilih lowongan milik akun Anda terlebih dahulu.")
+        try:
+            return upskill_gap.analyze_skill_gaps(
+                app.state.root,
+                ctx.root,
+                uid,
+                company=str(selected.get("company") or ""),
+                role=str(selected.get("role") or ""),
+                app_id=str(selected.get("app_id") or ""),
+                url=str(selected.get("url") or ""),
+                posting_text_override=str(payload.get("posting_text") or ""),
+                config_path=app.state.config_path,
+            )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 

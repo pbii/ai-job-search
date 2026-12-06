@@ -434,6 +434,27 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_mock_sessions_user
             ON interview_mock_sessions(user_id, prep_key);
+
+        CREATE TABLE IF NOT EXISTS skill_gap_analyses (
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            gap_key TEXT NOT NULL,
+            app_id TEXT NOT NULL DEFAULT '',
+            company TEXT NOT NULL,
+            role TEXT NOT NULL,
+            url TEXT NOT NULL DEFAULT '',
+            posting_hash TEXT NOT NULL DEFAULT '',
+            profile_version INTEGER NOT NULL DEFAULT 1,
+            analysis_source TEXT NOT NULL DEFAULT 'llm',
+            summary_json TEXT NOT NULL DEFAULT '{}',
+            gaps_json TEXT NOT NULL DEFAULT '[]',
+            matched_skills_json TEXT NOT NULL DEFAULT '[]',
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, gap_key)
+        );
+        CREATE INDEX IF NOT EXISTS idx_skill_gaps_user
+            ON skill_gap_analyses(user_id);
         """
     )
     app_cols = {
@@ -1785,6 +1806,7 @@ def get_user_data_summary(root: Path, user_id: str) -> dict[str, Any]:
             "interview_preps": _count("interview_preps"),
             "interview_practice_attempts": _count("interview_practice_attempts"),
             "interview_mock_sessions": _count("interview_mock_sessions"),
+            "skill_gap_analyses": _count("skill_gap_analyses"),
         }
 
 
@@ -1910,6 +1932,7 @@ def delete_user_account(owner_root: Path, user_id: str) -> bool:
             "interview_practice_attempts",
             "interview_mock_sessions",
             "interview_preps",
+            "skill_gap_analyses",
         ):
             conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))
         conn.execute("DELETE FROM users WHERE id = ?", (uid,))
@@ -2267,6 +2290,122 @@ def get_interview_mock_session(
     return _row_to_mock_session(row)
 
 
+def _row_to_skill_gap(row: sqlite3.Row | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    payload = _json_loads(row["payload_json"], {})
+    if not isinstance(payload, dict):
+        payload = {}
+    summary = _json_loads(row["summary_json"], {})
+    gaps = _json_loads(row["gaps_json"], [])
+    matched = _json_loads(row["matched_skills_json"], [])
+    return {
+        **payload,
+        "user_id": str(row["user_id"]),
+        "gap_key": str(row["gap_key"]),
+        "app_id": str(row["app_id"]),
+        "company": str(row["company"]),
+        "role": str(row["role"]),
+        "url": str(row["url"]),
+        "posting_hash": str(row["posting_hash"]),
+        "profile_version": int(row["profile_version"]),
+        "analysis_source": str(row["analysis_source"]),
+        "summary": summary if isinstance(summary, dict) else {},
+        "gaps": gaps if isinstance(gaps, list) else [],
+        "matched_skills": matched if isinstance(matched, list) else [],
+        "created_at": str(row["created_at"]),
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def upsert_skill_gap_analysis(
+    root: Path, user_id: str, data: dict[str, Any]
+) -> dict[str, Any]:
+    uid = validate_user_id(user_id)
+    gap_key = str(data.get("gap_key") or "").strip()
+    if not gap_key:
+        raise ValueError("gap_key wajib diisi.")
+    now = _utc_now()
+    payload = dict(data)
+    with _connect(root) as conn:
+        existing = conn.execute(
+            "SELECT created_at FROM skill_gap_analyses WHERE user_id = ? AND gap_key = ?",
+            (uid, gap_key),
+        ).fetchone()
+        created_at = str(existing["created_at"]) if existing else now
+        conn.execute(
+            """
+            INSERT INTO skill_gap_analyses (
+                user_id, gap_key, app_id, company, role, url, posting_hash,
+                profile_version, analysis_source, summary_json, gaps_json,
+                matched_skills_json, payload_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, gap_key) DO UPDATE SET
+                app_id=excluded.app_id,
+                company=excluded.company,
+                role=excluded.role,
+                url=excluded.url,
+                posting_hash=excluded.posting_hash,
+                profile_version=excluded.profile_version,
+                analysis_source=excluded.analysis_source,
+                summary_json=excluded.summary_json,
+                gaps_json=excluded.gaps_json,
+                matched_skills_json=excluded.matched_skills_json,
+                payload_json=excluded.payload_json,
+                updated_at=excluded.updated_at
+            """,
+            (
+                uid,
+                gap_key,
+                str(data.get("app_id") or ""),
+                str(data.get("company") or ""),
+                str(data.get("role") or ""),
+                str(data.get("url") or ""),
+                str(data.get("posting_hash") or ""),
+                int(data.get("profile_version") or 1),
+                str(data.get("analysis_source") or "llm"),
+                json.dumps(data.get("summary") or {}, ensure_ascii=False),
+                json.dumps(data.get("gaps") or [], ensure_ascii=False),
+                json.dumps(data.get("matched_skills") or [], ensure_ascii=False),
+                json.dumps(payload, ensure_ascii=False),
+                created_at,
+                now,
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM skill_gap_analyses WHERE user_id = ? AND gap_key = ?",
+            (uid, gap_key),
+        ).fetchone()
+    item = _row_to_skill_gap(row)
+    assert item is not None
+    return item
+
+
+def get_skill_gap_analysis(
+    root: Path, user_id: str, gap_key: str
+) -> dict[str, Any] | None:
+    uid = validate_user_id(user_id)
+    key = str(gap_key or "").strip()
+    if not key:
+        return None
+    with _connect(root) as conn:
+        row = conn.execute(
+            "SELECT * FROM skill_gap_analyses WHERE user_id = ? AND gap_key = ?",
+            (uid, key),
+        ).fetchone()
+    return _row_to_skill_gap(row)
+
+
+def list_skill_gap_analyses(root: Path, user_id: str) -> list[dict[str, Any]]:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        rows = conn.execute(
+            "SELECT * FROM skill_gap_analyses WHERE user_id = ? ORDER BY updated_at DESC",
+            (uid,),
+        ).fetchall()
+    return [item for row in rows if (item := _row_to_skill_gap(row)) is not None]
+
+
 def list_interview_mock_sessions(
     root: Path, user_id: str, prep_key: str | None = None
 ) -> list[dict[str, Any]]:
@@ -2327,3 +2466,119 @@ def update_interview_mock_session(
             (uid, str(session_id)),
         ).fetchone()
     return _row_to_mock_session(row)
+
+
+def _row_to_skill_gap(row: sqlite3.Row | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    payload = _json_loads(row["payload_json"], {})
+    if not isinstance(payload, dict):
+        payload = {}
+    summary = _json_loads(row["summary_json"], {})
+    gaps = _json_loads(row["gaps_json"], [])
+    matched = _json_loads(row["matched_skills_json"], [])
+    return {
+        **payload,
+        "user_id": str(row["user_id"]),
+        "gap_key": str(row["gap_key"]),
+        "app_id": str(row["app_id"]),
+        "company": str(row["company"]),
+        "role": str(row["role"]),
+        "url": str(row["url"]),
+        "posting_hash": str(row["posting_hash"]),
+        "profile_version": int(row["profile_version"]),
+        "analysis_source": str(row["analysis_source"]),
+        "summary": summary if isinstance(summary, dict) else {},
+        "gaps": gaps if isinstance(gaps, list) else [],
+        "matched_skills": matched if isinstance(matched, list) else [],
+        "created_at": str(row["created_at"]),
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def upsert_skill_gap_analysis(
+    root: Path, user_id: str, data: dict[str, Any]
+) -> dict[str, Any]:
+    uid = validate_user_id(user_id)
+    gap_key = str(data.get("gap_key") or "").strip()
+    if not gap_key:
+        raise ValueError("gap_key wajib diisi.")
+    now = _utc_now()
+    payload = dict(data)
+    with _connect(root) as conn:
+        existing = conn.execute(
+            "SELECT created_at FROM skill_gap_analyses WHERE user_id = ? AND gap_key = ?",
+            (uid, gap_key),
+        ).fetchone()
+        created_at = str(existing["created_at"]) if existing else now
+        conn.execute(
+            """
+            INSERT INTO skill_gap_analyses (
+                user_id, gap_key, app_id, company, role, url, posting_hash,
+                profile_version, analysis_source, summary_json, gaps_json,
+                matched_skills_json, payload_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, gap_key) DO UPDATE SET
+                app_id=excluded.app_id,
+                company=excluded.company,
+                role=excluded.role,
+                url=excluded.url,
+                posting_hash=excluded.posting_hash,
+                profile_version=excluded.profile_version,
+                analysis_source=excluded.analysis_source,
+                summary_json=excluded.summary_json,
+                gaps_json=excluded.gaps_json,
+                matched_skills_json=excluded.matched_skills_json,
+                payload_json=excluded.payload_json,
+                updated_at=excluded.updated_at
+            """,
+            (
+                uid,
+                gap_key,
+                str(data.get("app_id") or ""),
+                str(data.get("company") or ""),
+                str(data.get("role") or ""),
+                str(data.get("url") or ""),
+                str(data.get("posting_hash") or ""),
+                int(data.get("profile_version") or 1),
+                str(data.get("analysis_source") or "llm"),
+                json.dumps(data.get("summary") or {}, ensure_ascii=False),
+                json.dumps(data.get("gaps") or [], ensure_ascii=False),
+                json.dumps(data.get("matched_skills") or [], ensure_ascii=False),
+                json.dumps(payload, ensure_ascii=False),
+                created_at,
+                now,
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM skill_gap_analyses WHERE user_id = ? AND gap_key = ?",
+            (uid, gap_key),
+        ).fetchone()
+    item = _row_to_skill_gap(row)
+    assert item is not None
+    return item
+
+
+def get_skill_gap_analysis(
+    root: Path, user_id: str, gap_key: str
+) -> dict[str, Any] | None:
+    uid = validate_user_id(user_id)
+    key = str(gap_key or "").strip()
+    if not key:
+        return None
+    with _connect(root) as conn:
+        row = conn.execute(
+            "SELECT * FROM skill_gap_analyses WHERE user_id = ? AND gap_key = ?",
+            (uid, key),
+        ).fetchone()
+    return _row_to_skill_gap(row)
+
+
+def list_skill_gap_analyses(root: Path, user_id: str) -> list[dict[str, Any]]:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        rows = conn.execute(
+            "SELECT * FROM skill_gap_analyses WHERE user_id = ? ORDER BY updated_at DESC",
+            (uid,),
+        ).fetchall()
+    return [item for row in rows if (item := _row_to_skill_gap(row)) is not None]
