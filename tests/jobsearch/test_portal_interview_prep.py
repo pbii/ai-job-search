@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 try:
     from fastapi.testclient import TestClient
+    from jobsearch.provider import ProviderError
     from portal import approvals, interview_prep, saas_db, tenants
     from portal.app import create_app
 
@@ -303,6 +307,289 @@ class PortalInterviewPrepTest(unittest.TestCase):
         # Deleting User A wipes User A's interview_preps cleanly
         self.assertTrue(saas_db.delete_user_account(self.root, uid_a))
         self.assertIsNone(saas_db.get_interview_prep(self.root, uid_a, prep_key))
+
+    def test_llm_provider_path_valid_json_saves_llm_generation_source(self):
+        client, uid = self._register_user("budi.llm@example.test", "Budi LLM")
+        self._seed_budi_profile(uid, include_leadership=True)
+        t_root = tenants.tenant_root(self.root, uid)
+        draft = approvals.record_draft(
+            t_root,
+            company="Fluence Remote Tech",
+            role="Backend Engineer",
+            url="https://example.test/jobs/fluence-llm",
+            user_id=uid,
+            db_root=self.root,
+        )
+        approvals.approve_application(t_root, draft["id"], user_id=uid, db_root=self.root)
+        csrf = csrf_token(client, "/interview")
+
+        llm_payload = {
+            "company_research": {
+                "summary": "Fluence Remote Tech membangun platform payroll asinkron untuk startup ASEAN.",
+                "projects": "global async payroll and compliance platform for ASEAN startups",
+                "values": "remote-first async communication, written documentation, and ownership",
+                "market_position": "serving 300+ fast-growing remote employers across Southeast Asia",
+                "team_structure": "distributed engineering team of 18 engineers in small product squads",
+            },
+            "questions": {
+                "technical": [
+                    {
+                        "question": "Bagaimana Anda merancang endpoint FastAPI dengan PostgreSQL agar latensi tetap rendah?",
+                        "reason": "Lowongan mensyaratkan Python, FastAPI, dan PostgreSQL serta fokus latensi produksi.",
+                        "related_skill": "FastAPI",
+                        "has_evidence": True,
+                    }
+                ],
+                "behavioral": [
+                    {
+                        "question": "Ceritakan cara Anda melacak bottleneck SQL di produksi.",
+                        "reason": "Menguji pengalaman debugging produksi pada profil PT Nusantara Cloud.",
+                        "competency": "Debugging & Reliabilitas",
+                        "star_ref": "PT Nusantara Cloud — Backend Engineer",
+                    }
+                ],
+                "tough": [
+                    {"question": '"Why did you leave PT Nusantara Cloud?"', "reason": "Motivasi pindah.", "guidance": "Fokus ke pertumbuhan."},
+                    {"question": '"You don\'t have Kubernetes."', "reason": "Celah Kubernetes.", "guidance": "Akui celah dan jembatani."},
+                    {"question": '"Where do you see yourself in 5 years?"', "reason": "Arah karier.", "guidance": "Selaras dengan backend."},
+                    {"question": '"What\'s your biggest weakness?"', "reason": "Self-awareness.", "guidance": "Mitigasi konkret."},
+                    {"question": '"Why this company specifically?"', "reason": "Minat spesifik.", "guidance": "Rujuk payroll platform ASEAN."},
+                ],
+            },
+            "star_stories": [
+                {
+                    "competency": "Pengiriman Sistem & Arsitektur Teknis",
+                    "title": "PT Nusantara Cloud — REST API Billing",
+                    "is_gap": False,
+                    "situation": "Saat bekerja sebagai Backend Engineer di PT Nusantara Cloud (2023-2026), membangun layanan API billing.",
+                    "task": "Merancang REST API Python/FastAPI dan PostgreSQL.",
+                    "action": "Membangun endpoint FastAPI dan berkolaborasi async dengan tim frontend.",
+                    "result": "Layanan billing berjalan sesuai catatan profil.",
+                    "lesson": "Dokumentasikan trade-off teknis sejak awal.",
+                    "use_for": ["Technical deep-dive"],
+                    "source_fact": "Profil: PT Nusantara Cloud",
+                },
+                {
+                    "competency": "Debugging, Kualitas & Reliabilitas",
+                    "title": "PT Nusantara Cloud — Optimasi SQL & Pytest",
+                    "is_gap": False,
+                    "situation": "Saat bekerja di PT Nusantara Cloud, ditemukan query SQL latensi tinggi.",
+                    "task": "Memperbaiki latensi dan mencegah regresi.",
+                    "action": "Melakukan debugging query PostgreSQL dan menambahkan Pytest integration checks.",
+                    "result": "Regresi tertangkap sebelum rilis melalui Pytest.",
+                    "lesson": "Tambahkan integration test sebelum rilis.",
+                    "use_for": ["Debugging / incident response"],
+                    "source_fact": "Profil: PT Nusantara Cloud",
+                },
+                {
+                    "competency": "Kolaborasi Lintas Tim",
+                    "title": "PT Nusantara Cloud — Kolaborasi Async",
+                    "is_gap": False,
+                    "situation": "Tim frontend dan product bekerja lintas zona waktu.",
+                    "task": "Menjaga sinkronisasi kontrak API di PT Nusantara Cloud.",
+                    "action": "Berkolaborasi secara asynchronous dengan tim frontend dan product.",
+                    "result": "Integrasi lintas tim berjalan rapi sesuai profil.",
+                    "lesson": "Komunikasi tertulis yang jelas mempercepat kerja remote.",
+                    "use_for": ["Cross-team collaboration"],
+                    "source_fact": "Profil: PT Nusantara Cloud",
+                },
+                {
+                    "competency": "Ownership & Eksekusi",
+                    "title": "CV Karya Digital — Pipeline Invoice",
+                    "is_gap": False,
+                    "situation": "Di CV Karya Digital (2021-2023), deadline kuartalan ketat untuk ekspor invoice.",
+                    "task": "Menyelesaikan pipeline ekspor invoice otomatis dengan Python dan SQL.",
+                    "action": "Mengirimkan pipeline otomatis serta merefaktor webhook worker.",
+                    "result": "Pipeline selesai tepat waktu dan retry gagal berkurang.",
+                    "lesson": "Pecah pekerjaan besar menjadi iterasi kecil.",
+                    "use_for": ["Ownership & prioritization"],
+                    "source_fact": "Profil: CV Karya Digital",
+                },
+            ],
+            "questions_to_ask": [
+                {"category": "Tentang Peran", "question": "What does success look like in the first 6 months?"},
+                {"category": "Tentang Tim", "question": "How do the product squads collaborate across Indonesia and Singapore?"},
+                {"category": "Teknologi", "question": "What are the main PostgreSQL and FastAPI scaling priorities?"},
+            ],
+        }
+
+        calls: list[list[dict]] = []
+
+        class _MockProvider:
+            def __init__(self, cfg):
+                self.cfg = cfg
+
+            def chat(self, messages, **_kwargs):
+                calls.append(messages)
+                return {"role": "assistant", "content": json.dumps(llm_payload, ensure_ascii=False)}
+
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "dummy-key"}, clear=False), mock.patch(
+            "jobsearch.provider.OpenAICompatibleProvider", _MockProvider
+        ):
+            res = client.post(
+                "/api/interview/prep/generate",
+                headers={"X-CSRF-Token": csrf},
+                json={
+                    "app_id": draft["id"],
+                    "stage": "technical",
+                    "posting_text": DUMMY_POSTING_WITH_COMPANY,
+                },
+            )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(data["generation_source"], "llm")
+        self.assertIn("FastAPI", data["questions"]["technical"][0]["question"])
+        self.assertTrue(4 <= len(data["star_stories"]) <= 6)
+        self.assertTrue(data["company_research"]["has_info"])
+
+    def test_llm_honesty_validator_rejects_fabricated_star_and_company_hallucinations(self):
+        client, uid = self._register_user("budi.llmhonest@example.test", "Budi LLM Honest")
+        # Profile omits leadership AND has NO PT Khayalan / Project Apollo
+        self._seed_budi_profile(uid, include_leadership=False)
+        t_root = tenants.tenant_root(self.root, uid)
+        draft = approvals.record_draft(
+            t_root,
+            company="Stealth Co",
+            role="Backend Engineer",
+            url="https://example.test/jobs/stealth-llm",
+            user_id=uid,
+            db_root=self.root,
+        )
+        approvals.approve_application(t_root, draft["id"], user_id=uid, db_root=self.root)
+        csrf = csrf_token(client, "/interview")
+
+        # Dishonest LLM fabricates a fake project & fake company details despite empty posting
+        dishonest_llm_payload = {
+            "company_research": {
+                "summary": "Stealth Co memiliki 500 karyawan dan baru IPO.",
+                "projects": "Membuat satelit luar angkasa fiktif.",
+                "values": "Budaya kerja fiktif tanpa bukti di lowongan.",
+                "market_position": "Pemimpin pasar global fiktif.",
+                "team_structure": "Tim 200 engineer di 10 negara.",
+            },
+            "questions": {"technical": [], "behavioral": [], "tough": []},
+            "star_stories": [
+                {
+                    "competency": "Kepemimpinan Teknis & Mentoring",
+                    "title": "Project Apollo di PT Khayalan (Leadership)",
+                    "is_gap": False,
+                    "situation": "Saat memimpin 12 engineer di PT Khayalan pada Project Apollo.",
+                    "task": "Mengelola migrasi cloud senilai $2M.",
+                    "action": "Memimpin tim melakukan rewrite total dalam 2 minggu.",
+                    "result": "Menghemat 90% biaya server.",
+                    "lesson": "Selalu delegasikan.",
+                    "use_for": ["Technical leadership"],
+                    "source_fact": "PT Khayalan",
+                }
+            ],
+            "questions_to_ask": [],
+        }
+
+        class _DishonestProvider:
+            def __init__(self, cfg):
+                pass
+
+            def chat(self, messages, **_kwargs):
+                return {"role": "assistant", "content": json.dumps(dishonest_llm_payload, ensure_ascii=False)}
+
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "dummy-key"}, clear=False), mock.patch(
+            "jobsearch.provider.OpenAICompatibleProvider", _DishonestProvider
+        ):
+            res = client.post(
+                "/api/interview/prep/generate",
+                headers={"X-CSRF-Token": csrf},
+                json={
+                    "app_id": draft["id"],
+                    "stage": "technical",
+                    "posting_text": DUMMY_POSTING_MINIMAL_NO_COMPANY,
+                },
+            )
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data["generation_source"], "llm")
+
+        # Fabricated STAR must be discarded and marked as gap (celah)
+        stars_blob = json.dumps(data["star_stories"], ensure_ascii=False)
+        self.assertNotIn("PT Khayalan", stars_blob)
+        self.assertNotIn("Project Apollo", stars_blob)
+        leadership = [s for s in data["star_stories"] if "Kepemimpinan" in s["competency"]]
+        self.assertEqual(len(leadership), 1)
+        self.assertTrue(leadership[0]["is_gap"])
+        self.assertEqual(leadership[0]["status"], "celah")
+
+        # Fabricated company research must be forced back to "info tidak tersedia di lowongan"
+        cr = data["company_research"]
+        self.assertFalse(cr["has_info"])
+        self.assertEqual(cr["projects"], interview_prep.MISSING_COMPANY_INFO)
+        self.assertEqual(cr["values"], interview_prep.MISSING_COMPANY_INFO)
+        self.assertEqual(cr["market_position"], interview_prep.MISSING_COMPANY_INFO)
+        self.assertEqual(cr["team_structure"], interview_prep.MISSING_COMPANY_INFO)
+
+    def test_llm_error_and_invalid_json_fall_back_to_deterministic_cleanly(self):
+        client, uid = self._register_user("budi.fallback@example.test", "Budi Fallback")
+        self._seed_budi_profile(uid, include_leadership=True)
+        t_root = tenants.tenant_root(self.root, uid)
+        draft = approvals.record_draft(
+            t_root,
+            company="Fluence Remote Tech",
+            role="Backend Engineer",
+            url="https://example.test/jobs/fluence-fb",
+            user_id=uid,
+            db_root=self.root,
+        )
+        approvals.approve_application(t_root, draft["id"], user_id=uid, db_root=self.root)
+        csrf = csrf_token(client, "/interview")
+
+        class _ErrorProvider:
+            def __init__(self, cfg):
+                pass
+
+            def chat(self, messages, **_kwargs):
+                raise ProviderError("Simulated timeout")
+
+        class _BadJsonProvider:
+            def __init__(self, cfg):
+                pass
+
+            def chat(self, messages, **_kwargs):
+                return {"role": "assistant", "content": "NOT_JSON{{{broken"}
+
+        # 1. ProviderError -> graceful deterministic fallback
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "dummy-key"}, clear=False), mock.patch(
+            "jobsearch.provider.OpenAICompatibleProvider", _ErrorProvider
+        ):
+            r_err = client.post(
+                "/api/interview/prep/generate",
+                headers={"X-CSRF-Token": csrf},
+                json={"app_id": draft["id"], "posting_text": DUMMY_POSTING_WITH_COMPANY},
+            )
+        self.assertEqual(r_err.status_code, 200)
+        self.assertEqual(r_err.json()["generation_source"], "deterministic_fallback")
+        self.assertTrue(4 <= len(r_err.json()["star_stories"]) <= 6)
+
+        # 2. Invalid JSON -> graceful deterministic fallback
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "dummy-key"}, clear=False), mock.patch(
+            "jobsearch.provider.OpenAICompatibleProvider", _BadJsonProvider
+        ):
+            r_bad = client.post(
+                "/api/interview/prep/generate",
+                headers={"X-CSRF-Token": csrf},
+                json={"app_id": draft["id"], "posting_text": DUMMY_POSTING_WITH_COMPANY},
+            )
+        self.assertEqual(r_bad.status_code, 200)
+        self.assertEqual(r_bad.json()["generation_source"], "deterministic_fallback")
+        self.assertEqual(len(r_bad.json()["questions"]["tough"]), 5)
+
+        # 3. Without API key -> deterministic_offline
+        with mock.patch.dict(os.environ, {}, clear=True):
+            r_off = client.post(
+                "/api/interview/prep/generate",
+                headers={"X-CSRF-Token": csrf},
+                json={"app_id": draft["id"], "posting_text": DUMMY_POSTING_WITH_COMPANY},
+            )
+        self.assertEqual(r_off.status_code, 200)
+        self.assertEqual(r_off.json()["generation_source"], "deterministic_offline")
 
 
 if __name__ == "__main__":

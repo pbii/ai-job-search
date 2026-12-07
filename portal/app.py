@@ -1519,6 +1519,7 @@ def create_app(
             interview_format=format,
             interviewers=interviewers,
             posting_text_override=posting_text,
+            config_path=app.state.config_path,
         )
         return RedirectResponse(
             f"/interview?prep={quote(pack['prep_key'])}", status_code=303
@@ -1582,6 +1583,7 @@ def create_app(
             interview_format=str(payload.get("interview_format") or ""),
             interviewers=str(payload.get("interviewers") or ""),
             posting_text_override=str(payload.get("posting_text") or ""),
+            config_path=app.state.config_path,
         )
         return pack
 

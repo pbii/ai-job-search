@@ -10,10 +10,11 @@ import tempfile
 from pathlib import Path
 from typing import Any, Callable
 
+from jobsearch import provider as provider_module
 from jobsearch import tracker
 from jobsearch.errors import JobSearchError
 
-from . import approvals, saas_db
+from . import approvals, billing, interview_practice, saas_db
 
 OPEN_APPROVAL_STATUSES = frozenset({"approved", "applied", "interview", "offer", "hired"})
 MISSING_COMPANY_INFO = "info tidak tersedia di lowongan"
@@ -948,6 +949,312 @@ def _write_prep_markdown_atomic(
     return target.relative_to(Path(tenant_root)).as_posix()
 
 
+def _build_llm_messages(
+    *,
+    company: str,
+    role: str,
+    stage: str,
+    posting_text: str,
+    posting_skills: list[str],
+    profile: dict[str, Any],
+    prior_feedback: str,
+) -> list[dict[str, str]]:
+    system = (
+        "Anda menyusun materi persiapan wawancara berdasarkan Skill 07 Interview Prep. "
+        "ATURAN KEJUJURAN WAJIB:\n"
+        "1) STAR stories HANYA boleh memakai proyek, perusahaan, peran, dan metrik yang benar-benar ada di profil kandidat. "
+        "JANGAN mengarang proyek, perusahaan, atau angka metrik.\n"
+        "2) Jika profil kandidat tidak memiliki pengalaman untuk suatu kompetensi atau skill, tandai is_gap=true (celah), jangan diisi karangan.\n"
+        "3) Ringkasan riset perusahaan HANYA boleh berasal dari deskripsi lowongan. Jika tidak ada di lowongan, tulis tepat: 'info tidak tersedia di lowongan'.\n"
+        "4) Balas HANYA JSON valid dengan struktur: "
+        '{"company_research": {"summary": "...", "projects": "...", "values": "...", "market_position": "...", "team_structure": "..."}, '
+        '"questions": {"technical": [{"question": "...", "reason": "...", "related_skill": "...", "has_evidence": true}], '
+        '"behavioral": [{"question": "...", "reason": "...", "competency": "...", "star_ref": "..."}], '
+        '"tough": [{"question": "...", "reason": "...", "guidance": "..."}]}, '
+        '"star_stories": [{"competency": "...", "title": "...", "is_gap": false, "situation": "...", "task": "...", "action": "...", "result": "...", "lesson": "...", "use_for": ["..."], "source_fact": "..."}], '
+        '"questions_to_ask": [{"category": "...", "question": "..."}]}'
+    )
+    user = (
+        f"Lowongan: {company} — {role} (Tahap: {stage or 'general'})\n"
+        f"Skill terdeteksi dari lowongan: {json.dumps(posting_skills, ensure_ascii=False)}\n"
+        f"Deskripsi lowongan:\n{posting_text[:5000] or '(kosong)'}\n\n"
+        f"Feedback tahap sebelumnya:\n{prior_feedback[:1500] or '(tidak ada)'}\n\n"
+        f"Profil kandidat:\n{json.dumps(profile, ensure_ascii=False)[:4000]}"
+    )
+    return [
+        {"role": "system", "content": system},
+        {"role": "user", "content": user},
+    ]
+
+
+def _profile_grounding_tokens(profile: dict[str, Any]) -> tuple[set[str], set[str]]:
+    """Return (known_companies_lower, meaningful_experience_tokens_lower) from profile."""
+    companies: set[str] = set()
+    tokens: set[str] = set()
+    for exp in profile.get("experience") or []:
+        if not isinstance(exp, dict):
+            continue
+        comp = str(exp.get("company") or "").strip().casefold()
+        if comp:
+            companies.add(comp)
+            for part in re.findall(r"[a-z0-9]{3,}", comp):
+                tokens.add(part)
+        for field in (exp.get("role"), exp.get("text")):
+            for tok in re.findall(r"[a-z0-9]{4,}", str(field or "").casefold()):
+                tokens.add(tok)
+    for sk in profile.get("skills") or []:
+        for tok in re.findall(r"[a-z0-9]{3,}", str(sk).casefold()):
+            tokens.add(tok)
+    return companies, tokens
+
+
+def _star_is_grounded_in_profile(
+    story: dict[str, Any],
+    *,
+    profile: dict[str, Any],
+    posting_skills: list[str],
+    known_companies: set[str],
+    exp_tokens: set[str],
+) -> bool:
+    """Reject LLM STAR stories that fabricate projects/companies or lack profile competency evidence."""
+    experiences = list(profile.get("experience") or [])
+    if not experiences:
+        return False
+
+    blob = " ".join(
+        [
+            str(story.get("title") or ""),
+            str(story.get("situation") or ""),
+            str(story.get("task") or ""),
+            str(story.get("action") or ""),
+            str(story.get("result") or ""),
+            str(story.get("source_fact") or ""),
+        ]
+    )
+    low_blob = blob.casefold()
+
+    # Check if the story claims a company/project prefix (PT/CV/Project/Proyek) not present in profile
+    for org_m in re.finditer(r"\b(?:PT|CV|Project|Proyek)\s+[A-Z][A-Za-z0-9]*(?:\s+[A-Z][A-Za-z0-9]*){0,3}", blob):
+        phrase = org_m.group(0).strip().casefold()
+        if not any(phrase in comp or comp in phrase for comp in known_companies) and not any(
+            phrase in str(exp.get("text") or "").casefold() for exp in experiences
+        ):
+            return False
+
+    # Must overlap with at least one known company or >= 2 meaningful profile experience tokens
+    has_company = any(comp in low_blob for comp in known_companies if comp)
+    blob_tokens = set(re.findall(r"[a-z0-9]{4,}", low_blob))
+    overlap = len(blob_tokens & exp_tokens)
+    if not has_company and overlap < 2:
+        return False
+
+    # Competency check: if story targets a _COMPETENCY_SPECS competency or posting skill, profile must back it
+    comp_label = str(story.get("competency") or story.get("title") or "").casefold()
+    for spec in _COMPETENCY_SPECS:
+        spec_words = {w for w in re.findall(r"[a-z0-9]{4,}", spec["label"].casefold())}
+        if spec_words & set(re.findall(r"[a-z0-9]{4,}", comp_label)):
+            if _match_experience_for_keywords(experiences, spec["keywords"]) is None:
+                return False
+
+    for pskill in posting_skills:
+        if pskill.casefold() in comp_label and not _profile_has_skill(profile, pskill):
+            return False
+
+    return True
+
+
+def _validate_llm_prep(
+    raw_llm: dict[str, Any],
+    *,
+    company: str,
+    posting_text: str,
+    posting_skills: list[str],
+    profile: dict[str, Any],
+    base_company_research: dict[str, Any],
+    base_star_stories: list[dict[str, Any]],
+    base_questions: dict[str, list[dict[str, Any]]],
+    base_questions_to_ask: list[dict[str, str]],
+) -> tuple[
+    dict[str, Any],
+    list[dict[str, Any]],
+    list[str],
+    dict[str, list[dict[str, Any]]],
+    list[dict[str, str]],
+]:
+    """Validate LLM output strictly against profile & posting; replace ungrounded claims."""
+    # 1. Company research validation
+    raw_cr = raw_llm.get("company_research") if isinstance(raw_llm.get("company_research"), dict) else {}
+    posting_tokens = set(re.findall(r"[a-z0-9]{4,}", (posting_text or "").casefold()))
+    cr_out = dict(base_company_research)
+    for field in ("projects", "values", "market_position", "team_structure"):
+        if base_company_research.get(field) == MISSING_COMPANY_INFO:
+            # Posting has no evidence for this field -> never allow fabricated LLM text!
+            cr_out[field] = MISSING_COMPANY_INFO
+            continue
+        cand = strip_untrusted_text(raw_cr.get(field) or "", max_chars=450)
+        cand_tokens = set(re.findall(r"[a-z0-9]{4,}", cand.casefold()))
+        if cand and cand != MISSING_COMPANY_INFO and len(cand_tokens & posting_tokens) >= 2:
+            cr_out[field] = cand
+        else:
+            cr_out[field] = base_company_research[field]
+
+    cr_out["has_info"] = any(
+        cr_out[f] != MISSING_COMPANY_INFO
+        for f in ("projects", "values", "market_position", "team_structure")
+    )
+    if cr_out["has_info"] and isinstance(raw_cr.get("summary"), str) and raw_cr["summary"].strip():
+        cand_sum = strip_untrusted_text(raw_cr["summary"], max_chars=400)
+        cand_sum_tokens = set(re.findall(r"[a-z0-9]{4,}", cand_sum.casefold()))
+        if (cand_sum_tokens & posting_tokens) or company.casefold() in cand_sum.casefold():
+            cr_out["summary"] = cand_sum
+    elif not cr_out["has_info"]:
+        cr_out["summary"] = base_company_research["summary"]
+
+    # 2. STAR stories validation
+    known_companies, exp_tokens = _profile_grounding_tokens(profile)
+    raw_stars = raw_llm.get("star_stories") if isinstance(raw_llm.get("star_stories"), list) else []
+    validated_stars: list[dict[str, Any]] = []
+    gap_competencies: list[str] = []
+
+    for idx, item in enumerate(raw_stars[:6]):
+        if not isinstance(item, dict):
+            continue
+        comp_name = str(item.get("competency") or item.get("title") or f"Kompetensi {idx + 1}").strip()
+        is_gap = bool(item.get("is_gap"))
+        if not is_gap and not _star_is_grounded_in_profile(
+            item,
+            profile=profile,
+            posting_skills=posting_skills,
+            known_companies=known_companies,
+            exp_tokens=exp_tokens,
+        ):
+            # Fabricated or unsupported STAR -> discard and mark competency as a gap!
+            is_gap = True
+            gap_competencies.append(comp_name)
+            validated_stars.append(
+                {
+                    "number": len(validated_stars) + 1,
+                    "competency": comp_name,
+                    "title": f"Celah Kompetensi: {comp_name}",
+                    "is_gap": True,
+                    "status": "celah",
+                    "situation": f"BELUM ADA DI PROFIL — tidak ditemukan pengalaman terverifikasi di profil untuk '{comp_name}'.",
+                    "task": "Jangan mengarang proyek, metrik, atau perusahaan. Akui celah ini secara jujur jika ditanyakan.",
+                    "action": "Jembatani secara jujur ke pengalaman nyata terdekat di profil dan jelaskan rencana belajar Anda.",
+                    "result": "Ditandai sebagai celah kompetensi untuk menjaga kejujuran penuh.",
+                    "lesson": "Siapkan contoh langkah belajar nyata bila kompetensi ini dibutuhkan.",
+                    "use_for": [f"Pertanyaan tentang {comp_name}", "Gap / learning agility"],
+                    "source_fact": "Tidak ada di profil (ditandai celah)",
+                }
+            )
+            continue
+
+        if is_gap:
+            gap_competencies.append(comp_name)
+        use_for = item.get("use_for") if isinstance(item.get("use_for"), list) else ["Interview pertanyaan perilaku"]
+        validated_stars.append(
+            {
+                "number": len(validated_stars) + 1,
+                "competency": comp_name,
+                "title": str(item.get("title") or comp_name).strip(),
+                "is_gap": is_gap,
+                "status": "celah" if is_gap else "siap",
+                "situation": strip_untrusted_text(item.get("situation") or "", max_chars=600) or "-",
+                "task": strip_untrusted_text(item.get("task") or "", max_chars=400) or "-",
+                "action": strip_untrusted_text(item.get("action") or "", max_chars=600) or "-",
+                "result": strip_untrusted_text(item.get("result") or "", max_chars=400) or "-",
+                "lesson": strip_untrusted_text(item.get("lesson") or "", max_chars=300)
+                or "Target durasi 1–2 menit; akhiri dengan pelajaran yang dipetik.",
+                "use_for": [str(u).strip() for u in use_for if str(u).strip()] or ["Interview"],
+                "source_fact": str(item.get("source_fact") or ("Tidak ada di profil (ditandai celah)" if is_gap else "Profil kandidat")),
+            }
+        )
+
+    # Ensure every base gap competency from profile check is also respected and length stays 4-6
+    for base_story in base_star_stories:
+        if len(validated_stars) >= 6:
+            break
+        base_comp = str(base_story.get("competency") or "")
+        already = any(
+            base_comp.casefold() in str(v.get("competency") or "").casefold()
+            or str(v.get("competency") or "").casefold() in base_comp.casefold()
+            for v in validated_stars
+        )
+        if not already and (len(validated_stars) < 4 or base_story.get("is_gap")):
+            copy_story = dict(base_story)
+            copy_story["number"] = len(validated_stars) + 1
+            validated_stars.append(copy_story)
+            if copy_story.get("is_gap") and base_comp not in gap_competencies:
+                gap_competencies.append(base_comp)
+
+    if len(validated_stars) < 4:
+        validated_stars = list(base_star_stories)
+        gap_competencies = [
+            str(s.get("competency") or "") for s in validated_stars if s.get("is_gap")
+        ]
+    else:
+        for i, s in enumerate(validated_stars[:6], start=1):
+            s["number"] = i
+        validated_stars = validated_stars[:6]
+
+    # 3. Questions validation
+    raw_q = raw_llm.get("questions") if isinstance(raw_llm.get("questions"), dict) else {}
+    tech_out = [
+        {
+            "question": str(q.get("question") or "").strip(),
+            "reason": str(q.get("reason") or "Relevan dengan syarat lowongan.").strip(),
+            "related_skill": str(q.get("related_skill") or "").strip(),
+            "has_evidence": bool(q.get("has_evidence")),
+        }
+        for q in (raw_q.get("technical") or [])
+        if isinstance(q, dict) and str(q.get("question") or "").strip()
+    ] or list(base_questions["technical"])
+
+    behav_out = [
+        {
+            "question": str(q.get("question") or "").strip(),
+            "reason": str(q.get("reason") or "Mengukur kompetensi perilaku peran.").strip(),
+            "competency": str(q.get("competency") or "").strip(),
+            "star_ref": str(q.get("star_ref") or (validated_stars[0]["title"] if validated_stars else "-")).strip(),
+            "is_gap": bool(q.get("is_gap")),
+        }
+        for q in (raw_q.get("behavioral") or [])
+        if isinstance(q, dict) and str(q.get("question") or "").strip()
+    ] or list(base_questions["behavioral"])
+
+    tough_raw = [
+        {
+            "question": str(q.get("question") or "").strip(),
+            "reason": str(q.get("reason") or "Pertanyaan sulit umum (Skill 07).").strip(),
+            "guidance": str(q.get("guidance") or "").strip(),
+        }
+        for q in (raw_q.get("tough") or [])
+        if isinstance(q, dict) and str(q.get("question") or "").strip()
+    ]
+    tough_out = tough_raw if len(tough_raw) >= 5 else list(base_questions["tough"])
+
+    questions_out = {
+        "technical": tech_out,
+        "behavioral": behav_out,
+        "tough": tough_out,
+    }
+
+    # 4. Questions to ask validation
+    raw_ask = raw_llm.get("questions_to_ask") if isinstance(raw_llm.get("questions_to_ask"), list) else []
+    ask_out = [
+        {
+            "category": str(item.get("category") or "Tentang Peran").strip(),
+            "question": str(item.get("question") or "").strip(),
+        }
+        for item in raw_ask
+        if isinstance(item, dict) and str(item.get("question") or "").strip()
+    ]
+    if len(ask_out) < 3:
+        ask_out = list(base_questions_to_ask)
+
+    return cr_out, validated_stars, gap_competencies, questions_out, ask_out[:6]
+
+
 def generate_interview_prep(
     owner_root: Path,
     tenant_root: Path,
@@ -962,6 +1269,8 @@ def generate_interview_prep(
     interview_format: str = "",
     interviewers: str = "",
     posting_text_override: str = "",
+    config_path: str | Path | None = None,
+    provider: Any | None = None,
     generator_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Generate and persist grounded Fase 4.1a interview prep per job & per user."""
@@ -981,7 +1290,43 @@ def generate_interview_prep(
     posting_text = ctx["posting_text"]
     posting_skills = _extract_posting_skills(posting_text, role)
 
+    base_company_research = _extract_company_research(
+        company=company,
+        posting_text=posting_text,
+        company_cache=ctx["company_cache"],
+    )
+    base_star_stories, base_gap_competencies = _build_star_stories(
+        profile=profile, posting_skills=posting_skills, role=role
+    )
+    base_questions = _build_questions(
+        company=company,
+        role=role,
+        stage=stage,
+        posting_text=posting_text,
+        posting_skills=posting_skills,
+        profile=profile,
+        star_stories=base_star_stories,
+        company_research=base_company_research,
+        prior_feedback=ctx["prior_feedback"],
+    )
+    base_questions_to_ask = _build_questions_to_ask(
+        role=role,
+        stage=stage,
+        posting_text=posting_text,
+        posting_skills=posting_skills,
+        company_research=base_company_research,
+    )
+
+    generation_source = "deterministic_offline"
+    est_tokens = 0
+    company_research = base_company_research
+    star_stories = base_star_stories
+    gap_competencies = base_gap_competencies
+    questions = base_questions
+    questions_to_ask = base_questions_to_ask
+
     if generator_fn is not None:
+        generation_source = "custom_generator"
         custom = generator_fn(
             {
                 "company": company,
@@ -992,65 +1337,62 @@ def generate_interview_prep(
                 "posting_skills": posting_skills,
             }
         )
-        company_research = custom.get("company_research") or _extract_company_research(
-            company=company,
-            posting_text=posting_text,
-            company_cache=ctx["company_cache"],
-        )
-        star_stories = custom.get("star_stories")
-        if not star_stories:
-            star_stories, gap_competencies = _build_star_stories(
-                profile=profile, posting_skills=posting_skills, role=role
-            )
-        else:
-            gap_competencies = [
-                s.get("competency", "") for s in star_stories if s.get("is_gap")
-            ]
-        questions = custom.get("questions") or _build_questions(
-            company=company,
-            role=role,
-            stage=stage,
-            posting_text=posting_text,
-            posting_skills=posting_skills,
-            profile=profile,
-            star_stories=star_stories,
-            company_research=company_research,
-            prior_feedback=ctx["prior_feedback"],
-        )
-        questions_to_ask = custom.get("questions_to_ask") or _build_questions_to_ask(
-            role=role,
-            stage=stage,
-            posting_text=posting_text,
-            posting_skills=posting_skills,
-            company_research=company_research,
-        )
+        company_research = custom.get("company_research") or base_company_research
+        star_stories = custom.get("star_stories") or base_star_stories
+        gap_competencies = [
+            s.get("competency", "") for s in star_stories if s.get("is_gap")
+        ]
+        questions = custom.get("questions") or base_questions
+        questions_to_ask = custom.get("questions_to_ask") or base_questions_to_ask
     else:
-        company_research = _extract_company_research(
-            company=company,
-            posting_text=posting_text,
-            company_cache=ctx["company_cache"],
-        )
-        star_stories, gap_competencies = _build_star_stories(
-            profile=profile, posting_skills=posting_skills, role=role
-        )
-        questions = _build_questions(
-            company=company,
-            role=role,
-            stage=stage,
-            posting_text=posting_text,
-            posting_skills=posting_skills,
-            profile=profile,
-            star_stories=star_stories,
-            company_research=company_research,
-            prior_feedback=ctx["prior_feedback"],
-        )
-        questions_to_ask = _build_questions_to_ask(
-            role=role,
-            stage=stage,
-            posting_text=posting_text,
-            posting_skills=posting_skills,
-            company_research=company_research,
-        )
+        cfg = interview_practice._load_llm_config(config_path, owner_root, user_id)
+        active_provider = provider
+        if active_provider is None and cfg.api_key():
+            active_provider = provider_module.OpenAICompatibleProvider(cfg)
+
+        if active_provider is not None:
+            messages = _build_llm_messages(
+                company=company,
+                role=role,
+                stage=stage,
+                posting_text=posting_text,
+                posting_skills=posting_skills,
+                profile=profile,
+                prior_feedback=ctx["prior_feedback"],
+            )
+            try:
+                assistant_msg = active_provider.chat(messages)
+                content = str((assistant_msg or {}).get("content") or "").strip()
+                if content.startswith("```"):
+                    content = re.sub(r"^```(?:json)?\s*|\s*```$", "", content, flags=re.S).strip()
+                parsed = json.loads(content)
+                if isinstance(parsed, dict):
+                    (
+                        company_research,
+                        star_stories,
+                        gap_competencies,
+                        questions,
+                        questions_to_ask,
+                    ) = _validate_llm_prep(
+                        parsed,
+                        company=company,
+                        posting_text=posting_text,
+                        posting_skills=posting_skills,
+                        profile=profile,
+                        base_company_research=base_company_research,
+                        base_star_stories=base_star_stories,
+                        base_questions=base_questions,
+                        base_questions_to_ask=base_questions_to_ask,
+                    )
+                    generation_source = "llm"
+                    est_tokens = max(
+                        1,
+                        (sum(len(m["content"]) for m in messages) + len(content)) // 4,
+                    )
+                else:
+                    generation_source = "deterministic_fallback"
+            except (JobSearchError, json.JSONDecodeError, TypeError, ValueError):
+                generation_source = "deterministic_fallback"
 
     prep_key = make_prep_key(company, role)
     posting_hash = compute_context_hash(posting_text, profile, stage or "general")
@@ -1064,6 +1406,7 @@ def generate_interview_prep(
         "interview_date": interview_date.strip(),
         "interview_format": interview_format.strip(),
         "interviewers": interviewers.strip(),
+        "generation_source": generation_source,
         "posting_hash": posting_hash,
         "posting_sources": ctx["source_notes"],
         "posting_skills": posting_skills,
@@ -1079,6 +1422,9 @@ def generate_interview_prep(
     )
     pack["prep_file"] = prep_file
     pack["markdown"] = markdown
+
+    if est_tokens > 0 and saas_db.get_user(owner_root, user_id) is not None:
+        billing.record_usage(owner_root, user_id, llm_tokens=est_tokens)
 
     if saas_db.get_user(owner_root, user_id) is not None:
         return saas_db.upsert_interview_prep(owner_root, user_id, pack)
