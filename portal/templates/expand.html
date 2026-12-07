@@ -7,7 +7,7 @@
 <section class="section card">
   <div class="card-head">
     <div>
-      <h2>1. Pindai Sumber Profil (Discovery &amp; Enrichment)</h2>
+      <h2>1. Pindai sumber profil (discovery &amp; enrichment)</h2>
       <p class="card-meta">Memindai folder <code>documents/cv/</code>, <code>documents/linkedin/</code>, <code>documents/diplomas/</code>, <code>documents/references/</code>, repositori GitHub publik, dan tautan publik Anda.</p>
     </div>
     <a class="button button--secondary" href="/profile">Kembali ke Profil</a>
@@ -49,9 +49,9 @@
         {% if active_run.status == "pending_review" %}
         2. Tinjau Peta Kompetensi Usulan (Belum Ditulis ke Profil)
         {% elif active_run.status == "applied" %}
-        3. Laporan Ringkasan Expand Profil
+        3. Laporan ringkasan expand profil
         {% else %}
-        3. Expand Profil Dibatalkan (Skip)
+        3. Expand profil dibatalkan (skip)
         {% endif %}
       </h2>
       <p class="card-meta">
@@ -192,7 +192,7 @@
 {% if runs %}
 <section class="section card">
   <div class="card-head">
-    <h2>Riwayat Sesi Expand</h2>
+    <h2>Riwayat sesi expand</h2>
     <span class="card-meta">{{ runs|length }} sesi</span>
   </div>
   <ul class="attention-list">

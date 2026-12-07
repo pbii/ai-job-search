@@ -1,7 +1,7 @@
 {% if job %}
 <section class="card card--job" id="job-panel" data-job-id="{{ job.id }}" data-job-status="{{ job.status }}">
   <div class="card-head">
-    <h2>Proses</h2>
+    <h2>Status proses</h2>
   </div>
   <p>Status: <strong id="job-status">{{ job.status }}</strong></p>
   {% if job.status in ['queued', 'running'] %}

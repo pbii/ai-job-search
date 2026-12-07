@@ -21,9 +21,9 @@
   <form class="form" method="post" action="/apply">
     {% include "_csrf.html" %}
     <div class="field field--wide">
-      <label for="url">Alamat lowongan <span class="field-flag">wajib</span></label>
+      <label for="url">URL lowongan <span class="field-flag">wajib</span></label>
       <input id="url" name="url" type="url" value="{{ url }}" placeholder="https://..." required aria-describedby="url-help">
-      <p class="field-help" id="url-help">Tempel tautan halaman lowongan atau mulai langsung dari halaman Rank.</p>
+      <p class="field-help" id="url-help">Tempel URL halaman lowongan atau mulai langsung dari halaman Rank.</p>
     </div>
     <div class="form-actions">
       <button class="button" type="submit" data-busy-label="Menyiapkan lamaran…">Siapkan lamaran</button>
@@ -36,7 +36,7 @@
 {% if job and job.status == 'done' and job.result %}
 <section class="card card--result">
   <div class="card-head">
-    <h2>Hasil lamaran</h2>
+    <h2>Hasil penyiapan lamaran</h2>
     {% if job.result.approval_status %}
     <span class="badge" data-status="{{ job.result.approval_status }}">{{ job.result.approval_status }}</span>
     {% endif %}
@@ -54,7 +54,7 @@
   <div class="actions actions--end">
     {% if job.result.cv_file %}<a class="button" href="/download?path={{ job.result.cv_file|urlencode }}">Unduh CV</a>{% endif %}
     {% if job.result.cover_letter_file %}<a class="button button--secondary" href="/download?path={{ job.result.cover_letter_file|urlencode }}">Unduh cover letter</a>{% endif %}
-    {% if job.result.app_id %}<a class="button button--secondary" href="#review-{{ job.result.app_id }}">Review &amp; setujui</a>{% endif %}
+    {% if job.result.app_id %}<a class="button button--secondary" href="#review-{{ job.result.app_id }}">Tinjau &amp; setujui</a>{% endif %}
   </div>
   {% elif job.result.decision == 'skipped_not_fit' %}
   <p>Lowongan ini tidak dilanjutkan karena dinilai kurang cocok.</p>
@@ -66,7 +66,7 @@
 
 <section class="section card">
   <div class="card-head">
-    <h2>Review &amp; persetujuan lamaran</h2>
+    <h2>Tinjau &amp; setujui lamaran</h2>
     <div class="filter-links">
       <a class="{% if not status_filter %}is-active{% endif %}" href="/apply">Semua ({{ total_applications }})</a>
       <a class="{% if status_filter == 'drafted' %}is-active{% endif %}" href="/apply?status=drafted">Draf ({{ counts.drafted }})</a>
@@ -201,7 +201,7 @@
     {% endfor %}
   </div>
   {% else %}
-  <p class="empty">Belum ada draf lamaran untuk direview.</p>
+  <p class="empty">Belum ada draf lamaran untuk ditinjau. Tempel URL lowongan di atas untuk menyiapkan lamaran.</p>
   {% endif %}
 </section>
 {% endblock %}

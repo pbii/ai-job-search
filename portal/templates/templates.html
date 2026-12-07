@@ -23,7 +23,7 @@
     </div>
     <div class="field field--wide">
       <label for="source">Sumber template <span class="field-flag">wajib</span></label>
-      <input id="source" name="source" placeholder="path atau URL sumber" required aria-describedby="source-help">
+      <input id="source" name="source" placeholder="Path atau URL sumber template" required aria-describedby="source-help">
       <p class="field-help" id="source-help">Lokasi atau alamat file template.</p>
     </div>
     <div class="form-actions">
@@ -47,14 +47,14 @@
         <tr>
           <td>{{ item.name }}</td>
           <td>{% if item.type == 'cover_letters' %}Cover letter{% else %}{{ item.type }}{% endif %}</td>
-          <td>{% if item.active %}<span class="badge" data-status="ya">ya</span>{% else %}<span class="badge" data-status="tidak">tidak</span>{% endif %}</td>
+          <td>{% if item.active %}<span class="badge" data-status="ya">Ya</span>{% else %}<span class="badge" data-status="tidak">Tidak</span>{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada template.</p>
+  <p class="empty">Belum ada template terdaftar. Daftarkan template melalui formulir di atas.</p>
   {% endif %}
 </section>
 {% endblock %}

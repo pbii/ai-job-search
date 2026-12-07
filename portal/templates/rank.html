@@ -36,7 +36,7 @@
   {% if rows %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Skor</th><th>Putusan</th><th>Posisi</th><th>Perusahaan</th><th>Alasan penilaian</th><th>Alasan gugur</th><th>Shortlisted</th><th>Aksi</th></tr></thead>
+      <thead><tr><th>Skor</th><th>Putusan</th><th>Posisi</th><th>Perusahaan</th><th>Alasan penilaian</th><th>Alasan tidak lolos</th><th>Shortlist</th><th>Aksi</th></tr></thead>
       <tbody>
       {% for row in rows %}
         <tr>
@@ -58,13 +58,13 @@
             <ul class="reason-list">{% for reason in row.veto_reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
             {% else %}-{% endif %}
           </td>
-          <td>{% if row.shortlisted %}<span class="badge" data-status="ya">ya</span>{% else %}<span class="badge" data-status="tidak">tidak</span>{% endif %}</td>
+          <td>{% if row.shortlisted %}<span class="badge" data-status="ya">Ya</span>{% else %}<span class="badge" data-status="tidak">Tidak</span>{% endif %}</td>
           <td>
             <div class="rank-cell-actions">
               {% if row.app_status %}
               <div class="rank-app-meta">
                 <span class="badge" data-status="{{ row.app_status }}">{{ row.app_status }}</span>
-                {% if row.app_id %}<a href="/apply#review-{{ row.app_id }}">Review</a>{% endif %}
+                {% if row.app_id %}<a href="/apply#review-{{ row.app_id }}">Tinjau</a>{% endif %}
               </div>
               {% endif %}
               <a href="/skill-gaps?company={{ row.company|urlencode }}&role={{ row.title|urlencode }}">Analisis celah skill</a>
@@ -85,7 +85,7 @@
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada lowongan yang dinilai.</p>
+  <p class="empty">Belum ada lowongan yang dinilai. Buka aksi cepat lalu pilih Nilai lowongan untuk mulai.</p>
   {% endif %}
 </section>
 {% endblock %}

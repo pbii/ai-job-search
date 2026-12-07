@@ -65,7 +65,7 @@
 
   <article class="card" id="approval-queue">
     <div class="card-head">
-      <h2>Antrean approval</h2>
+      <h2>Antrean persetujuan</h2>
       <span class="card-meta">{{ approval_queue|length }} menunggu</span>
     </div>
     {% if approval_queue %}
@@ -79,14 +79,14 @@
             {% if item.fit_rating is not none %} · Skor fit: {{ item.fit_rating }}{% endif %}
           </span>
         </div>
-        <a href="{{ item.href }}">Review</a>
+        <a href="{{ item.href }}">Tinjau</a>
       </li>
       {% endfor %}
     </ul>
     {% else %}
-    <p class="empty">Tidak ada draf yang menunggu review.</p>
+    <p class="empty">Tidak ada draf yang menunggu persetujuan. Buka halaman Rank atau Apply untuk menyiapkan lamaran baru.</p>
     {% endif %}
-    <p class="source-note">Proposal Gmail Sync menunggu: <strong>{{ gmail_pending_count }}</strong> · <a href="/integrations#gmail-proposals">Review Gmail Sync</a></p>
+    <p class="source-note">Proposal Gmail Sync menunggu: <strong>{{ gmail_pending_count }}</strong> · <a href="/integrations#gmail-proposals">Tinjau Gmail Sync</a></p>
   </article>
 </section>
 
@@ -112,7 +112,7 @@
       {% endfor %}
     </ul>
     {% else %}
-    <p class="empty">Tidak ada item yang perlu perhatian segera.</p>
+    <p class="empty">Tidak ada item yang perlu perhatian segera. Semua tugas berjalan lancar.</p>
     {% endif %}
   </article>
 
@@ -136,7 +136,7 @@
       {% endfor %}
     </ul>
     {% else %}
-    <p class="empty">Belum ada aktivitas tercatat.</p>
+    <p class="empty">Belum ada aktivitas tercatat. Jalankan Scrape atau siapkan lamaran untuk mulai.</p>
     {% endif %}
   </article>
 </section>
@@ -231,7 +231,7 @@
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada lamaran.</p>
+  <p class="empty">Belum ada lamaran tersimpan. Buka halaman Rank atau Apply untuk menyiapkan lamaran pertama Anda.</p>
   {% endif %}
 </section>
 

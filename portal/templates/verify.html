@@ -19,7 +19,7 @@
       <div class="field field--wide">
         <label for="existing">Pilih PDF yang sudah ada</label>
         <select id="existing" name="existing">
-          <option value="">- pilih -</option>
+          <option value="">-- Pilih PDF --</option>
           {% for option in options %}
           <option value="{{ option.path }}">{{ option.path.split('/')|last }}</option>
           {% endfor %}
@@ -38,9 +38,9 @@
     <h2>Hasil verifikasi</h2>
   </div>
   {% if result.returncode == 0 %}
-  <p class="alert alert--success" role="status">PDF lolos pemeriksaan.</p>
+  <p class="alert alert--success" role="status">PDF lolos pemeriksaan dan siap digunakan.</p>
   {% else %}
-  <p class="alert alert--error" role="alert">PDF perlu diperbaiki.</p>
+  <p class="alert alert--error" role="alert">PDF belum lolos pemeriksaan. Periksa kembali tata letak dokumen Anda lalu unggah ulang.</p>
   {% endif %}
 </section>
 {% endif %}

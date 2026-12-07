@@ -113,12 +113,12 @@
     {% endfor %}
   </div>
   {% else %}
-  <p class="empty">Tidak ada proposal Gmail Sync yang menunggu persetujuan.</p>
+  <p class="empty">Belum ada proposal Gmail Sync yang menunggu persetujuan. Jalankan sinkronisasi Gmail di atas untuk memeriksa pembaruan.</p>
   {% endif %}
 
   {% if conflicts %}
   <div class="section">
-    <h3>Perlu review manual (konflik / status final)</h3>
+    <h3>Perlu tinjauan manual (konflik atau status final)</h3>
     <ul class="attention-list">
       {% for item in conflicts %}
       <li class="attention-item">

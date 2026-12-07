@@ -77,11 +77,17 @@ body.drawer-open {
 
 h1,
 h2,
-h3 {
+h3,
+h4 {
   color: var(--ink);
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.025em;
+}
+
+small {
+  font-size: 0.78rem;
+  color: var(--muted);
 }
 
 p {
@@ -292,7 +298,8 @@ a:hover {
 .topbar-title {
   overflow: hidden;
   margin: 0;
-  font-size: clamp(1.12rem, 2.2vw, 1.5rem);
+  font-size: clamp(1.24rem, 2.3vw, 1.52rem);
+  font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -586,7 +593,20 @@ a:hover {
 
 .section h2 {
   margin: 0 0 0.75rem;
-  font-size: clamp(1.1rem, 2.5vw, 1.35rem);
+  font-size: clamp(1.06rem, 1.9vw, 1.24rem);
+  font-weight: 700;
+}
+
+.section h3 {
+  margin: 0 0 0.55rem;
+  font-size: 0.98rem;
+  font-weight: 700;
+}
+
+.section h4 {
+  margin: 0 0 0.45rem;
+  font-size: 0.9rem;
+  font-weight: 700;
 }
 
 .section-copy {
@@ -999,10 +1019,16 @@ a:hover {
   margin-bottom: 0.9rem;
 }
 
-.card-head h2,
+.card-head h2 {
+  margin: 0;
+  font-size: 1.04rem;
+  font-weight: 700;
+}
+
 .card-head h3 {
   margin: 0;
-  font-size: 1.02rem;
+  font-size: 0.98rem;
+  font-weight: 700;
 }
 
 .card--feature h3 {
@@ -1030,7 +1056,8 @@ a:hover {
 
 .stat-section-head h2 {
   margin: 0;
-  font-size: clamp(1.1rem, 2.5vw, 1.35rem);
+  font-size: clamp(1.06rem, 1.9vw, 1.24rem);
+  font-weight: 700;
 }
 
 .stat-grid {

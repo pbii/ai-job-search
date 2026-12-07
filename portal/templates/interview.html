@@ -211,11 +211,11 @@
       <input type="hidden" name="prep_key" value="{{ active_prep.prep_key }}">
       <input type="hidden" name="question_id" value="{{ selected_question.question_id }}">
       <div class="field field--wide">
-        <label for="answer_text">Jawaban Anda (teks, target bicara 1–2 menit)</label>
+        <label for="answer_text">Jawaban Anda (teks, target bicara 1–2 menit) <span class="field-flag">wajib</span></label>
         <textarea class="textarea--compact" id="answer_text" name="answer_text" rows="5" required placeholder="Tulis jawaban STAR Anda (Situation, Task, Action, Result)..."></textarea>
       </div>
       <div class="form-actions">
-        <button class="button" type="submit" data-busy-label="Menilai jawaban…">Kirim &amp; Dapatkan Feedback</button>
+        <button class="button" type="submit" data-busy-label="Menilai jawaban…">Kirim jawaban &amp; dapatkan umpan balik</button>
       </div>
     </form>
   </div>
@@ -262,7 +262,7 @@
       {% endfor %}
     </div>
     {% else %}
-    <p class="empty">Belum ada percobaan latihan untuk pertanyaan ini.</p>
+    <p class="empty">Belum ada percobaan latihan untuk pertanyaan ini. Tulis jawaban Anda di atas untuk mendapatkan umpan balik.</p>
     {% endif %}
   </div>
   {% endif %}
@@ -303,7 +303,7 @@
         <form class="form" method="post" action="/interview/mock/{{ active_mock.id }}/answer">
           {% include "_csrf.html" %}
           <div class="field field--wide">
-            <label for="mock_answer_text">Jawaban mock Anda</label>
+            <label for="mock_answer_text">Jawaban mock Anda <span class="field-flag">wajib</span></label>
             <textarea class="textarea--compact" id="mock_answer_text" name="answer_text" rows="5" required placeholder="Tulis jawaban Anda untuk pertanyaan ini..."></textarea>
           </div>
           <div class="form-actions">
@@ -354,7 +354,7 @@
   {% if job.result.prep_text %}
   <pre class="code-block">{{ job.result.prep_text }}</pre>
   {% else %}
-  <p class="empty">Paket persiapan belum tersedia.</p>
+  <p class="empty">Paket persiapan belum tersedia. Pilih lamaran lalu susun materi terlebih dahulu.</p>
   {% endif %}
 </section>
 {% endif %}

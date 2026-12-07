@@ -586,7 +586,7 @@ class PortalNotificationsTest(unittest.TestCase):
             html = response.text
             self.assertIn("Status scrape", html)
             self.assertIn("2 lowongan baru (1 duplikat)", html)
-            self.assertIn("Antrean approval", html)
+            self.assertIn("Antrean persetujuan", html)
             self.assertIn("Backend Engineer — Draft Co", html)
             self.assertIn(f'/apply#review-{draft["id"]}', html)
             self.assertIn("Perhatian", html)

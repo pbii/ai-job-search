@@ -36,7 +36,7 @@
   <dl class="scheduler-meta">
     <div>
       <dt>Interval</dt>
-      <dd>Setiap {{ scheduler.interval_hours }} jam (<a href="/settings#penjadwal">Ubah di Settings</a>)</dd>
+      <dd>Setiap {{ scheduler.interval_hours }} jam (<a href="/settings#penjadwal">Ubah di pengaturan</a>)</dd>
     </div>
     <div>
       <dt>Terakhir jalan</dt>
@@ -72,7 +72,7 @@
 
 <section class="section card">
   <div class="card-head">
-    <h2>Sumber &amp; Adapter Paket {{ plan.name if plan else '-' }}</h2>
+    <h2>Sumber &amp; adapter paket {{ plan.name if plan else '-' }}</h2>
     <span class="card-meta"><a href="/portals">Lihat detail &amp; ToS</a></span>
   </div>
   <p>
@@ -94,7 +94,7 @@
 
 <section class="section card">
   <div class="card-head">
-    <h2>Kandidat</h2>
+    <h2>Lowongan ditemukan</h2>
     <span class="card-meta">{{ rows|length }} entri</span>
   </div>
   {% if rows %}
@@ -125,7 +125,7 @@
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada kandidat. Jalankan pencarian untuk mulai.</p>
+  <p class="empty">Belum ada lowongan hasil pemindaian. Buka aksi cepat lalu pilih Cari lowongan untuk mulai.</p>
   {% endif %}
 </section>
 {% endblock %}

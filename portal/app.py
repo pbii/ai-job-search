@@ -1102,7 +1102,7 @@ def create_app(
         url = url.strip()
         if not url:
             return RedirectResponse(
-                f"/portals?error={quote('URL portal wajib diisi')}", status_code=303
+                f"/portals?error={quote('URL portal wajib diisi. Tempel URL halaman pencarian portal terlebih dahulu.')}", status_code=303
             )
         uid = _current_user_id(request)
         ctx = _ctx(request)
@@ -1141,12 +1141,12 @@ def create_app(
     ) -> RedirectResponse:
         if not name.strip() or not source.strip():
             return RedirectResponse(
-                f"/templates?error={quote('Nama dan sumber template wajib diisi')}",
+                f"/templates?error={quote('Nama dan sumber template wajib diisi. Lengkapi kedua kolom tersebut lalu kirim ulang.')}",
                 status_code=303,
             )
         if template_type not in {"cv", "cover_letters"}:
             return RedirectResponse(
-                f"/templates?error={quote('Tipe template tidak valid')}",
+                f"/templates?error={quote('Tipe template tidak valid. Pilih CV atau Cover letter.')}",
                 status_code=303,
             )
         uid = _current_user_id(request)
@@ -1258,7 +1258,7 @@ def create_app(
     def integrations_run(request: Request, action: str = Form("")) -> RedirectResponse:
         if action not in {"gmail-sync", "notion-sync"}:
             return RedirectResponse(
-                f"/integrations?error={quote('Aksi sync tidak dikenal')}",
+                f"/integrations?error={quote('Aksi sinkronisasi tidak dikenal. Pilih Gmail atau Notion.')}",
                 status_code=303,
             )
         uid = _current_user_id(request)
@@ -1839,7 +1839,7 @@ def create_app(
             selected = apps[index]
         except (ValueError, IndexError):
             return RedirectResponse(
-                f"/interview?error={quote('Pilih lamaran yang valid')}", status_code=303
+                f"/interview?error={quote('Lamaran yang dipilih tidak valid. Pilih salah satu lamaran dari daftar.')}", status_code=303
             )
         pack = interview_prep.generate_interview_prep(
             app.state.root,
@@ -2201,7 +2201,7 @@ def create_app(
             selected = jobs[idx]
         except (ValueError, IndexError):
             return RedirectResponse(
-                f"/skill-gaps?error={quote('Pilih lowongan yang valid')}",
+                f"/skill-gaps?error={quote('Lowongan yang dipilih tidak valid. Pilih salah satu lowongan dari daftar.')}",
                 status_code=303,
             )
         try:
@@ -2392,7 +2392,7 @@ def create_app(
             selected = rows[index]
         except (ValueError, IndexError):
             return RedirectResponse(
-                f"/interview?error={quote('Pilih lamaran yang valid')}", status_code=303
+                f"/interview?error={quote('Lamaran yang dipilih tidak valid. Pilih salah satu lamaran dari daftar.')}", status_code=303
             )
         job_id = app.state.jobs.submit(
             "interview",
@@ -2449,7 +2449,7 @@ def create_app(
                 f"/outcome?message={quote(str(exc)[:300])}", status_code=303
             )
         return RedirectResponse(
-            f"/outcome?message={quote('Tracker diperbarui')}", status_code=303
+            f"/outcome?message={quote('Tracker diperbarui.')}", status_code=303
         )
 
     @app.get("/report", response_class=HTMLResponse)
@@ -2506,7 +2506,7 @@ def create_app(
         result = pipeline.run_report(ctx)
         if result.returncode == 0:
             return RedirectResponse("/report/view", status_code=303)
-        message = (result.stderr or result.stdout or "report gagal")[:500]
+        message = (result.stderr or result.stdout or "Pembuatan laporan gagal. Periksa data tracker Anda lalu coba lagi.")[:500]
         return RedirectResponse(
             f"/report?error={quote(message)}", status_code=303
         )
@@ -2788,7 +2788,7 @@ def create_app(
         url = url.strip()
         if not url.startswith(("http://", "https://")):
             return RedirectResponse(
-                "/apply?error=URL+posting+harus+http%28s%29", status_code=303
+                f"/apply?error={quote('URL lowongan harus diawali http:// atau https://. Periksa kembali tautan yang Anda masukkan.')}", status_code=303
             )
         uid = _current_user_id(request)
         ctx = _ctx(request)

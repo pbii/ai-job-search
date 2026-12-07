@@ -288,7 +288,7 @@
     </table>
   </div>
   {% else %}
-  <p class="source-note">Belum ada token extension aktif.</p>
+  <p class="empty">Belum ada token extension aktif. Buat token baru di atas untuk menghubungkan extension browser.</p>
   {% endif %}
 </section>
 
@@ -338,7 +338,7 @@
 
     <hr>
     <div class="card-head">
-      <h3>Sinkronisasi Data Lamaran (Read-Only)</h3>
+      <h3>Sinkronisasi data lamaran (hanya baca)</h3>
       <span class="badge" data-status="{% if notion_connection.last_sync_status == 'ok' %}configured{% elif notion_connection.last_sync_status == 'error' %}rejected{% else %}tidak{% endif %}">
         {% if notion_connection.last_sync_status == 'ok' %}berhasil{% elif notion_connection.last_sync_status == 'error' %}gagal{% else %}belum pernah{% endif %}
       </span>
@@ -350,7 +350,7 @@
       {% include "_csrf.html" %}
       <input type="hidden" name="database_id" value="{{ notion_connection.database_id }}">
       <div class="form-actions">
-        <button class="button" type="submit" data-busy-label="Menyinkronkan…">Sinkronkan Data Lamaran Sekarang (Dummy)</button>
+        <button class="button" type="submit" data-busy-label="Menyinkronkan…">Sinkronkan data lamaran (Dummy)</button>
       </div>
     </form>
   {% else %}

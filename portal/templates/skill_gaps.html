@@ -30,14 +30,14 @@
     </div>
   </form>
   {% else %}
-  <p class="empty">Belum ada lowongan atau lamaran pada akun Anda.</p>
+  <p class="empty">Belum ada lowongan atau lamaran pada akun Anda. Jalankan Scrape atau catat lamaran terlebih dahulu.</p>
   {% endif %}
 </section>
 
 {% if saved_analyses %}
 <section class="section card">
   <div class="card-head">
-    <h2>Riwayat Analisis Tersimpan</h2>
+    <h2>Riwayat analisis tersimpan</h2>
     <span class="card-meta">{{ saved_analyses|length }} lowongan</span>
   </div>
   <ul class="attention-list">
@@ -94,7 +94,7 @@
   </div>
 
   <section class="section">
-    <h3>Daftar Celah per Skill</h3>
+    <h3>Daftar celah per skill</h3>
     {% if active_analysis.gaps %}
     <div class="table-wrap">
       <table>
@@ -169,7 +169,7 @@
       <form class="table-action-form" method="post" action="/skill-gaps/{{ active_analysis.gap_key }}/plan">
         {% include "_csrf.html" %}
         <button class="button" type="submit" data-busy-label="Menyusun rekomendasi…">
-          {% if active_plan %}Perbarui Rekomendasi Belajar{% else %}Buat Rekomendasi Belajar{% endif %}
+          {% if active_plan %}Perbarui rekomendasi belajar{% else %}Buat rekomendasi belajar{% endif %}
         </button>
       </form>
       {% endif %}

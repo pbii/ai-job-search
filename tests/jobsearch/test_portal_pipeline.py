@@ -278,7 +278,7 @@ class PortalPipelineTest(unittest.TestCase):
         self.assertEqual(state["seen"][key]["rank_score"], 78)
         page = self.client.get("/rank")
         self.assertIn("78", page.text)
-        self.assertIn("Shortlisted", page.text)
+        self.assertIn("Shortlist", page.text)
 
     def test_apply_job_creates_files_and_tracker(self):
         def fake_fetch(agent, target_url, out_path):

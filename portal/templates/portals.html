@@ -9,7 +9,7 @@
   <form class="form" method="post" action="/portals">
     {% include "_csrf.html" %}
     <div class="field field--wide">
-      <label for="url">Alamat halaman portal <span class="field-flag">wajib</span></label>
+      <label for="url">URL halaman portal <span class="field-flag">wajib</span></label>
       <input id="url" name="url" type="url" placeholder="https://portal.example/search" required aria-describedby="url-help">
       <p class="field-help" id="url-help">Tempel URL halaman pencarian portal.</p>
     </div>
@@ -23,13 +23,13 @@
 
 <section class="section card">
   <div class="card-head">
-    <h2>Adapter Sumber Lowongan ({{ plan.name if plan else 'Aktif' }})</h2>
+    <h2>Adapter sumber lowongan ({{ plan.name if plan else 'Aktif' }})</h2>
     <span class="card-meta">{{ adapters|selectattr('allowed_for_plan')|list|length }}/{{ adapters|length }} sumber terbuka</span>
   </div>
   {% if adapters %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Adapter</th><th>Tier</th><th>Status Paket</th><th>Catatan ToS</th></tr></thead>
+      <thead><tr><th>Adapter</th><th>Tingkat</th><th>Status paket</th><th>Catatan ToS</th></tr></thead>
       <tbody>
       {% for item in adapters %}
         <tr>
@@ -74,7 +74,7 @@
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada portal.</p>
+  <p class="empty">Belum ada portal terpasang. Tambahkan URL halaman pencarian portal melalui formulir di atas.</p>
   {% endif %}
 </section>
 {% endblock %}
