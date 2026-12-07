@@ -1,7 +1,7 @@
 # Panduan & Inventarisasi Microcopy Portal
 
 Dokumen ini menetapkan standar microcopy dan hierarki tipografi untuk seluruh
-antarmuka web Job Search Portal (`portal/templates/*.html` dan pesan tampilan di
+antarmuka web `lamarin.ai` (`portal/templates/*.html` dan pesan tampilan di
 `portal/*.py`). Setiap perubahan atau penambahan fitur baru wajib mengikuti
 panduan ini.
 
@@ -14,11 +14,12 @@ panduan ini.
    penjelasan, label bantuan, pesan error, dan FAQ). Hindari campuran "kamu"
    atau kata ganti orang pertama kecuali pada tautan menu yang dikunci
    kontrak uji (`Profil saya`).
-3. **Kapitalisasi:** Gunakan **sentence case** untuk judul bagian, label field,
+3. **Kapitalisasi & Nama Brand:** Gunakan **sentence case** untuk judul bagian, label field,
    opsi pilihan, placeholder, dan teks tombol. Huruf kapital hanya dipakai di
-   awal kalimat, nama diri, merek/produk (`Notion`, `GitHub`, `Gmail`,
-   `Job Search Portal`), serta singkatan baku (`CV`, `PDF`, `URL`, `HTML`,
-   `LLM`, `SERP`, `API`, `ATS`, `STAR`, `ToS`, `CSRF`).
+   awal kalimat, nama diri, merek/produk (`Notion`, `GitHub`, `Gmail`),
+   serta singkatan baku (`CV`, `PDF`, `URL`, `HTML`, `LLM`, `SERP`, `API`, `ATS`,
+   `STAR`, `ToS`, `CSRF`). Penulisan nama brand produk selalu **`lamarin.ai`**
+   (huruf kecil semua, dengan `.ai`, tanpa variasi lain).
 4. **Tanda baca:**
    - Kalimat lengkap (bantuan field, alert, empty state, catatan penjelasan)
      diakhiri titik (`.`).

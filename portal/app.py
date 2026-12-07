@@ -202,7 +202,7 @@ def create_app(
     saas_db.ensure_owner(root_value, password=password_value)
 
     app = FastAPI(
-        title="Job Search Portal",
+        title="lamarin.ai",
         docs_url=None,
         redoc_url=None,
         lifespan=lifespan,

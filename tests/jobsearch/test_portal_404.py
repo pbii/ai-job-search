@@ -57,7 +57,8 @@ class PortalNotFoundTest(unittest.TestCase):
     def assert_not_found_page(self, response):
         self.assertEqual(response.status_code, 404)
         self.assertIn("text/html", response.headers["content-type"])
-        self.assertIn("Job Search", response.text)
+        self.assertIn("lamarin.ai", response.text)
+        self.assertNotIn("Job Search", response.text)
         self.assertIn("Halaman Tidak Ditemukan", response.text)
         self.assertIn(
             "Halaman yang Anda cari mungkin sudah dihapus, namanya diubah, "

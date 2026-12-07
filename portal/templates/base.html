@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Job Search Portal{% endblock %}</title>
+  <title>{% block title %}lamarin.ai{% endblock %}</title>
   <link rel="preload" href="{{ url_for('static', path='fonts/plus-jakarta-sans-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
   <script src="{{ url_for('static', path='forms.js') }}" defer></script>
@@ -19,7 +19,7 @@
   {% if authenticated %}
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-head">
-      <a class="sidebar-brand" href="/"><span class="brand-mark" aria-hidden="true"></span><span class="brand-text">Job Search</span></a>
+      <a class="sidebar-brand" href="/"><span class="brand-mark" aria-hidden="true"></span><span class="brand-text">lamarin.ai</span></a>
       <p class="sidebar-caption"><span class="nav-label">Portal pribadi</span></p>
     </div>
     <nav class="sidebar-nav" aria-label="Navigasi utama">
@@ -57,9 +57,9 @@
         <button class="nav-toggle" type="button" data-nav-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Buka navigasi">
           <span></span><span></span><span></span>
         </button>
-        <h1 class="topbar-title">{% block page_title %}Job Search{% endblock %}</h1>
+        <h1 class="topbar-title">{% block page_title %}lamarin.ai{% endblock %}</h1>
         {% else %}
-        <a class="topbar-brand" href="/"><span class="brand-mark" aria-hidden="true"></span>Job Search</a>
+        <a class="topbar-brand" href="/"><span class="brand-mark" aria-hidden="true"></span>lamarin.ai</a>
         {% endif %}
       </div>
       <div class="topbar-actions">
@@ -109,7 +109,7 @@
 
     <footer class="footer">
       <div class="content-inner footer-inner">
-        <p>Job Search Portal · Mode approve-first, tanpa auto-apply.</p>
+        <p>lamarin.ai · Mode approve-first, tanpa auto-apply.</p>
         <nav class="footer-links" aria-label="Tautan footer">
           {% if authenticated %}
           <a href="/dashboard">Dashboard</a>

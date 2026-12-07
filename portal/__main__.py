@@ -11,7 +11,7 @@ from .server import PortalError, serve
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m portal",
-        description="Jalankan portal web Job Search lokal.",
+        description="Jalankan portal web lamarin.ai lokal.",
     )
     parser.add_argument("--host", help="host default dari JOBSEARCH_PORTAL_HOST")
     parser.add_argument("--port", type=int, help="port default dari JOBSEARCH_PORTAL_PORT")

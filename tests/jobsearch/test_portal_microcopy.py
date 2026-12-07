@@ -6,14 +6,17 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 try:
     from fastapi.testclient import TestClient
+    from portal import notifier
     from portal.app import create_app
 
     PORTAL_READY = True
 except ModuleNotFoundError:  # pragma: no cover
     TestClient = None  # type: ignore[assignment]
+    notifier = None  # type: ignore[assignment]
     create_app = None  # type: ignore[assignment]
     PORTAL_READY = False
 
@@ -68,6 +71,21 @@ class MicrocopyStaticAuditTest(unittest.TestCase):
         self.assertIn(".card-head h3", css)
         self.assertIn(".field-help", css)
 
+    def test_brand_is_lamarin_ai_and_no_job_search_in_templates_or_emails(self):
+        for path in sorted((REPO_ROOT / "portal" / "templates").glob("*.html")):
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn(
+                "Job Search",
+                text,
+                f"Old brand string 'Job Search' remains in {path.name}",
+            )
+            if "{% block title %}" in text or "<title>" in text:
+                self.assertIn("lamarin.ai", text, f"Missing brand lamarin.ai in {path.name}")
+
+        notifier_text = (REPO_ROOT / "portal" / "notifier.py").read_text(encoding="utf-8")
+        self.assertNotIn("Job Search", notifier_text)
+        self.assertIn("[lamarin.ai]", notifier_text)
+
 
 @unittest.skipUnless(
     PORTAL_READY,
@@ -120,3 +138,51 @@ class PortalMicrocopyRenderTest(unittest.TestCase):
         self.assertEqual(err_res.status_code, 303)
         portals_err = self.client.get(err_res.headers["location"]).text
         self.assertIn("URL portal wajib diisi. Tempel URL halaman pencarian portal terlebih dahulu.", portals_err)
+
+    def test_brand_renders_lamarin_ai_across_surfaces_and_email_alerts(self):
+        # Public surfaces: landing page, pricing, login, register, 404
+        for path in ("/", "/pricing", "/login", "/register", "/halaman-tidak-ada"):
+            res = self.client.get(path)
+            self.assertIn("lamarin.ai", res.text, path)
+            self.assertNotIn("Job Search", res.text, path)
+
+        # Authenticated surfaces: sidebar, topbar, footer, page titles
+        csrf = csrf_token(self.client, "/login")
+        self.assertEqual(
+            post_csrf(
+                self.client,
+                "/login",
+                csrf,
+                {"email": "", "password": OWNER_PASSWORD},
+                follow_redirects=False,
+            ).status_code,
+            303,
+        )
+        for path in ("/dashboard", "/settings", "/apply", "/report"):
+            html = self.client.get(path).text
+            self.assertIn("lamarin.ai", html, path)
+            self.assertNotIn("Job Search", html, path)
+
+        # Email notifications use [lamarin.ai] subject & body
+        captured: list[tuple[str, str]] = []
+        with mock.patch.object(
+            notifier,
+            "_dispatch",
+            side_effect=lambda *args, **kwargs: captured.append((kwargs["subject"], kwargs["body"])) or {"sent": True},
+        ):
+            notifier.notify_new_jobs(
+                self.root,
+                self.config,
+                new_count=1,
+                new_jobs=[{"title": "Backend Engineer", "company": "Example Org"}],
+                finished_at="2026-12-08T00:00:00Z",
+            )
+            notifier.notify_draft_ready(
+                self.root,
+                self.config,
+                {"id": "draft-1", "company": "Example Org", "role": "Backend Engineer", "status": "drafted"},
+            )
+        self.assertEqual(len(captured), 2)
+        for subject, body in captured:
+            self.assertTrue(subject.startswith("[lamarin.ai]"))
+            self.assertNotIn("Job Search", subject + body)

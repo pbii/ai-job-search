@@ -246,7 +246,7 @@ def notify_new_jobs(
         return {"sent": False, "reason": "no_new_jobs"}
     base = resolve_portal_url(portal_url)
     event_key = f"scrape_new:{finished_at}"
-    subject = f"[Job Search] {new_count} lowongan baru ditemukan"
+    subject = f"[lamarin.ai] {new_count} lowongan baru ditemukan"
 
     lines = [
         f"Scrape terjadwal selesai dan menemukan {new_count} lowongan baru.",
@@ -301,7 +301,7 @@ def notify_draft_ready(
     base = resolve_portal_url(portal_url)
     review_url = f"{base}/apply#review-{app_id}"
     event_key = f"draft_ready:{app_id}:{stamp}"
-    subject = f"[Job Search] Draf siap direview: {role} — {company}"
+    subject = f"[lamarin.ai] Draf siap direview: {role} — {company}"
     fit_rating = draft.get("fit_rating")
 
     lines = [
@@ -316,7 +316,7 @@ def notify_draft_ready(
         [
             f"Tautan review: {review_url}",
             "",
-            "Portal tidak pernah mengirim lamaran secara otomatis. Setujui draf di portal lalu kirim secara manual.",
+            "lamarin.ai tidak pernah mengirim lamaran secara otomatis. Setujui draf di lamarin.ai lalu kirim secara manual.",
         ]
     )
     return _dispatch(
@@ -348,7 +348,7 @@ def notify_scrape_error(
     base = resolve_portal_url(portal_url)
     event_key = f"scrape_error:{finished_at}:{status}"
     status_text = "terkena rate limit" if status == "rate_limited" else "gagal"
-    subject = f"[Job Search] Scrape {status_text}"
+    subject = f"[lamarin.ai] Scrape {status_text}"
     lines = [
         f"Penjadwal scrape berakhir dengan status: {status}.",
         f"Ringkasan: {_clean_text(summary or 'Terjadi kesalahan saat scrape.')}",
@@ -385,7 +385,7 @@ def notify_gmail_proposals(
     event_key = f"gmail_proposals:{digest}"
     base = resolve_portal_url(portal_url)
     review_url = f"{base}/integrations#gmail-proposals"
-    subject = f"[Job Search] {len(items)} proposal Gmail Sync menunggu review"
+    subject = f"[lamarin.ai] {len(items)} proposal Gmail Sync menunggu review"
 
     lines = [
         f"Gmail Sync menemukan {len(items)} usulan pembaruan status yang menunggu persetujuan Anda.",
