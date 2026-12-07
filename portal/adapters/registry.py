@@ -183,7 +183,7 @@ def run_multi_portal_scrape(
     criteria = (
         saas_db.get_criteria(store_root, user_id)
         if saas_db.get_user(store_root, user_id) is not None
-        else dict(saas_db.DEFAULT_CRITERIA_PRESET)
+        else dict(saas_db.EMPTY_CRITERIA)
     )
     roles = criteria.get("roles") or ["Software Engineer"]
     skills = criteria.get("skills") or []

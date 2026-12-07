@@ -607,6 +607,10 @@ def create_app(
                 "user": user,
                 "profile": prof,
                 "criteria": crit,
+                "criteria_presets": [
+                    {"key": key, **preset}
+                    for key, preset in saas_db.CRITERIA_PRESETS.items()
+                ],
                 "data_summary": summary,
                 "documents": docs,
                 "experience_json": json.dumps(prof["experience"], indent=2, ensure_ascii=False),
@@ -669,6 +673,25 @@ def create_app(
         msg = f"Profil diperbarui (versi v{updated['version']})."
         return RedirectResponse(f"/profile?message={quote(msg)}", status_code=303)
 
+    @app.post("/profile/criteria/preset")
+    def profile_criteria_preset_form(
+        request: Request,
+        preset_key: str = Form(""),
+    ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        cleaned_key = preset_key.strip()
+        if not cleaned_key:
+            msg = "Tidak ada preset dipilih; kriteria tetap seperti semula."
+            return RedirectResponse(f"/profile?message={quote(msg)}#kriteria", status_code=303)
+        try:
+            updated = saas_db.apply_criteria_preset(
+                app.state.root, uid, cleaned_key
+            )
+        except ValueError as exc:
+            return RedirectResponse(f"/profile?error={quote(str(exc))}#kriteria", status_code=303)
+        msg = f"Preset '{updated['preset_name']}' diterapkan untuk scrape berikutnya."
+        return RedirectResponse(f"/profile?message={quote(msg)}#kriteria", status_code=303)
+
     @app.post("/profile/criteria")
     def profile_criteria_form(
         request: Request,
@@ -677,9 +700,9 @@ def create_app(
         skills: str = Form(""),
         locations: str = Form(""),
         min_salary: str = Form(""),
-        experience_level: str = Form("junior/mid"),
-        employment_type: str = Form("full-time"),
-        remote_only: str = Form("true"),
+        experience_level: str = Form(""),
+        employment_type: str = Form(""),
+        remote_only: str = Form("false"),
         fresh_days: str = Form("14"),
     ) -> RedirectResponse:
         uid = _current_user_id(request)

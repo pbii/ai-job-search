@@ -89,14 +89,30 @@
 <section class="section card" id="kriteria">
   <div class="card-head">
     <h2>Kriteria pencarian lowongan</h2>
-    <span class="badge" data-status="active">{{ criteria.preset_name }}</span>
+    <span class="badge" data-status="active">{{ criteria.preset_name or 'Belum diatur (kosong)' }}</span>
   </div>
   <p class="source-note">Perubahan kriteria hanya berlaku untuk proses scrape berikutnya dan tidak mengubah hasil scrape yang sudah tersimpan.</p>
+  <form class="form" method="post" action="/profile/criteria/preset">
+    {% include "_csrf.html" %}
+    <div class="field field--wide">
+      <label for="crit-preset-choice">Pilih preset kriteria (opsional)</label>
+      <select id="crit-preset-choice" name="preset_key">
+        <option value="" selected>-- Lewati / atur manual --</option>
+        {% for preset in criteria_presets %}
+        <option value="{{ preset.key }}">{{ preset.preset_name }}</option>
+        {% endfor %}
+      </select>
+      <p class="field-help">Preset bersifat opsional dan tidak pernah diterapkan otomatis. Lewati bila ingin mengisi kriteria sendiri atau membiarkannya kosong.</p>
+    </div>
+    <div class="form-actions">
+      <button class="button button--secondary" type="submit" data-busy-label="Menerapkan…">Terapkan preset</button>
+    </div>
+  </form>
   <form class="form" method="post" action="/profile/criteria">
     {% include "_csrf.html" %}
     <div class="field field--wide">
-      <label for="crit-preset">Nama preset</label>
-      <input id="crit-preset" name="preset_name" value="{{ criteria.preset_name }}">
+      <label for="crit-preset">Nama kriteria / preset</label>
+      <input id="crit-preset" name="preset_name" value="{{ criteria.preset_name }}" placeholder="Mis. Custom (opsional)">
     </div>
     <div class="field-grid">
       <div class="field">
@@ -110,7 +126,7 @@
     </div>
     <div class="field-grid">
       <div class="field">
-        <label for="crit-locations">Lokasi / negara ASEAN (pisahkan dengan koma)</label>
+        <label for="crit-locations">Lokasi target (pisahkan dengan koma)</label>
         <input id="crit-locations" name="locations" value="{{ criteria.locations | join(', ') }}">
       </div>
       <div class="field">
@@ -122,6 +138,7 @@
       <div class="field">
         <label for="crit-level">Level</label>
         <select id="crit-level" name="experience_level">
+          <option value="" {% if not criteria.experience_level %}selected{% endif %}>-- Belum dipilih --</option>
           {% for lvl in ('junior', 'mid', 'junior/mid', 'senior') %}
           <option value="{{ lvl }}" {% if criteria.experience_level == lvl %}selected{% endif %}>{{ lvl }}</option>
           {% endfor %}
@@ -130,6 +147,7 @@
       <div class="field">
         <label for="crit-type">Tipe pekerjaan</label>
         <select id="crit-type" name="employment_type">
+          <option value="" {% if not criteria.employment_type %}selected{% endif %}>-- Belum dipilih --</option>
           {% for typ in ('full-time', 'contract', 'both') %}
           <option value="{{ typ }}" {% if criteria.employment_type == typ %}selected{% endif %}>{{ typ }}</option>
           {% endfor %}

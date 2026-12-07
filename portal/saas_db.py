@@ -62,6 +62,22 @@ DEFAULT_CRITERIA_PRESET: dict[str, Any] = {
     "fresh_days": 14,
 }
 
+EMPTY_CRITERIA: dict[str, Any] = {
+    "preset_name": "",
+    "roles": [],
+    "skills": [],
+    "locations": [],
+    "remote_only": False,
+    "min_salary": "",
+    "experience_level": "",
+    "employment_type": "",
+    "fresh_days": 14,
+}
+
+CRITERIA_PRESETS: dict[str, dict[str, Any]] = {
+    "remote_asean_junior_mid": dict(DEFAULT_CRITERIA_PRESET),
+}
+
 VALID_EXPERIENCE_LEVELS = ("junior", "mid", "junior/mid", "senior")
 VALID_EMPLOYMENT_TYPES = ("full-time", "contract", "both")
 
@@ -195,14 +211,14 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
 
         CREATE TABLE IF NOT EXISTS search_criteria (
             user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-            preset_name TEXT NOT NULL DEFAULT 'Remote ASEAN (junior/mid)',
+            preset_name TEXT NOT NULL DEFAULT '',
             roles_json TEXT NOT NULL DEFAULT '[]',
             skills_json TEXT NOT NULL DEFAULT '[]',
             locations_json TEXT NOT NULL DEFAULT '[]',
-            remote_only INTEGER NOT NULL DEFAULT 1,
+            remote_only INTEGER NOT NULL DEFAULT 0,
             min_salary TEXT NOT NULL DEFAULT '',
-            experience_level TEXT NOT NULL DEFAULT 'junior/mid',
-            employment_type TEXT NOT NULL DEFAULT 'full-time',
+            experience_level TEXT NOT NULL DEFAULT '',
+            employment_type TEXT NOT NULL DEFAULT '',
             fresh_days INTEGER NOT NULL DEFAULT 14,
             updated_at TEXT NOT NULL
         );
@@ -646,6 +662,32 @@ def _profile_seed_from_repo(root: Path) -> dict[str, Any]:
     }
 
 
+def _insert_empty_criteria(conn: sqlite3.Connection, user_id: str, now: str) -> None:
+    empty = EMPTY_CRITERIA
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO search_criteria (
+            user_id, preset_name, roles_json, skills_json, locations_json,
+            remote_only, min_salary, experience_level, employment_type,
+            fresh_days, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            user_id,
+            empty["preset_name"],
+            json.dumps(empty["roles"], ensure_ascii=False),
+            json.dumps(empty["skills"], ensure_ascii=False),
+            json.dumps(empty["locations"], ensure_ascii=False),
+            1 if empty["remote_only"] else 0,
+            empty["min_salary"],
+            empty["experience_level"],
+            empty["employment_type"],
+            int(empty["fresh_days"]),
+            now,
+        ),
+    )
+
+
 def _insert_default_criteria(conn: sqlite3.Connection, user_id: str, now: str) -> None:
     preset = DEFAULT_CRITERIA_PRESET
     conn.execute(
@@ -1063,7 +1105,7 @@ def register_user(
             """,
             (user_id, now),
         )
-        _insert_default_criteria(conn, user_id, now)
+        _insert_empty_criteria(conn, user_id, now)
         _insert_default_settings(conn, user_id, now)
         _insert_default_trial_subscription(conn, user_id, now)
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
@@ -1609,15 +1651,13 @@ def get_criteria(root: Path, user_id: str) -> dict[str, Any]:
             "SELECT * FROM search_criteria WHERE user_id = ?", (uid,)
         ).fetchone()
     if row is None:
-        return dict(DEFAULT_CRITERIA_PRESET, user_id=uid, updated_at=None)
+        return dict(EMPTY_CRITERIA, user_id=uid, updated_at=None)
     return {
         "user_id": str(row["user_id"]),
         "preset_name": str(row["preset_name"]),
-        "roles": _json_loads(row["roles_json"], list(DEFAULT_CRITERIA_PRESET["roles"])),
-        "skills": _json_loads(row["skills_json"], list(DEFAULT_CRITERIA_PRESET["skills"])),
-        "locations": _json_loads(
-            row["locations_json"], list(DEFAULT_CRITERIA_PRESET["locations"])
-        ),
+        "roles": _json_loads(row["roles_json"], []),
+        "skills": _json_loads(row["skills_json"], []),
+        "locations": _json_loads(row["locations_json"], []),
         "remote_only": bool(row["remote_only"]),
         "min_salary": str(row["min_salary"]),
         "experience_level": str(row["experience_level"]),
@@ -1625,6 +1665,17 @@ def get_criteria(root: Path, user_id: str) -> dict[str, Any]:
         "fresh_days": int(row["fresh_days"]),
         "updated_at": str(row["updated_at"]),
     }
+
+
+def apply_criteria_preset(
+    root: Path, user_id: str, preset_key: str
+) -> dict[str, Any]:
+    """Explicitly apply an optional named criteria preset for *user_id*."""
+    key = str(preset_key or "").strip()
+    preset = CRITERIA_PRESETS.get(key)
+    if preset is None:
+        raise ValueError("Preset kriteria tidak ditemukan.")
+    return update_criteria(root, user_id, dict(preset))
 
 
 def update_criteria(root: Path, user_id: str, data: dict[str, Any]) -> dict[str, Any]:
@@ -1656,16 +1707,16 @@ def update_criteria(root: Path, user_id: str, data: dict[str, Any]) -> dict[str,
 
     min_salary = str(data.get("min_salary", current["min_salary"]) or "").strip()[:80]
     exp_level = str(
-        data.get("experience_level", current["experience_level"]) or "junior/mid"
+        data.get("experience_level", current["experience_level"]) or ""
     ).strip().lower()
-    if exp_level not in VALID_EXPERIENCE_LEVELS:
+    if exp_level and exp_level not in VALID_EXPERIENCE_LEVELS:
         raise ValueError(
             "Level pengalaman harus salah satu dari: junior, mid, junior/mid, senior."
         )
     emp_type = str(
-        data.get("employment_type", current["employment_type"]) or "full-time"
+        data.get("employment_type", current["employment_type"]) or ""
     ).strip().lower()
-    if emp_type not in VALID_EMPLOYMENT_TYPES:
+    if emp_type and emp_type not in VALID_EMPLOYMENT_TYPES:
         raise ValueError(
             "Tipe pekerjaan harus salah satu dari: full-time, contract, both."
         )

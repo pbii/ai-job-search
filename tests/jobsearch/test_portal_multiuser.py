@@ -266,7 +266,13 @@ class PortalMultiUserIsolationTest(unittest.TestCase):
         self.assertEqual(dup_res.status_code, 400)
         self.assertIn("sudah terdaftar", dup_res.text)
 
-        # New user gets an EMPTY profile (no Budi Santoso) and default Remote ASEAN preset.
+        # Register page must not advertise or apply default criteria presets.
+        reg_html = self._new_client().get("/register").text
+        self.assertNotIn("preset kriteria", reg_html.casefold())
+        self.assertNotIn("Remote ASEAN", reg_html)
+        self.assertIn("kriteria pencarian kosong", reg_html.casefold())
+
+        # New user gets an EMPTY profile (no Budi Santoso) AND EMPTY criteria (no preset).
         siti_me = siti_client.get("/api/me").json()
         self.assertEqual(siti_me["profile"]["name"], "")
         self.assertEqual(siti_me["profile"]["email"], "")
@@ -274,12 +280,51 @@ class PortalMultiUserIsolationTest(unittest.TestCase):
         self.assertNotIn("Budi Santoso", json.dumps(siti_me["profile"]))
 
         crit = siti_me["criteria"]
-        self.assertEqual(crit["preset_name"], "Remote ASEAN (junior/mid)")
-        self.assertTrue(crit["remote_only"])
-        self.assertEqual(crit["experience_level"], "junior/mid")
-        self.assertEqual(crit["employment_type"], "full-time")
-        self.assertEqual(crit["fresh_days"], 14)
-        self.assertIn("Indonesia", crit["locations"])
+        self.assertEqual(crit["preset_name"], "")
+        self.assertEqual(crit["roles"], [])
+        self.assertEqual(crit["skills"], [])
+        self.assertEqual(crit["locations"], [])
+        self.assertFalse(crit["remote_only"])
+        self.assertEqual(crit["experience_level"], "")
+        self.assertEqual(crit["employment_type"], "")
+
+        # Optional preset on /profile is available as an opt-in choice, NOT pre-selected.
+        prof_html = siti_client.get("/profile").text
+        self.assertIn('<option value="" selected>', prof_html)
+        self.assertIn('value="remote_asean_junior_mid"', prof_html)
+
+        # Skipping preset leaves criteria empty.
+        skip_res = post_csrf(
+            siti_client,
+            "/profile/criteria/preset",
+            csrf_token(siti_client, "/profile"),
+            {"preset_key": ""},
+            follow_redirects=False,
+        )
+        self.assertEqual(skip_res.status_code, 303)
+        after_skip = siti_client.get("/api/criteria").json()
+        self.assertEqual(after_skip["preset_name"], "")
+        self.assertEqual(after_skip["roles"], [])
+
+        # Explicitly choosing an optional preset applies it cleanly.
+        apply_res = post_csrf(
+            siti_client,
+            "/profile/criteria/preset",
+            csrf_token(siti_client, "/profile"),
+            {"preset_key": "remote_asean_junior_mid"},
+            follow_redirects=False,
+        )
+        self.assertEqual(apply_res.status_code, 303)
+        after_preset = siti_client.get("/api/criteria").json()
+        self.assertEqual(after_preset["preset_name"], "Remote ASEAN (junior/mid)")
+        self.assertTrue(after_preset["remote_only"])
+        self.assertIn("Indonesia", after_preset["locations"])
+
+        # Existing owner account criteria remain untouched.
+        self.assertEqual(
+            owner_client.get("/api/criteria").json()["preset_name"],
+            "Remote ASEAN (junior/mid)",
+        )
 
         # Logout + login with email & password works.
         siti_client.get("/logout", follow_redirects=False)
