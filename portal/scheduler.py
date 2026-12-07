@@ -89,6 +89,22 @@ def _format_display_time(value: str | None) -> str:
     return f"{local.strftime('%Y-%m-%d %H:%M')} {tz}"
 
 
+def format_relative_time(value: str | None, *, now: datetime | None = None) -> str:
+    """Return a concise relative Indonesian schedule label (e.g. 'dalam ~3 jam')."""
+    parsed = _parse_iso(value)
+    if parsed is None:
+        return "-"
+    ref = now or datetime.now(timezone.utc)
+    diff_sec = (parsed - ref).total_seconds()
+    if diff_sec <= 60:
+        return "sebentar lagi"
+    diff_min = round(diff_sec / 60)
+    if diff_min < 60:
+        return f"dalam ~{diff_min} menit"
+    diff_hours = max(1, round(diff_sec / 3600))
+    return f"dalam ~{diff_hours} jam"
+
+
 def _seen_snapshot(root: Path) -> dict[str, dict[str, Any]]:
     try:
         _, seen = workflow_state.load_state(Path(root))
@@ -643,6 +659,25 @@ class ScrapeScheduler:
         else:
             last_result_display = snapshot.get("last_summary") or "-"
 
+        status_labels = {
+            "done": "selesai",
+            "error": "gagal",
+            "rate_limited": "rate-limit",
+            "running": "berjalan",
+            "idle": "belum pernah" if last_run_at is None else "siap",
+        }
+        last_status_label = status_labels.get(str(last_status or "idle"), str(last_status or "idle"))
+        next_run_abs = (
+            "Dihentikan"
+            if not enabled
+            else (_format_display_time(next_run_at) if next_run_at else "-")
+        )
+        next_run_rel = (
+            "Dihentikan"
+            if not enabled
+            else format_relative_time(next_run_at, now=now)
+        )
+
         snapshot.update(
             {
                 "running": running,
@@ -650,14 +685,12 @@ class ScrapeScheduler:
                 "last_job_id": last_job_id,
                 "badge_status": badge_status,
                 "badge_label": badge_label,
+                "last_status_label": last_status_label,
                 "last_run_display": (
                     _format_display_time(last_run_at) if last_run_at else "Belum pernah"
                 ),
-                "next_run_display": (
-                    "Dihentikan"
-                    if not enabled
-                    else (_format_display_time(next_run_at) if next_run_at else "-")
-                ),
+                "next_run_display": next_run_abs,
+                "next_run_relative": next_run_rel,
                 "last_result_display": last_result_display,
                 "min_interval_hours": MIN_SCRAPE_INTERVAL_HOURS,
                 "max_interval_hours": MAX_SCRAPE_INTERVAL_HOURS,

@@ -354,7 +354,9 @@ class PortalMultiUserIsolationTest(unittest.TestCase):
         siti_dash = siti_client.get("/dashboard").text
         self.assertNotIn("Acme Owner Corp", siti_dash)
         self.assertNotIn("Budi Santoso", siti_dash)
-        self.assertIn("Tidak ada draf yang menunggu persetujuan. Buka halaman Rank atau Apply untuk menyiapkan lamaran baru.", siti_dash)
+        self.assertIn("Belum ada draf lamaran yang menunggu persetujuan.", siti_dash)
+        self.assertIn('href="/rank">Buka Rank</a>', siti_dash)
+        self.assertIn('href="/apply">Buka Apply</a>', siti_dash)
         self.assertIn("Proposal Gmail Sync menunggu: <strong>0</strong>", siti_dash)
 
         self.assertEqual(siti_client.get("/api/applications").json()["applications"], [])

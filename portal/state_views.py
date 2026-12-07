@@ -94,11 +94,14 @@ def _format_activity_time(raw: str | None) -> str:
 def _default_scrape_status() -> dict[str, Any]:
     return {
         "enabled": True,
+        "interval_hours": 3,
         "badge_status": "active",
         "badge_label": "aktif",
         "last_status": "idle",
+        "last_status_label": "belum pernah",
         "last_run_display": "Belum pernah",
         "next_run_display": "-",
+        "next_run_relative": "dalam ~3 jam",
         "last_result_display": "Belum ada hasil",
         "last_new_count": None,
         "last_run_at": None,
@@ -388,16 +391,22 @@ def dashboard(
                 "title": "Proposal Gmail Sync menunggu review",
                 "detail": f"{gmail_pending} pembaruan status dari Gmail belum disetujui",
                 "badge_status": "drafted",
-                "badge_label": f"{gmail_pending} menunggu",
+                "badge_label": "perlu tinjau",
                 "href": "/integrations#gmail-proposals",
-                "action_label": "Review proposal",
+                "action_label": "Tinjau proposal",
             },
         )
     recent_activity = _recent_activity(scrape_status, approval_items, rows)
 
     billing_summary = None
+    profile_done = False
+    criteria_done = False
     if saas_db.db_path(store_root).is_file() and saas_db.get_user(store_root, user_id) is not None:
         billing_summary = billing.get_billing_summary(store_root, user_id)
+        prof = saas_db.get_profile(store_root, user_id)
+        crit = saas_db.get_criteria(store_root, user_id)
+        profile_done = bool(str(prof.get("name") or "").strip() and (prof.get("skills") or []))
+        criteria_done = bool(crit.get("roles") or crit.get("skills") or crit.get("locations"))
         if billing_summary["quota"]["quota_exhausted"]:
             attention_items.insert(
                 0,
@@ -406,11 +415,61 @@ def dashboard(
                     "title": "Kuota lamaran bulanan habis",
                     "detail": billing_summary["quota"]["quota_banner"],
                     "badge_status": "rejected",
-                    "badge_label": f"{billing_summary['quota']['applications_used']}/{billing_summary['quota']['applications_limit']}",
+                    "badge_label": "kuota penuh",
                     "href": "/billing",
-                    "action_label": "Upgrade / Lihat kuota",
+                    "action_label": "Kelola kuota",
                 },
             )
+
+    scrape_done = bool(scrape_status.get("last_run_at")) or len(seen) > 0
+    if len(approval_queue) > 0:
+        next_action = {
+            "label": "Tinjau antrean persetujuan",
+            "href": "/apply?status=drafted",
+            "description": "Ada draf lamaran yang siap Anda periksa dan setujui sebelum dikirim manual.",
+            "badge": f"{len(approval_queue)} menunggu",
+        }
+    elif not scrape_status.get("last_run_at") and len(seen) == 0:
+        next_action = {
+            "label": "Cari lowongan",
+            "href": "/scrape",
+            "description": "Jalankan pencarian lowongan pertama untuk mengumpulkan kandidat yang cocok.",
+            "badge": "Belum scrape",
+        }
+    elif counts["new"] > 0 and counts["ranked"] == 0:
+        next_action = {
+            "label": "Nilai lowongan",
+            "href": "/rank",
+            "description": "Hitung skor kecocokan lowongan hasil pemindaian dengan profil Anda.",
+            "badge": f"{counts['new']} baru",
+        }
+    else:
+        next_action = {
+            "label": "Siapkan lamaran",
+            "href": "/apply",
+            "description": "Pilih lowongan yang sudah dinilai untuk menyusun draf CV dan cover letter.",
+            "badge": "Siap dilamar",
+        }
+
+    is_new_account = (
+        not scrape_done
+        and len(recent_activity) == 0
+        and len(approval_items) == 0
+        and len(rows) == 0
+    )
+    setup_checklist = {
+        "visible": is_new_account,
+        "steps": [
+            {"label": "Lengkapi profil", "href": "/profile", "done": profile_done},
+            {"label": "Atur kriteria", "href": "/profile#kriteria", "done": criteria_done},
+            {"label": "Cari lowongan", "href": "/scrape", "done": scrape_done},
+            {
+                "label": "Tinjau & setujui",
+                "href": "/apply",
+                "done": counts["approved"] > 0 or counts["applied"] > 0,
+            },
+        ],
+    }
 
     return {
         "counts": counts,
@@ -422,6 +481,8 @@ def dashboard(
         "gmail_pending_count": gmail_pending,
         "gmail_conflicts_count": gmail_conflicts,
         "billing": billing_summary,
+        "next_action": next_action,
+        "setup_checklist": setup_checklist,
     }
 
 
