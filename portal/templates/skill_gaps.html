@@ -158,6 +158,87 @@
     <p class="empty">Belum ada skill profil yang cocok dengan syarat tertulis di lowongan ini.</p>
     {% endif %}
   </section>
+
+  <section class="section" id="rencana-belajar">
+    <div class="card-head">
+      <div>
+        <h3>Rekomendasi Belajar per Celah (Prioritas Kritis &rarr; Sedang &rarr; Ringan)</h3>
+        <p class="card-meta">Memakai daftar celah 4.2a; status belajar tidak mengubah hasil analisis celah.</p>
+      </div>
+      {% if active_analysis.gaps %}
+      <form class="table-action-form" method="post" action="/skill-gaps/{{ active_analysis.gap_key }}/plan">
+        {% include "_csrf.html" %}
+        <button class="button" type="submit" data-busy-label="Menyusun rekomendasi…">
+          {% if active_plan %}Perbarui Rekomendasi Belajar{% else %}Buat Rekomendasi Belajar{% endif %}
+        </button>
+      </form>
+      {% endif %}
+    </div>
+
+    {% if not active_analysis.gaps %}
+      <p class="empty">Tidak ada celah skill yang perlu dipelajari untuk lowongan ini.</p>
+    {% elif active_plan and active_plan['items'] %}
+      <p class="source-note">
+        Progres belajar:
+        <strong>{{ active_plan.progress_counts.selesai or 0 }}</strong> selesai ·
+        <strong>{{ active_plan.progress_counts.sedang_dipelajari or 0 }}</strong> sedang dipelajari ·
+        <strong>{{ active_plan.progress_counts.belum_mulai or 0 }}</strong> belum mulai
+        (Sumber: {{ active_plan.plan_source }}).
+      </p>
+      <div class="review-list">
+        {% for item in active_plan['items'] %}
+        <article class="review-card" data-skill-key="{{ item.skill_key }}">
+          <div class="review-head">
+            <div>
+              <h4>#{{ item.priority_order }} {{ item.skill }}</h4>
+              <p class="card-meta">
+                Keparahan: <strong>{{ item.severity }}</strong> · Kepentingan: {{ item.importance }} · Level profil: {{ item.candidate_level }}
+              </p>
+            </div>
+            <div class="attention-item-actions">
+              <span class="badge" data-status="{% if item.severity == 'kritis' %}rejected{% elif item.severity == 'sedang' %}medium{% else %}idle{% endif %}">{{ item.severity }}</span>
+              <span class="badge" data-status="{% if item.progress_status == 'selesai' %}approved{% elif item.progress_status == 'sedang_dipelajari' %}drafted{% else %}idle{% endif %}">{{ item.progress_label }}</span>
+            </div>
+          </div>
+
+          {% if item.dependency_note %}
+          <p class="alert alert--info">{{ item.dependency_note }}</p>
+          {% endif %}
+
+          <p><strong>Topik spesifik &amp; urutan belajar:</strong></p>
+          <ol class="review-decisions">
+            {% for step in item.learning_sequence %}
+            <li>{{ step }}</li>
+            {% endfor %}
+          </ol>
+
+          <p><strong>Estimasi usaha:</strong> {{ item.effort_estimate }}</p>
+          <p><strong>Jenis sumber yang disarankan (tanpa tautan tebakan):</strong> {{ item.resource_types|join('; ') }}</p>
+
+          <form class="form" method="post" action="/skill-gaps/{{ active_analysis.gap_key }}/progress">
+            {% include "_csrf.html" %}
+            <input type="hidden" name="skill_key" value="{{ item.skill_key }}">
+            <div class="field-grid">
+              <div class="field">
+                <label for="status-{{ item.skill_key }}">Status belajar</label>
+                <select id="status-{{ item.skill_key }}" name="status">
+                  <option value="belum_mulai"{% if item.progress_status == 'belum_mulai' %} selected{% endif %}>Belum mulai</option>
+                  <option value="sedang_dipelajari"{% if item.progress_status == 'sedang_dipelajari' %} selected{% endif %}>Sedang dipelajari</option>
+                  <option value="selesai"{% if item.progress_status == 'selesai' %} selected{% endif %}>Selesai</option>
+                </select>
+              </div>
+              <div class="field form-actions">
+                <button class="button button--secondary" type="submit">Simpan status</button>
+              </div>
+            </div>
+          </form>
+        </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="empty">Klik "Buat Rekomendasi Belajar" di atas untuk menyusun topik dan urutan belajar dari daftar celah 4.2a.</p>
+    {% endif %}
+  </section>
 </section>
 {% endif %}
 {% endblock %}

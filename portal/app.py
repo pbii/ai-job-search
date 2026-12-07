@@ -48,6 +48,7 @@ from . import (
     tenants,
     tokens,
     upskill_gap,
+    upskill_plan,
 )
 from .csrf import CSRFMiddleware
 from .errors import PortalPasswordError, UnsafePathError
@@ -1822,6 +1823,16 @@ def create_app(
         else:
             active_analysis = saved_analyses[0] if saved_analyses else None
 
+        active_plan = None
+        progress_map: dict = {}
+        if active_analysis is not None:
+            active_plan = upskill_plan.merge_plan_with_progress(
+                app.state.root, uid, active_analysis["gap_key"]
+            )
+            progress_map = saas_db.list_skill_gap_progress(
+                app.state.root, uid, active_analysis["gap_key"]
+            )
+
         return render(
             request,
             "skill_gaps.html",
@@ -1829,6 +1840,9 @@ def create_app(
                 "jobs": jobs,
                 "saved_analyses": saved_analyses,
                 "active_analysis": active_analysis,
+                "active_plan": active_plan,
+                "progress_map": progress_map,
+                "progress_labels": upskill_plan.PROGRESS_STATUS_LABELS,
                 "requested_gap": gap.strip() if gap else "",
                 "selected_gap_key": target_key or (active_analysis["gap_key"] if active_analysis else ""),
                 "message": message,
@@ -1930,6 +1944,97 @@ def create_app(
                 posting_text_override=str(payload.get("posting_text") or ""),
                 config_path=app.state.config_path,
             )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/skill-gaps/{gap_key}/plan")
+    def skill_gaps_plan_form(request: Request, gap_key: str) -> RedirectResponse:
+        uid = _current_user_id(request)
+        try:
+            upskill_plan.generate_learning_plan(
+                app.state.root,
+                uid,
+                gap_key=gap_key,
+                config_path=app.state.config_path,
+            )
+        except LookupError as exc:
+            return RedirectResponse(
+                f"/skill-gaps?error={quote(str(exc))}", status_code=303
+            )
+        return RedirectResponse(
+            f"/skill-gaps?gap={quote(gap_key)}&message={quote('Rekomendasi belajar per celah dibuat.')}#rencana-belajar",
+            status_code=303,
+        )
+
+    @app.post("/skill-gaps/{gap_key}/progress")
+    def skill_gaps_progress_form(
+        request: Request,
+        gap_key: str,
+        skill_key: str = Form(""),
+        status: str = Form("belum_mulai"),
+    ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        try:
+            upskill_plan.update_gap_progress(
+                app.state.root,
+                uid,
+                gap_key=gap_key,
+                skill_key=skill_key,
+                status=status,
+            )
+        except (LookupError, ValueError) as exc:
+            return RedirectResponse(
+                f"/skill-gaps?gap={quote(gap_key)}&error={quote(str(exc))}#rencana-belajar",
+                status_code=303,
+            )
+        return RedirectResponse(
+            f"/skill-gaps?gap={quote(gap_key)}&message={quote('Status belajar diperbarui.')}#rencana-belajar",
+            status_code=303,
+        )
+
+    @app.get("/api/skill-gaps/{gap_key}/plan")
+    def api_skill_gap_plan_get(request: Request, gap_key: str) -> dict:
+        uid = _current_user_id(request)
+        analysis = saas_db.get_skill_gap_analysis(app.state.root, uid, gap_key)
+        if analysis is None:
+            raise HTTPException(status_code=404, detail="Analisis celah skill tidak ditemukan.")
+        plan = upskill_plan.merge_plan_with_progress(app.state.root, uid, gap_key)
+        if plan is None:
+            raise HTTPException(status_code=404, detail="Rekomendasi belajar belum dibuat.")
+        return plan
+
+    @app.post("/api/skill-gaps/{gap_key}/plan")
+    def api_skill_gap_plan_generate(request: Request, gap_key: str) -> dict:
+        uid = _current_user_id(request)
+        try:
+            return upskill_plan.generate_learning_plan(
+                app.state.root,
+                uid,
+                gap_key=gap_key,
+                config_path=app.state.config_path,
+            )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/skill-gaps/{gap_key}/progress")
+    async def api_skill_gap_progress_update(request: Request, gap_key: str) -> dict:
+        uid = _current_user_id(request)
+        try:
+            payload = await request.json()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+        try:
+            return upskill_plan.update_gap_progress(
+                app.state.root,
+                uid,
+                gap_key=gap_key,
+                skill_key=str(payload.get("skill_key") or ""),
+                status=str(payload.get("status") or ""),
+            )
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 

@@ -455,6 +455,30 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_skill_gaps_user
             ON skill_gap_analyses(user_id);
+
+        CREATE TABLE IF NOT EXISTS skill_gap_learning_plans (
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            gap_key TEXT NOT NULL,
+            plan_source TEXT NOT NULL DEFAULT 'llm',
+            items_json TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, gap_key)
+        );
+        CREATE INDEX IF NOT EXISTS idx_learning_plans_user
+            ON skill_gap_learning_plans(user_id);
+
+        CREATE TABLE IF NOT EXISTS skill_gap_progress (
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            gap_key TEXT NOT NULL,
+            skill_key TEXT NOT NULL,
+            skill_name TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'belum_mulai',
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, gap_key, skill_key)
+        );
+        CREATE INDEX IF NOT EXISTS idx_gap_progress_user
+            ON skill_gap_progress(user_id, gap_key);
         """
     )
     app_cols = {
@@ -1807,6 +1831,8 @@ def get_user_data_summary(root: Path, user_id: str) -> dict[str, Any]:
             "interview_practice_attempts": _count("interview_practice_attempts"),
             "interview_mock_sessions": _count("interview_mock_sessions"),
             "skill_gap_analyses": _count("skill_gap_analyses"),
+            "skill_gap_learning_plans": _count("skill_gap_learning_plans"),
+            "skill_gap_progress": _count("skill_gap_progress"),
         }
 
 
@@ -1932,6 +1958,8 @@ def delete_user_account(owner_root: Path, user_id: str) -> bool:
             "interview_practice_attempts",
             "interview_mock_sessions",
             "interview_preps",
+            "skill_gap_progress",
+            "skill_gap_learning_plans",
             "skill_gap_analyses",
         ):
             conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))
@@ -2406,6 +2434,158 @@ def list_skill_gap_analyses(root: Path, user_id: str) -> list[dict[str, Any]]:
     return [item for row in rows if (item := _row_to_skill_gap(row)) is not None]
 
 
+LEARNING_PROGRESS_STATUSES = ("belum_mulai", "sedang_dipelajari", "selesai")
+
+
+def _row_to_learning_plan(row: sqlite3.Row | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    items = _json_loads(row["items_json"], [])
+    return {
+        "user_id": str(row["user_id"]),
+        "gap_key": str(row["gap_key"]),
+        "plan_source": str(row["plan_source"]),
+        "items": items if isinstance(items, list) else [],
+        "created_at": str(row["created_at"]),
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def upsert_learning_plan(
+    root: Path,
+    user_id: str,
+    *,
+    gap_key: str,
+    plan_source: str,
+    items: list[dict[str, Any]],
+) -> dict[str, Any]:
+    uid = validate_user_id(user_id)
+    key = str(gap_key or "").strip()
+    if not key:
+        raise ValueError("gap_key wajib diisi.")
+    now = _utc_now()
+    with _connect(root) as conn:
+        existing = conn.execute(
+            "SELECT created_at FROM skill_gap_learning_plans WHERE user_id = ? AND gap_key = ?",
+            (uid, key),
+        ).fetchone()
+        created_at = str(existing["created_at"]) if existing else now
+        conn.execute(
+            """
+            INSERT INTO skill_gap_learning_plans (
+                user_id, gap_key, plan_source, items_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, gap_key) DO UPDATE SET
+                plan_source=excluded.plan_source,
+                items_json=excluded.items_json,
+                updated_at=excluded.updated_at
+            """,
+            (
+                uid,
+                key,
+                str(plan_source or "llm"),
+                json.dumps(items, ensure_ascii=False),
+                created_at,
+                now,
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM skill_gap_learning_plans WHERE user_id = ? AND gap_key = ?",
+            (uid, key),
+        ).fetchone()
+    plan = _row_to_learning_plan(row)
+    assert plan is not None
+    return plan
+
+
+def get_learning_plan(
+    root: Path, user_id: str, gap_key: str
+) -> dict[str, Any] | None:
+    uid = validate_user_id(user_id)
+    key = str(gap_key or "").strip()
+    if not key:
+        return None
+    with _connect(root) as conn:
+        row = conn.execute(
+            "SELECT * FROM skill_gap_learning_plans WHERE user_id = ? AND gap_key = ?",
+            (uid, key),
+        ).fetchone()
+    return _row_to_learning_plan(row)
+
+
+def set_skill_gap_progress(
+    root: Path,
+    user_id: str,
+    *,
+    gap_key: str,
+    skill_key: str,
+    skill_name: str,
+    status: str,
+) -> dict[str, Any]:
+    uid = validate_user_id(user_id)
+    gkey = str(gap_key or "").strip()
+    skey = str(skill_key or "").strip()
+    norm_status = str(status or "").strip().lower()
+    if norm_status not in LEARNING_PROGRESS_STATUSES:
+        raise ValueError(
+            "Status belajar tidak valid (pilih: belum_mulai, sedang_dipelajari, selesai)."
+        )
+    if not gkey or not skey:
+        raise ValueError("gap_key dan skill_key wajib diisi.")
+    now = _utc_now()
+    with _connect(root) as conn:
+        conn.execute(
+            """
+            INSERT INTO skill_gap_progress (
+                user_id, gap_key, skill_key, skill_name, status, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, gap_key, skill_key) DO UPDATE SET
+                skill_name=excluded.skill_name,
+                status=excluded.status,
+                updated_at=excluded.updated_at
+            """,
+            (uid, gkey, skey, str(skill_name or skey), norm_status, now),
+        )
+        row = conn.execute(
+            """
+            SELECT * FROM skill_gap_progress
+            WHERE user_id = ? AND gap_key = ? AND skill_key = ?
+            """,
+            (uid, gkey, skey),
+        ).fetchone()
+    return {
+        "user_id": str(row["user_id"]),
+        "gap_key": str(row["gap_key"]),
+        "skill_key": str(row["skill_key"]),
+        "skill_name": str(row["skill_name"]),
+        "status": str(row["status"]),
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def list_skill_gap_progress(
+    root: Path, user_id: str, gap_key: str
+) -> dict[str, dict[str, Any]]:
+    uid = validate_user_id(user_id)
+    gkey = str(gap_key or "").strip()
+    if not gkey:
+        return {}
+    with _connect(root) as conn:
+        rows = conn.execute(
+            "SELECT * FROM skill_gap_progress WHERE user_id = ? AND gap_key = ?",
+            (uid, gkey),
+        ).fetchall()
+    return {
+        str(row["skill_key"]): {
+            "skill_key": str(row["skill_key"]),
+            "skill_name": str(row["skill_name"]),
+            "status": str(row["status"]),
+            "updated_at": str(row["updated_at"]),
+        }
+        for row in rows
+    }
+
+
 def list_interview_mock_sessions(
     root: Path, user_id: str, prep_key: str | None = None
 ) -> list[dict[str, Any]]:
@@ -2582,3 +2762,155 @@ def list_skill_gap_analyses(root: Path, user_id: str) -> list[dict[str, Any]]:
             (uid,),
         ).fetchall()
     return [item for row in rows if (item := _row_to_skill_gap(row)) is not None]
+
+
+LEARNING_PROGRESS_STATUSES = ("belum_mulai", "sedang_dipelajari", "selesai")
+
+
+def _row_to_learning_plan(row: sqlite3.Row | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    items = _json_loads(row["items_json"], [])
+    return {
+        "user_id": str(row["user_id"]),
+        "gap_key": str(row["gap_key"]),
+        "plan_source": str(row["plan_source"]),
+        "items": items if isinstance(items, list) else [],
+        "created_at": str(row["created_at"]),
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def upsert_learning_plan(
+    root: Path,
+    user_id: str,
+    *,
+    gap_key: str,
+    plan_source: str,
+    items: list[dict[str, Any]],
+) -> dict[str, Any]:
+    uid = validate_user_id(user_id)
+    key = str(gap_key or "").strip()
+    if not key:
+        raise ValueError("gap_key wajib diisi.")
+    now = _utc_now()
+    with _connect(root) as conn:
+        existing = conn.execute(
+            "SELECT created_at FROM skill_gap_learning_plans WHERE user_id = ? AND gap_key = ?",
+            (uid, key),
+        ).fetchone()
+        created_at = str(existing["created_at"]) if existing else now
+        conn.execute(
+            """
+            INSERT INTO skill_gap_learning_plans (
+                user_id, gap_key, plan_source, items_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, gap_key) DO UPDATE SET
+                plan_source=excluded.plan_source,
+                items_json=excluded.items_json,
+                updated_at=excluded.updated_at
+            """,
+            (
+                uid,
+                key,
+                str(plan_source or "llm"),
+                json.dumps(items, ensure_ascii=False),
+                created_at,
+                now,
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM skill_gap_learning_plans WHERE user_id = ? AND gap_key = ?",
+            (uid, key),
+        ).fetchone()
+    plan = _row_to_learning_plan(row)
+    assert plan is not None
+    return plan
+
+
+def get_learning_plan(
+    root: Path, user_id: str, gap_key: str
+) -> dict[str, Any] | None:
+    uid = validate_user_id(user_id)
+    key = str(gap_key or "").strip()
+    if not key:
+        return None
+    with _connect(root) as conn:
+        row = conn.execute(
+            "SELECT * FROM skill_gap_learning_plans WHERE user_id = ? AND gap_key = ?",
+            (uid, key),
+        ).fetchone()
+    return _row_to_learning_plan(row)
+
+
+def set_skill_gap_progress(
+    root: Path,
+    user_id: str,
+    *,
+    gap_key: str,
+    skill_key: str,
+    skill_name: str,
+    status: str,
+) -> dict[str, Any]:
+    uid = validate_user_id(user_id)
+    gkey = str(gap_key or "").strip()
+    skey = str(skill_key or "").strip()
+    norm_status = str(status or "").strip().lower()
+    if norm_status not in LEARNING_PROGRESS_STATUSES:
+        raise ValueError(
+            "Status belajar tidak valid (pilih: belum_mulai, sedang_dipelajari, selesai)."
+        )
+    if not gkey or not skey:
+        raise ValueError("gap_key dan skill_key wajib diisi.")
+    now = _utc_now()
+    with _connect(root) as conn:
+        conn.execute(
+            """
+            INSERT INTO skill_gap_progress (
+                user_id, gap_key, skill_key, skill_name, status, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, gap_key, skill_key) DO UPDATE SET
+                skill_name=excluded.skill_name,
+                status=excluded.status,
+                updated_at=excluded.updated_at
+            """,
+            (uid, gkey, skey, str(skill_name or skey), norm_status, now),
+        )
+        row = conn.execute(
+            """
+            SELECT * FROM skill_gap_progress
+            WHERE user_id = ? AND gap_key = ? AND skill_key = ?
+            """,
+            (uid, gkey, skey),
+        ).fetchone()
+    return {
+        "user_id": str(row["user_id"]),
+        "gap_key": str(row["gap_key"]),
+        "skill_key": str(row["skill_key"]),
+        "skill_name": str(row["skill_name"]),
+        "status": str(row["status"]),
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def list_skill_gap_progress(
+    root: Path, user_id: str, gap_key: str
+) -> dict[str, dict[str, Any]]:
+    uid = validate_user_id(user_id)
+    gkey = str(gap_key or "").strip()
+    if not gkey:
+        return {}
+    with _connect(root) as conn:
+        rows = conn.execute(
+            "SELECT * FROM skill_gap_progress WHERE user_id = ? AND gap_key = ?",
+            (uid, gkey),
+        ).fetchall()
+    return {
+        str(row["skill_key"]): {
+            "skill_key": str(row["skill_key"]),
+            "skill_name": str(row["skill_name"]),
+            "status": str(row["status"]),
+            "updated_at": str(row["updated_at"]),
+        }
+        for row in rows
+    }
