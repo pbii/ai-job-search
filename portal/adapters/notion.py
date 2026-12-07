@@ -83,6 +83,23 @@ class NotionProvider(ABC):
     ) -> list[dict[str, Any]]:
         """List accessible databases for *user_id*."""
 
+    def sync_rows(
+        self,
+        *,
+        owner_root: Path,
+        user_id: str,
+        database_id: str,
+        rows: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Push mapped read-only rows to the Notion target database."""
+        raise NotImplementedError("Provider Notion belum mengimplementasikan sync_rows.")
+
+    def list_synced_rows(
+        self, *, owner_root: Path, user_id: str
+    ) -> list[dict[str, Any]]:
+        """Return currently mirrored rows stored on the Notion side for *user_id*."""
+        return []
+
 
 def _format_status(record: dict[str, Any]) -> dict[str, Any]:
     connected = bool(record.get("connected"))
@@ -92,6 +109,7 @@ def _format_status(record: dict[str, Any]) -> dict[str, Any]:
     else:
         label = "belum terhubung"
     databases = list(record.get("databases") or []) if connected else []
+    synced_rows = list(record.get("synced_rows") or [])
     return {
         "user_id": record["user_id"],
         "provider_mode": str(record.get("provider_mode") or "dummy"),
@@ -104,6 +122,12 @@ def _format_status(record: dict[str, Any]) -> dict[str, Any]:
         "workspace_name": str(record.get("workspace_name") or ""),
         "databases": databases,
         "databases_count": len(databases),
+        "last_sync_at": record.get("last_sync_at"),
+        "last_sync_count": int(record.get("last_sync_count") or 0),
+        "last_sync_status": str(record.get("last_sync_status") or "never"),
+        "last_sync_error": str(record.get("last_sync_error") or ""),
+        "synced_rows": synced_rows,
+        "synced_rows_count": len(synced_rows),
         "connected_at": record.get("connected_at"),
         "disconnected_at": record.get("disconnected_at"),
         "updated_at": record.get("updated_at"),
@@ -164,6 +188,43 @@ class DummyNotionProvider(NotionProvider):
         if not current["connected"]:
             return []
         return [dict(item) for item in current["databases"]]
+
+    def sync_rows(
+        self,
+        *,
+        owner_root: Path,
+        user_id: str,
+        database_id: str,
+        rows: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        current = self.status(owner_root=owner_root, user_id=user_id)
+        if not current["connected"]:
+            raise RuntimeError("Notion belum terhubung. Hubungkan Notion terlebih dahulu.")
+        # Strictly one-way read-only mirror: replace dummy Notion-side view without touching portal.
+        stored_rows = [
+            {
+                **dict(row),
+                "database_id": database_id or current["database_id"],
+                "read_only": True,
+                "is_dummy": True,
+            }
+            for row in rows
+        ]
+        updated = saas_db.record_notion_sync_result(
+            owner_root,
+            user_id,
+            sync_status="ok",
+            synced_count=len(stored_rows),
+            sync_error="",
+            synced_rows=stored_rows,
+        )
+        return _format_status(updated)
+
+    def list_synced_rows(
+        self, *, owner_root: Path, user_id: str
+    ) -> list[dict[str, Any]]:
+        row = saas_db.get_notion_connection(owner_root, user_id)
+        return [dict(item) for item in (row.get("synced_rows") or [])]
 
 
 class NotionAdapter(SyncAdapter):
@@ -243,6 +304,36 @@ class NotionAdapter(SyncAdapter):
         if not self.enabled:
             return []
         return self.provider.list_databases(owner_root=owner_root, user_id=user_id)
+
+    def sync_applications(
+        self,
+        *,
+        owner_root: Path,
+        user_id: str,
+        rows: list[dict[str, Any]],
+        database_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Push mapped application rows one-way to Notion via the active provider."""
+        if not self.enabled:
+            raise RuntimeError(self.disabled_reason or "Adapter Notion nonaktif.")
+        target_db = str(
+            database_id
+            or self.status(owner_root=owner_root, user_id=user_id).get("database_id")
+            or DUMMY_NOTION_DATABASE_ID
+        )
+        return self.provider.sync_rows(
+            owner_root=owner_root,
+            user_id=user_id,
+            database_id=target_db,
+            rows=rows,
+        )
+
+    def list_synced_rows(
+        self, *, owner_root: Path, user_id: str
+    ) -> list[dict[str, Any]]:
+        if not self.enabled:
+            return []
+        return self.provider.list_synced_rows(owner_root=owner_root, user_id=user_id)
 
     def search(
         self,

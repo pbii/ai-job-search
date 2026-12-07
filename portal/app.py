@@ -40,6 +40,7 @@ from . import (
     gmail_proposals,
     interview_practice,
     interview_prep,
+    notion_sync,
     pipeline,
     profile,
     profile_expand,
@@ -1582,6 +1583,69 @@ def create_app(
             "connected": status["connected"],
             "is_dummy": status["is_dummy"],
             "databases": databases,
+        }
+
+    @app.post("/settings/notion/sync")
+    def settings_notion_sync(
+        request: Request,
+        database_id: str = Form(""),
+    ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        res = notion_sync.sync_applications_to_notion(
+            app.state.root,
+            uid,
+            adapter=_get_notion_adapter(),
+            database_id=database_id.strip() or None,
+        )
+        if res["ok"]:
+            msg = (
+                f"Sinkronisasi Notion selesai: {res['synced_count']} "
+                "lamaran disinkronkan ke tampilan read-only."
+            )
+            return RedirectResponse(
+                f"/settings?message={quote(msg)}#notion-connection",
+                status_code=303,
+            )
+        return RedirectResponse(
+            f"/settings?error={quote(res['error'])}#notion-connection",
+            status_code=303,
+        )
+
+    @app.post("/api/notion/sync")
+    async def api_notion_sync(request: Request) -> JSONResponse:
+        uid = _current_user_id(request)
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = {}
+        database_id = (
+            str(payload.get("database_id") or "").strip()
+            if isinstance(payload, dict)
+            else ""
+        ) or None
+        res = notion_sync.sync_applications_to_notion(
+            app.state.root,
+            uid,
+            adapter=_get_notion_adapter(),
+            database_id=database_id,
+        )
+        return JSONResponse(res, status_code=200 if res["ok"] else 400)
+
+    @app.get("/api/notion/rows")
+    def api_notion_rows(request: Request) -> dict:
+        uid = _current_user_id(request)
+        adapter = _get_notion_adapter()
+        status = adapter.status(owner_root=app.state.root, user_id=uid)
+        rows = adapter.list_synced_rows(owner_root=app.state.root, user_id=uid)
+        return {
+            "ok": True,
+            "connected": status["connected"],
+            "is_dummy": status["is_dummy"],
+            "last_sync_at": status["last_sync_at"],
+            "last_sync_count": status["last_sync_count"],
+            "last_sync_status": status["last_sync_status"],
+            "last_sync_error": status["last_sync_error"],
+            "rows": rows,
         }
 
     def _require_extension_token(request: Request) -> dict:

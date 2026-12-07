@@ -335,19 +335,75 @@
         <button class="button button--danger" type="submit" data-busy-label="Memutuskan…">Putuskan Notion</button>
       </div>
     </form>
+
+    <hr>
+    <div class="card-head">
+      <h3>Sinkronisasi Data Lamaran (Read-Only)</h3>
+      <span class="badge" data-status="{% if notion_connection.last_sync_status == 'ok' %}configured{% elif notion_connection.last_sync_status == 'error' %}rejected{% else %}tidak{% endif %}">
+        {% if notion_connection.last_sync_status == 'ok' %}berhasil{% elif notion_connection.last_sync_status == 'error' %}gagal{% else %}belum pernah{% endif %}
+      </span>
+    </div>
+    <p class="source-note">
+      Sinkronisasi satu arah (<strong>portal → Notion</strong>, hanya baca): perubahan di sisi Notion tidak pernah menulis balik ke data lamaran atau tracker portal. Tidak ada sinkronisasi otomatis — hanya pemicu manual.
+    </p>
+    <form class="form" method="post" action="/settings/notion/sync">
+      {% include "_csrf.html" %}
+      <input type="hidden" name="database_id" value="{{ notion_connection.database_id }}">
+      <div class="form-actions">
+        <button class="button" type="submit" data-busy-label="Menyinkronkan…">Sinkronkan Data Lamaran Sekarang (Dummy)</button>
+      </div>
+    </form>
   {% else %}
     <form class="form" method="post" action="/settings/notion/connect">
       {% include "_csrf.html" %}
       <div class="field field--wide">
         <label for="notion-dummy-db-id">Database ID placeholder (mode dummy)</label>
         <input id="notion-dummy-db-id" name="database_id" value="{{ notion_connection.database_id }}" readonly aria-describedby="notion-dummy-help">
-        <p class="field-help" id="notion-dummy-help">Menggunakan nilai placeholder <code>DUMMY</code>; sinkronisasi data akan ditambahkan di fase berikutnya.</p>
+        <p class="field-help" id="notion-dummy-help">Menggunakan nilai placeholder <code>DUMMY</code>; pemicu sinkronisasi manual tersedia setelah terhubung.</p>
       </div>
       <div class="form-actions">
         <button class="button" type="submit" data-busy-label="Menghubungkan…">Hubungkan Notion (Dummy)</button>
       </div>
     </form>
   {% endif %}
+
+  <div class="section">
+    <p class="source-note">
+      Waktu sinkronisasi terakhir: <code>{{ notion_connection.last_sync_at or 'Belum pernah' }}</code> ·
+      Jumlah item disinkronkan: <strong>{{ notion_connection.last_sync_count }}</strong>
+    </p>
+    {% if notion_connection.last_sync_error %}
+    <p class="alert alert--error" role="alert">Error sinkronisasi: {{ notion_connection.last_sync_error }}</p>
+    {% endif %}
+    {% if notion_connection.synced_rows %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Perusahaan</th>
+            <th>Posisi</th>
+            <th>Status</th>
+            <th>Tanggal</th>
+            <th>Sumber</th>
+            <th>Mode</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in notion_connection.synced_rows %}
+          <tr>
+            <td>{{ row.company }}</td>
+            <td>{{ row.role }}</td>
+            <td><code>{{ row.status }}</code></td>
+            <td>{{ row.date or '-' }}</td>
+            <td>{{ row.source }}</td>
+            <td><span class="badge" data-status="configured">read-only</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
 </section>
 
 <section class="section card danger-zone">

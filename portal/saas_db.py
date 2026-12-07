@@ -507,6 +507,11 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             database_id TEXT NOT NULL DEFAULT 'DUMMY',
             workspace_name TEXT NOT NULL DEFAULT '',
             databases_json TEXT NOT NULL DEFAULT '[]',
+            last_sync_at TEXT,
+            last_sync_count INTEGER NOT NULL DEFAULT 0,
+            last_sync_status TEXT NOT NULL DEFAULT 'never',
+            last_sync_error TEXT NOT NULL DEFAULT '',
+            synced_rows_json TEXT NOT NULL DEFAULT '[]',
             connected_at TEXT,
             disconnected_at TEXT,
             updated_at TEXT NOT NULL
@@ -540,6 +545,28 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
     if "expanded_sections_json" not in profile_cols:
         conn.execute(
             "ALTER TABLE profiles ADD COLUMN expanded_sections_json TEXT NOT NULL DEFAULT '{}'"
+        )
+    notion_cols = {
+        str(row["name"])
+        for row in conn.execute("PRAGMA table_info(notion_connections)").fetchall()
+    }
+    if "last_sync_at" not in notion_cols:
+        conn.execute("ALTER TABLE notion_connections ADD COLUMN last_sync_at TEXT")
+    if "last_sync_count" not in notion_cols:
+        conn.execute(
+            "ALTER TABLE notion_connections ADD COLUMN last_sync_count INTEGER NOT NULL DEFAULT 0"
+        )
+    if "last_sync_status" not in notion_cols:
+        conn.execute(
+            "ALTER TABLE notion_connections ADD COLUMN last_sync_status TEXT NOT NULL DEFAULT 'never'"
+        )
+    if "last_sync_error" not in notion_cols:
+        conn.execute(
+            "ALTER TABLE notion_connections ADD COLUMN last_sync_error TEXT NOT NULL DEFAULT ''"
+        )
+    if "synced_rows_json" not in notion_cols:
+        conn.execute(
+            "ALTER TABLE notion_connections ADD COLUMN synced_rows_json TEXT NOT NULL DEFAULT '[]'"
         )
 
 
@@ -3219,6 +3246,11 @@ def _row_to_notion_connection(
             "database_id": "DUMMY",
             "workspace_name": "",
             "databases": [],
+            "last_sync_at": None,
+            "last_sync_count": 0,
+            "last_sync_status": "never",
+            "last_sync_error": "",
+            "synced_rows": [],
             "connected_at": None,
             "disconnected_at": None,
             "updated_at": None,
@@ -3234,6 +3266,11 @@ def _row_to_notion_connection(
         "database_id": str(row["database_id"] or "DUMMY"),
         "workspace_name": str(row["workspace_name"] or ""),
         "databases": _json_loads(row["databases_json"], []),
+        "last_sync_at": row["last_sync_at"],
+        "last_sync_count": int(row["last_sync_count"] or 0),
+        "last_sync_status": str(row["last_sync_status"] or "never"),
+        "last_sync_error": str(row["last_sync_error"] or ""),
+        "synced_rows": _json_loads(row["synced_rows_json"], []),
         "connected_at": row["connected_at"],
         "disconnected_at": row["disconnected_at"],
         "updated_at": str(row["updated_at"]),
@@ -3304,6 +3341,118 @@ def upsert_notion_connection(
                 json.dumps(list(databases or []), ensure_ascii=False),
                 connected_at,
                 disconnected_at,
+                now,
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM notion_connections WHERE user_id = ?", (uid,)
+        ).fetchone()
+    return _row_to_notion_connection(row, user_id=uid)
+
+
+def record_notion_sync_result(
+    root: Path,
+    user_id: str,
+    *,
+    sync_status: str,
+    synced_count: int = 0,
+    sync_error: str = "",
+    synced_rows: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Persist per-user manual Notion sync status (timestamp, item count, error, dummy rows)."""
+    uid = validate_user_id(user_id)
+    norm_status = str(sync_status or "").strip().lower()
+    if norm_status not in {"ok", "error"}:
+        raise ValueError("Status sinkronisasi Notion tidak valid (gunakan ok atau error).")
+    now = _utc_now()
+    existing = get_notion_connection(root, uid)
+    rows_to_store = (
+        list(synced_rows)
+        if synced_rows is not None
+        else list(existing.get("synced_rows") or [])
+    )
+    with _connect(root) as conn:
+        conn.execute(
+            """
+            INSERT INTO notion_connections (
+                user_id, provider_mode, status, is_dummy,
+                token_placeholder, database_id, workspace_name,
+                databases_json, last_sync_at, last_sync_count,
+                last_sync_status, last_sync_error, synced_rows_json,
+                connected_at, disconnected_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                last_sync_at=excluded.last_sync_at,
+                last_sync_count=excluded.last_sync_count,
+                last_sync_status=excluded.last_sync_status,
+                last_sync_error=excluded.last_sync_error,
+                synced_rows_json=excluded.synced_rows_json,
+                updated_at=excluded.updated_at
+            """,
+            (
+                uid,
+                existing["provider_mode"],
+                existing["status"],
+                1 if existing["is_dummy"] else 0,
+                existing["token_placeholder"],
+                existing["database_id"],
+                existing["workspace_name"],
+                json.dumps(existing["databases"], ensure_ascii=False),
+                now,
+                max(0, int(synced_count)),
+                norm_status,
+                str(sync_error or "").strip()[:500],
+                json.dumps(rows_to_store, ensure_ascii=False),
+                existing.get("connected_at"),
+                existing.get("disconnected_at"),
+                now,
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM notion_connections WHERE user_id = ?", (uid,)
+        ).fetchone()
+    return _row_to_notion_connection(row, user_id=uid)
+
+
+def set_dummy_notion_rows(
+    root: Path,
+    user_id: str,
+    rows: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Replace dummy Notion-side rows for *user_id* without touching portal applications."""
+    uid = validate_user_id(user_id)
+    now = _utc_now()
+    existing = get_notion_connection(root, uid)
+    with _connect(root) as conn:
+        conn.execute(
+            """
+            INSERT INTO notion_connections (
+                user_id, provider_mode, status, is_dummy,
+                token_placeholder, database_id, workspace_name,
+                databases_json, last_sync_at, last_sync_count,
+                last_sync_status, last_sync_error, synced_rows_json,
+                connected_at, disconnected_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                synced_rows_json=excluded.synced_rows_json,
+                updated_at=excluded.updated_at
+            """,
+            (
+                uid,
+                existing["provider_mode"],
+                existing["status"],
+                1 if existing["is_dummy"] else 0,
+                existing["token_placeholder"],
+                existing["database_id"],
+                existing["workspace_name"],
+                json.dumps(existing["databases"], ensure_ascii=False),
+                existing.get("last_sync_at"),
+                int(existing.get("last_sync_count") or 0),
+                existing.get("last_sync_status") or "never",
+                existing.get("last_sync_error") or "",
+                json.dumps(list(rows or []), ensure_ascii=False),
+                existing.get("connected_at"),
+                existing.get("disconnected_at"),
                 now,
             ),
         )
