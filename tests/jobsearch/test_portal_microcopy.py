@@ -86,6 +86,17 @@ class MicrocopyStaticAuditTest(unittest.TestCase):
         self.assertNotIn("Job Search", notifier_text)
         self.assertIn("[lamarin.ai]", notifier_text)
 
+    def test_no_footer_tags_in_any_template_and_unused_footer_css_removed(self):
+        for path in sorted((REPO_ROOT / "portal" / "templates").glob("*.html")):
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn("<footer", text.lower(), f"Unexpected <footer> in {path.name}")
+            self.assertNotIn("</footer>", text.lower(), f"Unexpected </footer> in {path.name}")
+            self.assertNotIn("footer-links", text, f"Unexpected footer-links in {path.name}")
+
+        css = (REPO_ROOT / "portal" / "static" / "style.css").read_text(encoding="utf-8")
+        self.assertNotIn(".footer", css)
+        self.assertIn(".brand-corner", css)
+
 
 @unittest.skipUnless(
     PORTAL_READY,
@@ -145,8 +156,13 @@ class PortalMicrocopyRenderTest(unittest.TestCase):
             res = self.client.get(path)
             self.assertIn("lamarin.ai", res.text, path)
             self.assertNotIn("Job Search", res.text, path)
+            self.assertNotIn("<footer", res.text.lower(), path)
+            if path != "/halaman-tidak-ada":
+                self.assertIn('<p class="brand-corner">lamarin.ai</p>', res.text, path)
+                self.assertIn('href="/"', res.text, path)
+                self.assertIn('href="/pricing"', res.text, path)
 
-        # Authenticated surfaces: sidebar, topbar, footer, page titles
+        # Authenticated surfaces: sidebar, topbar, bottom-right corner brand, page titles
         csrf = csrf_token(self.client, "/login")
         self.assertEqual(
             post_csrf(
@@ -162,6 +178,12 @@ class PortalMicrocopyRenderTest(unittest.TestCase):
             html = self.client.get(path).text
             self.assertIn("lamarin.ai", html, path)
             self.assertNotIn("Job Search", html, path)
+            self.assertNotIn("<footer", html.lower(), path)
+            self.assertIn('<p class="brand-corner">lamarin.ai</p>', html, path)
+            # Primary authenticated navigation preserves Dashboard, Pricing, Paket & Kuota
+            self.assertIn('href="/dashboard"', html, path)
+            self.assertIn('href="/pricing"', html, path)
+            self.assertIn('href="/billing"', html, path)
 
         # Email notifications use [lamarin.ai] subject & body
         captured: list[tuple[str, str]] = []

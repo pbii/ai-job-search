@@ -107,7 +107,7 @@ Daftar inventarisasi per berkas untuk audit menyeluruh:
 
 | # | Berkas | Peran Layar / Komponen | String Diubah pada Audit |
 |---|---|---|---|
-| 1 | `portal/templates/base.html` | Kerangka utama, sidebar 3 grup (13 menu), topbar, menu pengguna, footer | 0 (terkunci kontrak navigasi) |
+| 1 | `portal/templates/base.html` | Kerangka utama, sidebar 3 grup (13 menu), topbar, menu pengguna, sudut branding kanan bawah | 0 (terkunci kontrak navigasi) |
 | 2 | `portal/templates/404.html` | Layar 404 saat rute atau resource tidak ditemukan | 0 (sudah konsisten & diuji) |
 | 3 | `portal/templates/_action_modal.html` | Dialog modal aksi cepat setup/expand/upskill | 0 |
 | 4 | `portal/templates/_csrf.html` | Input hidden token CSRF (tanpa teks tampilan) | 0 |
@@ -147,6 +147,6 @@ Daftar inventarisasi per berkas untuk audit menyeluruh:
 |---|---|---|
 | 13 label menu sidebar berbahasa Inggris (`Dashboard`, `Scrape`, `Rank`, `Salary`, `Verify`, `Apply`, `Interview`, `Outcome`, `Report`, `Portals`, `Templates`, `Integrations`, `Settings`) | `portal/templates/base.html` | Dikunci oleh kontrak uji integrasi di `tests/jobsearch/test_portal.py::test_sidebar_has_three_groups_thirteen_menus_and_profile_link` serta sejajar dengan nama rute/command CLI. |
 | Label tautan `Profil saya` di menu akun | `portal/templates/base.html` | Ditegaskan persis oleh `tests/jobsearch/test_portal.py::test_sidebar_has_three_groups_thirteen_menus_and_profile_link`. |
-| Label tautan `Pricing` di navigasi publik & footer | `portal/templates/base.html` | Konsisten dengan rute `/pricing` dan diuji langsung oleh `test_portal_pricing_landing.py`. |
+| Label tautan `Pricing` di navigasi publik & menu pengguna | `portal/templates/base.html` | Konsisten dengan rute `/pricing` dan diuji langsung oleh `test_portal_pricing_landing.py`. |
 | Slug status berbahasa Inggris (`drafted`, `approved`, `applied`, `skipped`, `interview`, `offer`, `hired`, `rejected`, `no_response`) pada badge tabel dan `<select>` Outcome | `apply.html`, `outcome.html`, `dashboard.html`, `billing.html` | Berpasangan 1:1 dengan nilai `data-status` CSS dan skema CSV `outcome.md`. |
 | Judul sub-bagian berhuruf besar tertentu pada modul Fase 3 & 4 (`Halaman Tidak Ditemukan`, `Ringkasan Riset Perusahaan`, `Pertanyaan Teknis`, `Pertanyaan Behavioral`, `Pertanyaan Sulit (Skill 07)`, `Pertanyaan untuk Ditanyakan ke Interviewer`, `Ringkasan Mock Interview`, `Skill yang Sudah Cocok`, `Rekomendasi Belajar per Celah`, `Tinjau Peta Kompetensi Usulan`, `Paket & Kuota — ...`, `Kelola Paket & Kuota`, `Pemeriksaan sistem`) | `404.html`, `interview.html`, `skill_gaps.html`, `expand.html`, `dashboard.html`, `pricing.html`, `settings.html` | Ditegaskan secara eksplisit oleh suite unit/integrasi masing-masing fase agar tidak mematahkan kontrak pengujian lintas fase. |

@@ -538,40 +538,18 @@ a:hover {
   margin-top: 0;
 }
 
-.footer {
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 0.8rem;
-}
-
-.footer-inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem 1.25rem;
-  padding-block: 1.15rem;
-}
-
-.footer-inner p {
+.brand-corner {
   margin: 0;
-}
-
-.footer-links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1rem;
-}
-
-.footer-links a {
+  padding: 0.5rem clamp(1rem, 3vw, 2rem) 1.1rem;
   color: var(--muted);
-  text-decoration: none;
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-align: right;
+  user-select: none;
 }
 
-.footer-links a:hover {
-  color: var(--sidebar-800);
-  text-decoration: underline;
+.app-main:has(.fab) .brand-corner {
+  padding-right: 5.25rem;
 }
 
 .eyebrow {

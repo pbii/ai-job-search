@@ -75,7 +75,7 @@ class PortalPricingAndLandingTest(unittest.TestCase):
             self.assertIn("CV ATS", html)
             self.assertIn("Antrean approve", html)
             self.assertIn("tidak menjual", html.lower())
-            # Public nav & footer include /pricing
+            # Public nav includes /pricing, /register, /login
             self.assertIn('href="/pricing"', html)
             self.assertIn('href="/register"', html)
             self.assertIn('href="/login"', html)
@@ -194,7 +194,7 @@ class PortalPricingAndLandingTest(unittest.TestCase):
             css = client.get("/static/style.css").text
             for selector in (
                 ".topbar-public-nav",
-                ".footer-links",
+                ".brand-corner",
                 ".pricing-card",
                 ".pricing-table",
                 ".cta-band",
