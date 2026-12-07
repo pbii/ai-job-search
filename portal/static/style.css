@@ -804,28 +804,18 @@ a:hover {
 }
 
 .fab-toggle {
-  display: inline-flex;
-  min-width: 3.5rem;
-  height: 3.25rem;
+  display: grid;
+  width: 3.5rem;
+  height: 3.5rem;
   flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  padding: 0 1.05rem;
+  place-items: center;
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: var(--radius-pill);
+  border-radius: 50%;
   background: linear-gradient(180deg, var(--sidebar-700), var(--sidebar-900));
   color: var(--accent);
-  font: inherit;
-  font-size: 0.84rem;
-  font-weight: 600;
   box-shadow: var(--shadow-lg);
   cursor: pointer;
   transition: background 0.16s ease, color 0.16s ease;
-}
-
-.fab-toggle-label {
-  white-space: nowrap;
 }
 
 .fab-toggle:hover {

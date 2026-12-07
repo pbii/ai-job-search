@@ -68,7 +68,7 @@ class PortalDashboardUXTest(unittest.TestCase):
         )
         html = client.get("/dashboard").text
 
-        # 1. Primary CTA points to Cari lowongan (/scrape) + FAB toggle has visible label
+        # 1. Primary CTA points to Cari lowongan (/scrape) + FAB toggle keeps compact '+' button
         next_match = re.search(
             r'<section[^>]*id="next-action"[^>]*>(.*?)</section>', html, re.S
         )
@@ -76,7 +76,9 @@ class PortalDashboardUXTest(unittest.TestCase):
         next_sec = next_match.group(1)
         self.assertIn("Cari lowongan", next_sec)
         self.assertIn('href="/scrape"', next_sec)
-        self.assertIn('<span class="fab-toggle-label">Aksi cepat</span>', html)
+        self.assertIn('data-fab-toggle aria-expanded="false"', html)
+        self.assertIn('aria-label="Buka aksi cepat"', html)
+        self.assertNotIn("fab-toggle-label", html)
 
         # 7. Onboarding setup checklist visible on new account
         self.assertIn('id="setup-checklist"', html)
