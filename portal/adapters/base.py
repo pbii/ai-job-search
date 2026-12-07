@@ -347,3 +347,23 @@ class PortalAdapter(ABC):
     @abstractmethod
     def detail(self, url_or_id: str, *, query: str = "") -> JobDetail:
         """Fetch full posting detail for a hit URL or portal job ID."""
+
+
+class SyncAdapter(PortalAdapter):
+    """Contract extending PortalAdapter for external workspace/database adapters."""
+
+    @abstractmethod
+    def connect(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        """Establish a user-scoped integration connection."""
+
+    @abstractmethod
+    def disconnect(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        """Disconnect a user-scoped integration connection."""
+
+    @abstractmethod
+    def status(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        """Return current user-scoped connection status."""
+
+    @abstractmethod
+    def list_databases(self, *args: Any, **kwargs: Any) -> list[dict[str, Any]]:
+        """List accessible databases for the connected workspace."""

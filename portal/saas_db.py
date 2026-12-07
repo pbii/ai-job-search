@@ -497,6 +497,20 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_profile_expansions_user
             ON profile_expansions(user_id, updated_at DESC);
+
+        CREATE TABLE IF NOT EXISTS notion_connections (
+            user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            provider_mode TEXT NOT NULL DEFAULT 'dummy',
+            status TEXT NOT NULL DEFAULT 'disconnected',
+            is_dummy INTEGER NOT NULL DEFAULT 1,
+            token_placeholder TEXT NOT NULL DEFAULT 'DUMMY',
+            database_id TEXT NOT NULL DEFAULT 'DUMMY',
+            workspace_name TEXT NOT NULL DEFAULT '',
+            databases_json TEXT NOT NULL DEFAULT '[]',
+            connected_at TEXT,
+            disconnected_at TEXT,
+            updated_at TEXT NOT NULL
+        );
         """
     )
     app_cols = {
@@ -1933,6 +1947,7 @@ def get_user_data_summary(root: Path, user_id: str) -> dict[str, Any]:
             "skill_gap_learning_plans": _count("skill_gap_learning_plans"),
             "skill_gap_progress": _count("skill_gap_progress"),
             "profile_expansions": _count("profile_expansions"),
+            "notion_connections": _count("notion_connections"),
         }
 
 
@@ -2062,6 +2077,7 @@ def delete_user_account(owner_root: Path, user_id: str) -> bool:
             "skill_gap_learning_plans",
             "skill_gap_analyses",
             "profile_expansions",
+            "notion_connections",
         ):
             conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))
         conn.execute("DELETE FROM users WHERE id = ?", (uid,))
@@ -3184,3 +3200,114 @@ def update_profile_expansion(
     result = _row_to_expansion(row)
     assert result is not None
     return result
+
+
+NOTION_CONNECTION_STATUSES = ("disconnected", "connected")
+
+
+def _row_to_notion_connection(
+    row: sqlite3.Row | None, *, user_id: str
+) -> dict[str, Any]:
+    if row is None:
+        return {
+            "user_id": user_id,
+            "provider_mode": "dummy",
+            "status": "disconnected",
+            "connected": False,
+            "is_dummy": True,
+            "token_placeholder": "DUMMY",
+            "database_id": "DUMMY",
+            "workspace_name": "",
+            "databases": [],
+            "connected_at": None,
+            "disconnected_at": None,
+            "updated_at": None,
+        }
+    status = str(row["status"] or "disconnected")
+    return {
+        "user_id": str(row["user_id"]),
+        "provider_mode": str(row["provider_mode"] or "dummy"),
+        "status": status,
+        "connected": status == "connected",
+        "is_dummy": bool(row["is_dummy"]),
+        "token_placeholder": str(row["token_placeholder"] or "DUMMY"),
+        "database_id": str(row["database_id"] or "DUMMY"),
+        "workspace_name": str(row["workspace_name"] or ""),
+        "databases": _json_loads(row["databases_json"], []),
+        "connected_at": row["connected_at"],
+        "disconnected_at": row["disconnected_at"],
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def get_notion_connection(root: Path, user_id: str) -> dict[str, Any]:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        row = conn.execute(
+            "SELECT * FROM notion_connections WHERE user_id = ?", (uid,)
+        ).fetchone()
+    return _row_to_notion_connection(row, user_id=uid)
+
+
+def upsert_notion_connection(
+    root: Path,
+    user_id: str,
+    *,
+    status: str,
+    provider_mode: str = "dummy",
+    is_dummy: bool = True,
+    token_placeholder: str = "DUMMY",
+    database_id: str = "DUMMY",
+    workspace_name: str = "",
+    databases: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    uid = validate_user_id(user_id)
+    norm_status = str(status or "").strip().lower()
+    if norm_status not in NOTION_CONNECTION_STATUSES:
+        raise ValueError("Status koneksi Notion tidak valid.")
+    now = _utc_now()
+    existing = get_notion_connection(root, uid)
+    connected_at = now if norm_status == "connected" else existing.get("connected_at")
+    disconnected_at = (
+        now if norm_status == "disconnected" else existing.get("disconnected_at")
+    )
+    safe_token = "DUMMY" if is_dummy else (str(token_placeholder or "DUMMY").strip()[:64] or "DUMMY")
+    safe_db_id = str(database_id or "DUMMY").strip()[:120] or "DUMMY"
+    with _connect(root) as conn:
+        conn.execute(
+            """
+            INSERT INTO notion_connections (
+                user_id, provider_mode, status, is_dummy,
+                token_placeholder, database_id, workspace_name,
+                databases_json, connected_at, disconnected_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                provider_mode=excluded.provider_mode,
+                status=excluded.status,
+                is_dummy=excluded.is_dummy,
+                token_placeholder=excluded.token_placeholder,
+                database_id=excluded.database_id,
+                workspace_name=excluded.workspace_name,
+                databases_json=excluded.databases_json,
+                connected_at=excluded.connected_at,
+                disconnected_at=excluded.disconnected_at,
+                updated_at=excluded.updated_at
+            """,
+            (
+                uid,
+                str(provider_mode or "dummy").strip()[:40] or "dummy",
+                norm_status,
+                1 if is_dummy else 0,
+                safe_token,
+                safe_db_id,
+                str(workspace_name or "").strip()[:160],
+                json.dumps(list(databases or []), ensure_ascii=False),
+                connected_at,
+                disconnected_at,
+                now,
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM notion_connections WHERE user_id = ?", (uid,)
+        ).fetchone()
+    return _row_to_notion_connection(row, user_id=uid)

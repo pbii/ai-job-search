@@ -1186,7 +1186,17 @@ def create_app(
                 ctx.root, user_id=user_id, db_root=app.state.root
             ),
             "new_extension_token": new_extension_token,
+            "notion_connection": _get_notion_adapter().status(
+                owner_root=app.state.root, user_id=user_id
+            ),
         }
+
+    def _get_notion_adapter() -> adapters.NotionAdapter:
+        existing = getattr(app.state, "notion_adapter", None)
+        if existing is None:
+            existing = adapters.NotionAdapter()
+            app.state.notion_adapter = existing
+        return existing
 
     @app.get("/integrations", response_class=HTMLResponse)
     def integrations_page(
@@ -1496,6 +1506,83 @@ def create_app(
             f"/settings?message={quote('Token API extension dicabut.')}#extension-tokens",
             status_code=303,
         )
+
+    @app.post("/settings/notion/connect")
+    def settings_notion_connect(
+        request: Request,
+        database_id: str = Form("DUMMY"),
+    ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        conn = _get_notion_adapter().connect(
+            owner_root=app.state.root,
+            user_id=uid,
+            database_id=database_id.strip() or adapters.DUMMY_NOTION_DATABASE_ID,
+        )
+        msg = (
+            f"Notion terhubung dalam mode dummy ({conn.get('databases_count', 0)} "
+            "database contoh tersedia; tidak ada koneksi jaringan)."
+        )
+        return RedirectResponse(
+            f"/settings?message={quote(msg)}#notion-connection",
+            status_code=303,
+        )
+
+    @app.post("/settings/notion/disconnect")
+    def settings_notion_disconnect(request: Request) -> RedirectResponse:
+        uid = _current_user_id(request)
+        _get_notion_adapter().disconnect(owner_root=app.state.root, user_id=uid)
+        return RedirectResponse(
+            f"/settings?message={quote('Koneksi Notion diputuskan.')}#notion-connection",
+            status_code=303,
+        )
+
+    @app.get("/api/notion/status")
+    def api_notion_status(request: Request) -> dict:
+        uid = _current_user_id(request)
+        return {
+            "ok": True,
+            "connection": _get_notion_adapter().status(
+                owner_root=app.state.root, user_id=uid
+            ),
+        }
+
+    @app.post("/api/notion/connect")
+    async def api_notion_connect(request: Request) -> dict:
+        uid = _current_user_id(request)
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = {}
+        database_id = (
+            str(payload.get("database_id") or "").strip()
+            if isinstance(payload, dict)
+            else ""
+        ) or adapters.DUMMY_NOTION_DATABASE_ID
+        conn = _get_notion_adapter().connect(
+            owner_root=app.state.root, user_id=uid, database_id=database_id
+        )
+        return {"ok": True, "connection": conn}
+
+    @app.post("/api/notion/disconnect")
+    def api_notion_disconnect(request: Request) -> dict:
+        uid = _current_user_id(request)
+        conn = _get_notion_adapter().disconnect(
+            owner_root=app.state.root, user_id=uid
+        )
+        return {"ok": True, "connection": conn}
+
+    @app.get("/api/notion/databases")
+    def api_notion_databases(request: Request) -> dict:
+        uid = _current_user_id(request)
+        adapter = _get_notion_adapter()
+        status = adapter.status(owner_root=app.state.root, user_id=uid)
+        databases = adapter.list_databases(owner_root=app.state.root, user_id=uid)
+        return {
+            "ok": True,
+            "connected": status["connected"],
+            "is_dummy": status["is_dummy"],
+            "databases": databases,
+        }
 
     def _require_extension_token(request: Request) -> dict:
         header = request.headers.get("authorization", "").strip()

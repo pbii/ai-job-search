@@ -12,6 +12,7 @@ from .base import (
     RawCapture,
     SearchHit,
     SearchResponse,
+    SyncAdapter,
 )
 from .dedup import canonical_job_key, dedupe_cross_portal, fuzzy_job_match, normalize_url
 from .http_client import (
@@ -22,6 +23,15 @@ from .http_client import (
     parse_retry_after,
 )
 from .linkedin_public import LINKEDIN_TOS_WARNING, LinkedInPublicAdapter
+from .notion import (
+    DUMMY_DATABASES,
+    DUMMY_NOTION_CONFIG,
+    DUMMY_NOTION_DATABASE_ID,
+    DUMMY_NOTION_TOKEN,
+    DummyNotionProvider,
+    NotionAdapter,
+    NotionProvider,
+)
 from .registry import (
     adapter_catalog,
     adapters_for_plan,
@@ -33,10 +43,17 @@ from .remotive import REMOTIVE_TOS_NOTICE, RemotiveAdapter
 from .serp_dork import SerpDorkAdapter
 
 __all__ = [
+    "DUMMY_DATABASES",
+    "DUMMY_NOTION_CONFIG",
+    "DUMMY_NOTION_DATABASE_ID",
+    "DUMMY_NOTION_TOKEN",
+    "DummyNotionProvider",
     "HttpResponse",
     "JobDetail",
     "LINKEDIN_TOS_WARNING",
     "LinkedInPublicAdapter",
+    "NotionAdapter",
+    "NotionProvider",
     "PerAdapterRateLimiter",
     "PoliteHttpClient",
     "PortalAdapter",
@@ -52,6 +69,7 @@ __all__ = [
     "SearchHit",
     "SearchResponse",
     "SerpDorkAdapter",
+    "SyncAdapter",
     "adapter_catalog",
     "adapters_for_plan",
     "build_default_adapters",

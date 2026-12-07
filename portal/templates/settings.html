@@ -292,6 +292,64 @@
   {% endif %}
 </section>
 
+<section class="section card" id="notion-connection">
+  <div class="card-head">
+    <h2>Koneksi Notion <span class="badge" data-status="{% if notion_connection.connected %}configured{% else %}tidak{% endif %}">{{ notion_connection.status_label }}</span></h2>
+  </div>
+  <p class="alert alert--info">
+    Mode adapter Notion <strong>DUMMY</strong> aktif — koneksi dan daftar database disimulasikan secara lokal tanpa panggilan jaringan atau kredensial Notion asli.
+  </p>
+  <p class="source-note">
+    Placeholder konfigurasi: Token = <code>{{ notion_connection.token_placeholder }}</code> · Database ID = <code>{{ notion_connection.database_id }}</code>
+    {% if notion_connection.connected and notion_connection.workspace_name %} · Workspace: <strong>{{ notion_connection.workspace_name }}</strong>{% endif %}
+  </p>
+
+  {% if notion_connection.connected %}
+    {% if notion_connection.databases %}
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Database ID</th>
+            <th>Nama Database (Dummy)</th>
+            <th>Tipe</th>
+            <th>Mode</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for db in notion_connection.databases %}
+          <tr>
+            <td><code>{{ db.id }}</code></td>
+            <td>{{ db.title }}</td>
+            <td>{{ db.kind }}</td>
+            <td><span class="badge" data-status="configured">DUMMY</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+    <form class="form" method="post" action="/settings/notion/disconnect">
+      {% include "_csrf.html" %}
+      <div class="form-actions">
+        <button class="button button--danger" type="submit" data-busy-label="Memutuskan…">Putuskan Notion</button>
+      </div>
+    </form>
+  {% else %}
+    <form class="form" method="post" action="/settings/notion/connect">
+      {% include "_csrf.html" %}
+      <div class="field field--wide">
+        <label for="notion-dummy-db-id">Database ID placeholder (mode dummy)</label>
+        <input id="notion-dummy-db-id" name="database_id" value="{{ notion_connection.database_id }}" readonly aria-describedby="notion-dummy-help">
+        <p class="field-help" id="notion-dummy-help">Menggunakan nilai placeholder <code>DUMMY</code>; sinkronisasi data akan ditambahkan di fase berikutnya.</p>
+      </div>
+      <div class="form-actions">
+        <button class="button" type="submit" data-busy-label="Menghubungkan…">Hubungkan Notion (Dummy)</button>
+      </div>
+    </form>
+  {% endif %}
+</section>
+
 <section class="section card danger-zone">
   <div class="card-head">
     <h2>Hapus data</h2>
