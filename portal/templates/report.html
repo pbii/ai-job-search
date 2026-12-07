@@ -30,4 +30,38 @@
   <p class="empty">Laporan belum tersedia. Buka aksi cepat, lalu pilih Buat ulang laporan.</p>
   {% endif %}
 </section>
+
+<section class="section card" id="offline-html-report">
+  <div class="card-head">
+    <h2>Laporan Dashboard Offline (HTML Mandiri)</h2>
+    <span class="badge" data-status="configured">Siap diunduh</span>
+  </div>
+  <p class="source-note">
+    Dihasilkan langsung (<em>on demand</em>) dari data portal milik akun Anda: ringkasan statistik, tabel lamaran, serta ringkasan Materi Interview &amp; Celah Skill bila sudah tersimpan. File HTML memakai CSS inline dan bebas resource eksternal sehingga bisa dibuka offline di browser tanpa server.
+  </p>
+  {% if offline_summary %}
+  <div class="stat-grid">
+    <article class="stat-card">
+      <span class="stat-label">Total lamaran</span>
+      <strong class="stat-value">{{ offline_summary.stats.total_applications }}</strong>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Lowongan tersimpan</span>
+      <strong class="stat-value">{{ offline_summary.stats.total_jobs }}</strong>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Materi interview (4.1)</span>
+      <strong class="stat-value">{{ offline_summary.interview_preps|length }}</strong>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Analisis celah skill (4.2)</span>
+      <strong class="stat-value">{{ offline_summary.skill_gaps|length }}</strong>
+    </article>
+  </div>
+  {% endif %}
+  <div class="actions">
+    <a class="button" href="/report/offline">Lihat Laporan Offline</a>
+    <a class="button button--secondary" href="/report/offline/download" download="laporan-lamaran-offline.html">Unduh HTML Offline</a>
+  </div>
+</section>
 {% endblock %}

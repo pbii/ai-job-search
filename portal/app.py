@@ -41,6 +41,7 @@ from . import (
     interview_practice,
     interview_prep,
     notion_sync,
+    offline_report,
     pipeline,
     profile,
     profile_expand,
@@ -2430,12 +2431,50 @@ def create_app(
 
     @app.get("/report", response_class=HTMLResponse)
     def report_page(request: Request, error: str | None = None) -> HTMLResponse:
+        uid = _current_user_id(request)
         ctx = _ctx(request)
         report = ctx.root / pipeline.REPORT_PATH
+        offline_summary = offline_report.collect_offline_report_data(
+            app.state.root, uid
+        )
         return render(
             request,
             "report.html",
-            {"report_exists": report.is_file(), "error": error},
+            {
+                "report_exists": report.is_file(),
+                "offline_summary": offline_summary,
+                "error": error,
+            },
+        )
+
+    @app.get("/report/offline")
+    def report_offline_view(
+        request: Request,
+        download: int = 0,
+    ) -> HTMLResponse:
+        uid = _current_user_id(request)
+        rendered_html, _ = offline_report.generate_offline_report_html(
+            app.state.root, uid
+        )
+        headers = {"Content-Security-Policy": offline_report.OFFLINE_REPORT_CSP}
+        if download:
+            headers["Content-Disposition"] = (
+                'attachment; filename="laporan-lamaran-offline.html"'
+            )
+        return HTMLResponse(rendered_html, headers=headers)
+
+    @app.get("/report/offline/download")
+    def report_offline_download(request: Request) -> HTMLResponse:
+        uid = _current_user_id(request)
+        rendered_html, _ = offline_report.generate_offline_report_html(
+            app.state.root, uid
+        )
+        return HTMLResponse(
+            rendered_html,
+            headers={
+                "Content-Security-Policy": offline_report.OFFLINE_REPORT_CSP,
+                "Content-Disposition": 'attachment; filename="laporan-lamaran-offline.html"',
+            },
         )
 
     @app.post("/report")
