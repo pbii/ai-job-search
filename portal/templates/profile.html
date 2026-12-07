@@ -11,7 +11,10 @@
   <div class="card">
     <div class="card-head">
       <h2>Profil kandidat</h2>
-      <span class="badge" data-status="configured">Versi v{{ profile.version }}</span>
+      <div class="actions">
+        <span class="badge" data-status="configured">Versi v{{ profile.version }}</span>
+        <a class="button button--secondary" href="/expand">Expand profil (dokumen &amp; GitHub)</a>
+      </div>
     </div>
     <p class="source-note">Akun: <strong>{{ user.email }}</strong> (<code>{{ user.id }}</code>). Setiap pembaruan menaikkan versi profil agar CV berikutnya memakai data terbaru.</p>
     <form class="form" method="post" action="/profile">
@@ -65,6 +68,16 @@
       <div class="field field--wide">
         <label for="prof-education">Pendidikan (JSON atau ringkasan per baris)</label>
         <textarea id="prof-education" name="education" rows="3">{{ education_json }}</textarea>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <label for="prof-github">Profil GitHub (username atau URL)</label>
+          <input id="prof-github" name="github_url" value="{{ profile.github_url }}" placeholder="https://github.com/username">
+        </div>
+        <div class="field">
+          <label for="prof-extra-urls">Tautan publik lain (portofolio, Scholar, Kaggle — pisahkan dengan koma)</label>
+          <input id="prof-extra-urls" name="extra_urls" value="{{ profile.extra_urls | join(', ') }}" placeholder="https://portfolio.example.com">
+        </div>
       </div>
       <div class="form-actions">
         <button class="button" type="submit" data-busy-label="Menyimpan…">Simpan</button>

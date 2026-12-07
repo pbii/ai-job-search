@@ -42,6 +42,7 @@ from . import (
     interview_prep,
     pipeline,
     profile,
+    profile_expand,
     profile_parser,
     saas_db,
     state_views,
@@ -62,7 +63,7 @@ from .secret import resolve_secret
 BASE_DIR = Path(__file__).resolve().parent
 PUBLIC_PATHS = {"/", "/pricing", "/health", "/login", "/register", "/api/auth/login", "/api/auth/register"}
 STATIC_PREFIX = "/static/"
-REMOVED_PAGES = {"/expand", "/upskill"}
+REMOVED_PAGES = {"/upskill"}
 TOKEN_API_PATHS = {"/api/profile", "/api/extension/submission"}
 
 
@@ -638,25 +639,28 @@ def create_app(
         languages: str = Form(""),
         experience: str = Form(""),
         education: str = Form(""),
+        github_url: str | None = Form(None),
+        extra_urls: str | None = Form(None),
     ) -> RedirectResponse:
         uid = _current_user_id(request)
-        updated = saas_db.update_profile(
-            app.state.root,
-            uid,
-            {
-                "name": name,
-                "email": email,
-                "phone": phone,
-                "location": location,
-                "salary_expectation": salary_expectation,
-                "status": status,
-                "summary": summary,
-                "skills": skills,
-                "languages": languages,
-                "experience": _parse_json_or_lines(experience),
-                "education": _parse_json_or_lines(education),
-            },
-        )
+        payload = {
+            "name": name,
+            "email": email,
+            "phone": phone,
+            "location": location,
+            "salary_expectation": salary_expectation,
+            "status": status,
+            "summary": summary,
+            "skills": skills,
+            "languages": languages,
+            "experience": _parse_json_or_lines(experience),
+            "education": _parse_json_or_lines(education),
+        }
+        if github_url is not None:
+            payload["github_url"] = github_url
+        if extra_urls is not None:
+            payload["extra_urls"] = extra_urls
+        updated = saas_db.update_profile(app.state.root, uid, payload)
         tenants.sync_profile_files_from_db(app.state.root, uid)
         if updated.get("name"):
             request.session["user_name"] = updated["name"]
@@ -867,6 +871,162 @@ def create_app(
             f"/settings?edit={quote(file)}&message={quote(message)}#profil",
             status_code=303,
         )
+
+    @app.get("/expand", response_class=HTMLResponse)
+    def expand_page(
+        request: Request,
+        run: str | None = None,
+        message: str | None = None,
+        error: str | None = None,
+    ) -> HTMLResponse:
+        uid = _current_user_id(request)
+        prof = saas_db.get_profile(app.state.root, uid)
+        runs = saas_db.list_profile_expansions(app.state.root, uid)
+        active_run = (
+            saas_db.get_profile_expansion(app.state.root, uid, run)
+            if run
+            else (runs[0] if runs else None)
+        )
+        grouped_map = (
+            profile_expand.group_competency_map(active_run["competency_map"])
+            if active_run is not None
+            else []
+        )
+        return render(
+            request,
+            "expand.html",
+            {
+                "profile": prof,
+                "runs": runs,
+                "active_run": active_run,
+                "requested_run": run or "",
+                "grouped_map": grouped_map,
+                "categories": profile_expand.EXPANSION_CATEGORIES,
+                "extra_urls_text": "\n".join(prof.get("extra_urls") or []),
+                "message": message,
+                "error": error,
+            },
+        )
+
+    @app.post("/expand/scan")
+    def expand_scan_form(
+        request: Request,
+        github_username: str = Form(""),
+        extra_urls: str = Form(""),
+    ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        parsed_urls = [
+            part.strip()
+            for part in extra_urls.replace(",", "\n").splitlines()
+            if part.strip()
+        ]
+        saved = profile_expand.run_expand_scan(
+            app.state.root,
+            uid,
+            github_username=github_username.strip(),
+            extra_urls=parsed_urls,
+            config_path=app.state.config_path,
+        )
+        msg = (
+            f"Pemindaian selesai ({len(saved['competency_map'])} usulan baru ditemukan, "
+            "menunggu konfirmasi Anda sebelum profil diubah)."
+        )
+        return RedirectResponse(
+            f"/expand?run={quote(saved['id'])}&message={quote(msg)}",
+            status_code=303,
+        )
+
+    @app.post("/expand/confirm")
+    async def expand_confirm_form(request: Request) -> RedirectResponse:
+        uid = _current_user_id(request)
+        form = await request.form()
+        run_id = str(form.get("run_id") or "").strip()
+        decision = str(form.get("decision") or "").strip().lower()
+        selected_categories = [str(v) for v in form.getlist("selected_categories")]
+        selected_item_ids = [str(v) for v in form.getlist("selected_item_ids")]
+        skip_categories = [str(v) for v in form.getlist("skip_categories")]
+        try:
+            updated = profile_expand.confirm_profile_expansion(
+                app.state.root,
+                uid,
+                run_id,
+                decision=decision,
+                selected_categories=selected_categories,
+                selected_item_ids=selected_item_ids,
+                skip_categories=skip_categories,
+            )
+        except (KeyError, ValueError) as exc:
+            return RedirectResponse(f"/expand?error={quote(str(exc))}", status_code=303)
+        report = updated.get("summary_report") or {}
+        if updated["status"] == "skipped":
+            msg = "Expand dibatalkan — tidak ada perubahan yang ditulis ke profil Anda."
+        else:
+            msg = f"Profil diperbarui secara aditif (+{report.get('total_added', 0)} item)."
+        return RedirectResponse(
+            f"/expand?run={quote(updated['id'])}&message={quote(msg)}",
+            status_code=303,
+        )
+
+    @app.get("/api/expand")
+    def api_expand_list(request: Request) -> dict:
+        uid = _current_user_id(request)
+        runs = saas_db.list_profile_expansions(app.state.root, uid)
+        return {
+            "runs": runs,
+            "active_run": runs[0] if runs else None,
+            "profile": saas_db.get_profile(app.state.root, uid),
+        }
+
+    @app.post("/api/expand/scan")
+    async def api_expand_scan(request: Request) -> JSONResponse:
+        uid = _current_user_id(request)
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = {}
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+        github_username = str(payload.get("github_username") or "").strip()
+        raw_urls = payload.get("extra_urls") or []
+        extra_urls = (
+            [str(u).strip() for u in raw_urls if str(u).strip()]
+            if isinstance(raw_urls, list)
+            else []
+        )
+        saved = profile_expand.run_expand_scan(
+            app.state.root,
+            uid,
+            github_username=github_username,
+            extra_urls=extra_urls,
+            config_path=app.state.config_path,
+        )
+        return JSONResponse({"ok": True, "run": saved}, status_code=201)
+
+    @app.post("/api/expand/{run_id}/confirm")
+    async def api_expand_confirm(request: Request, run_id: str) -> dict:
+        uid = _current_user_id(request)
+        try:
+            payload = await request.json()
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+        if not isinstance(payload, dict):
+            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+        decision = str(payload.get("decision") or "").strip().lower()
+        try:
+            updated = profile_expand.confirm_profile_expansion(
+                app.state.root,
+                uid,
+                run_id,
+                decision=decision,
+                selected_categories=list(payload.get("selected_categories") or []),
+                selected_item_ids=list(payload.get("selected_item_ids") or []),
+                skip_categories=list(payload.get("skip_categories") or []),
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"ok": True, "run": updated}
 
     @app.post("/expand")
     def expand_run(request: Request) -> JSONResponse:

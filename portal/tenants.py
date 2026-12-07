@@ -95,6 +95,29 @@ def sync_profile_files_from_db(owner_root: Path, user_id: str) -> None:
     profile_path.write_text(profile_md, encoding="utf-8")
     (root / "CLAUDE.md").write_text(claude_md, encoding="utf-8")
 
+    behavioral_items = list((prof.get("expanded_sections") or {}).get("soft_behavioral") or [])
+    if behavioral_items:
+        behav_path = root / ".claude" / "skills" / "job-application-assistant" / "02-behavioral-profile.md"
+        existing = behav_path.read_text(encoding="utf-8") if behav_path.exists() else "# Behavioral Profile\n"
+        new_lines: list[str] = []
+        existing_fold = existing.casefold()
+        for item in behavioral_items:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("name") or "").strip()
+            if not name or name.casefold() in existing_fold:
+                continue
+            src = str(item.get("source_item") or item.get("source") or "profile sources").strip()
+            detail = str(item.get("detail") or "").strip()
+            text = f"{name} — {detail}" if detail else name
+            new_lines.append(
+                f"- {text} *[Inferred from {src} / review before relying on this]*"
+            )
+            existing_fold += f" {name.casefold()}"
+        if new_lines:
+            section = "\n\n## Expanded Behavioral Signals (Pending Review)\n" + "\n".join(new_lines) + "\n"
+            behav_path.write_text(existing.rstrip() + section, encoding="utf-8")
+
 
 def context_for_user(app_state: Any, user_id: str) -> Any:
     """Build a tenant-scoped state object compatible with pipeline/scheduler helpers."""

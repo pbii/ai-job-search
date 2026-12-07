@@ -187,6 +187,9 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             salary_expectation TEXT NOT NULL DEFAULT '',
             status TEXT NOT NULL DEFAULT '',
             constraints TEXT NOT NULL DEFAULT '',
+            github_url TEXT NOT NULL DEFAULT '',
+            extra_urls_json TEXT NOT NULL DEFAULT '[]',
+            expanded_sections_json TEXT NOT NULL DEFAULT '{}',
             updated_at TEXT NOT NULL
         );
 
@@ -479,6 +482,21 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_gap_progress_user
             ON skill_gap_progress(user_id, gap_key);
+
+        CREATE TABLE IF NOT EXISTS profile_expansions (
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            id TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending_review',
+            sources_json TEXT NOT NULL DEFAULT '[]',
+            skipped_sources_json TEXT NOT NULL DEFAULT '[]',
+            competency_map_json TEXT NOT NULL DEFAULT '[]',
+            summary_report_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_profile_expansions_user
+            ON profile_expansions(user_id, updated_at DESC);
         """
     )
     app_cols = {
@@ -492,6 +510,22 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
     if "quota_reason" not in app_cols:
         conn.execute(
             "ALTER TABLE applications ADD COLUMN quota_reason TEXT NOT NULL DEFAULT ''"
+        )
+    profile_cols = {
+        str(row["name"])
+        for row in conn.execute("PRAGMA table_info(profiles)").fetchall()
+    }
+    if "github_url" not in profile_cols:
+        conn.execute(
+            "ALTER TABLE profiles ADD COLUMN github_url TEXT NOT NULL DEFAULT ''"
+        )
+    if "extra_urls_json" not in profile_cols:
+        conn.execute(
+            "ALTER TABLE profiles ADD COLUMN extra_urls_json TEXT NOT NULL DEFAULT '[]'"
+        )
+    if "expanded_sections_json" not in profile_cols:
+        conn.execute(
+            "ALTER TABLE profiles ADD COLUMN expanded_sections_json TEXT NOT NULL DEFAULT '{}'"
         )
 
 
@@ -1060,6 +1094,9 @@ def get_profile(root: Path, user_id: str) -> dict[str, Any]:
             "salary_expectation": "",
             "status": "",
             "constraints": "",
+            "github_url": "",
+            "extra_urls": [],
+            "expanded_sections": {},
             "updated_at": None,
         }
     return {
@@ -1077,6 +1114,9 @@ def get_profile(root: Path, user_id: str) -> dict[str, Any]:
         "salary_expectation": str(row["salary_expectation"]),
         "status": str(row["status"]),
         "constraints": str(row["constraints"]),
+        "github_url": str(row["github_url"] or ""),
+        "extra_urls": _json_loads(row["extra_urls_json"], []),
+        "expanded_sections": _json_loads(row["expanded_sections_json"], {}),
         "updated_at": str(row["updated_at"]),
     }
 
@@ -1203,6 +1243,19 @@ def update_profile(root: Path, user_id: str, data: dict[str, Any]) -> dict[str, 
         if "languages" in data
         else current["languages"]
     )
+    github_url = str(
+        data.get("github_url", current.get("github_url", "")) or ""
+    ).strip()[:240]
+    extra_urls = (
+        _clean_text_list(data["extra_urls"], max_items=20, max_len=300)
+        if "extra_urls" in data
+        else list(current.get("extra_urls") or [])
+    )
+    expanded_sections = (
+        dict(data["expanded_sections"])
+        if isinstance(data.get("expanded_sections"), dict)
+        else dict(current.get("expanded_sections") or {})
+    )
 
     new_version = int(current["version"]) + 1
     with _connect(root) as conn:
@@ -1211,8 +1264,9 @@ def update_profile(root: Path, user_id: str, data: dict[str, Any]) -> dict[str, 
             INSERT INTO profiles (
                 user_id, version, name, email, phone, location, summary,
                 experience_json, education_json, skills_json, languages_json,
-                salary_expectation, status, constraints, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                salary_expectation, status, constraints,
+                github_url, extra_urls_json, expanded_sections_json, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(user_id) DO UPDATE SET
                 version=excluded.version,
                 name=excluded.name,
@@ -1227,6 +1281,9 @@ def update_profile(root: Path, user_id: str, data: dict[str, Any]) -> dict[str, 
                 salary_expectation=excluded.salary_expectation,
                 status=excluded.status,
                 constraints=excluded.constraints,
+                github_url=excluded.github_url,
+                extra_urls_json=excluded.extra_urls_json,
+                expanded_sections_json=excluded.expanded_sections_json,
                 updated_at=excluded.updated_at
             """,
             (
@@ -1244,6 +1301,9 @@ def update_profile(root: Path, user_id: str, data: dict[str, Any]) -> dict[str, 
                 salary_expectation,
                 status,
                 constraints,
+                github_url,
+                json.dumps(extra_urls, ensure_ascii=False),
+                json.dumps(expanded_sections, ensure_ascii=False),
                 now,
             ),
         )
@@ -1357,6 +1417,42 @@ def render_profile_markdown(profile_data: dict[str, Any]) -> tuple[str, str]:
 
     skills_lines = "\n".join(f"- {s}" for s in skills)
     exp_text = "\n\n".join(exp_blocks) if exp_blocks else ""
+    expanded = dict(profile_data.get("expanded_sections") or {})
+
+    def _fmt_expanded(cat: str) -> str:
+        items = expanded.get(cat) or []
+        lines: list[str] = []
+        for entry in items:
+            if not isinstance(entry, dict):
+                continue
+            item_name = str(entry.get("name") or "").strip()
+            if not item_name:
+                continue
+            detail = str(entry.get("detail") or "").strip()
+            src = str(entry.get("source_item") or entry.get("source") or "").strip()
+            url = str(entry.get("url") or "").strip()
+            parts = [item_name]
+            if detail:
+                parts.append(detail)
+            if url:
+                parts.append(f"({url})")
+            line = f"- **{' — '.join(parts[:2])}**" if detail else f"- {item_name}"
+            if url and not detail:
+                line += f" — {url}"
+            elif url:
+                line += f" ({url})"
+            if src:
+                line += f" *(Source — {src})*"
+            lines.append(line)
+        return "\n".join(lines)
+
+    projects_md = _fmt_expanded("independent_projects")
+    domain_md = _fmt_expanded("domain_knowledge")
+    tools_items = [
+        _fmt_expanded("technical_secondary"),
+        _fmt_expanded("methods_practices"),
+    ]
+    tools_md = "\n".join(part for part in tools_items if part)
 
     profile_md = f"""---
 framework_version: 1.1.1
@@ -1391,6 +1487,7 @@ profile_version: {version}
 {exp_text}
 
 ## Independent Projects
+{projects_md}
 
 ## Technical Skills
 
@@ -1398,8 +1495,10 @@ profile_version: {version}
 {skills_lines}
 
 ### Domain Expertise
+{domain_md}
 
 ### Software & Tools
+{tools_md}
 
 ## Publications
 
@@ -1833,6 +1932,7 @@ def get_user_data_summary(root: Path, user_id: str) -> dict[str, Any]:
             "skill_gap_analyses": _count("skill_gap_analyses"),
             "skill_gap_learning_plans": _count("skill_gap_learning_plans"),
             "skill_gap_progress": _count("skill_gap_progress"),
+            "profile_expansions": _count("profile_expansions"),
         }
 
 
@@ -1961,6 +2061,7 @@ def delete_user_account(owner_root: Path, user_id: str) -> bool:
             "skill_gap_progress",
             "skill_gap_learning_plans",
             "skill_gap_analyses",
+            "profile_expansions",
         ):
             conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))
         conn.execute("DELETE FROM users WHERE id = ?", (uid,))
@@ -2914,3 +3015,172 @@ def list_skill_gap_progress(
         }
         for row in rows
     }
+
+
+EXPANSION_STATUSES = ("pending_review", "applied", "skipped")
+
+
+def _row_to_expansion(row: sqlite3.Row | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    return {
+        "user_id": str(row["user_id"]),
+        "id": str(row["id"]),
+        "status": str(row["status"]),
+        "sources": _json_loads(row["sources_json"], []),
+        "skipped_sources": _json_loads(row["skipped_sources_json"], []),
+        "competency_map": _json_loads(row["competency_map_json"], []),
+        "summary_report": _json_loads(row["summary_report_json"], {}),
+        "created_at": str(row["created_at"]),
+        "updated_at": str(row["updated_at"]),
+    }
+
+
+def create_profile_expansion(
+    root: Path,
+    user_id: str,
+    *,
+    run_id: str | None = None,
+    sources: list[dict[str, Any]],
+    skipped_sources: list[dict[str, Any]],
+    competency_map: list[dict[str, Any]],
+    status: str = "pending_review",
+    summary_report: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    uid = validate_user_id(user_id)
+    if status not in EXPANSION_STATUSES:
+        raise ValueError("Status expansion tidak valid.")
+    eid = str(run_id or f"exp-{secrets.token_hex(6)}").strip()[:80]
+    now = _utc_now()
+    with _connect(root) as conn:
+        conn.execute(
+            """
+            INSERT INTO profile_expansions (
+                user_id, id, status, sources_json, skipped_sources_json,
+                competency_map_json, summary_report_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(user_id, id) DO UPDATE SET
+                status=excluded.status,
+                sources_json=excluded.sources_json,
+                skipped_sources_json=excluded.skipped_sources_json,
+                competency_map_json=excluded.competency_map_json,
+                summary_report_json=excluded.summary_report_json,
+                updated_at=excluded.updated_at
+            """,
+            (
+                uid,
+                eid,
+                status,
+                json.dumps(list(sources or []), ensure_ascii=False),
+                json.dumps(list(skipped_sources or []), ensure_ascii=False),
+                json.dumps(list(competency_map or []), ensure_ascii=False),
+                json.dumps(dict(summary_report or {}), ensure_ascii=False),
+                now,
+                now,
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM profile_expansions WHERE user_id = ? AND id = ?",
+            (uid, eid),
+        ).fetchone()
+    result = _row_to_expansion(row)
+    assert result is not None
+    return result
+
+
+def get_profile_expansion(
+    root: Path, user_id: str, run_id: str
+) -> dict[str, Any] | None:
+    uid = validate_user_id(user_id)
+    eid = str(run_id or "").strip()
+    if not eid:
+        return None
+    with _connect(root) as conn:
+        row = conn.execute(
+            "SELECT * FROM profile_expansions WHERE user_id = ? AND id = ?",
+            (uid, eid),
+        ).fetchone()
+    return _row_to_expansion(row)
+
+
+def get_latest_profile_expansion(
+    root: Path, user_id: str
+) -> dict[str, Any] | None:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        row = conn.execute(
+            """
+            SELECT * FROM profile_expansions
+            WHERE user_id = ?
+            ORDER BY updated_at DESC, rowid DESC
+            LIMIT 1
+            """,
+            (uid,),
+        ).fetchone()
+    return _row_to_expansion(row)
+
+
+def list_profile_expansions(root: Path, user_id: str) -> list[dict[str, Any]]:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM profile_expansions
+            WHERE user_id = ?
+            ORDER BY updated_at DESC, rowid DESC
+            """,
+            (uid,),
+        ).fetchall()
+    return [r for r in (_row_to_expansion(row) for row in rows) if r is not None]
+
+
+def update_profile_expansion(
+    root: Path,
+    user_id: str,
+    run_id: str,
+    *,
+    status: str,
+    competency_map: list[dict[str, Any]] | None = None,
+    summary_report: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    uid = validate_user_id(user_id)
+    eid = str(run_id or "").strip()
+    if status not in EXPANSION_STATUSES:
+        raise ValueError("Status expansion tidak valid.")
+    existing = get_profile_expansion(root, uid, eid)
+    if existing is None:
+        raise KeyError("Sesi expand profil tidak ditemukan.")
+    now = _utc_now()
+    new_map = (
+        list(competency_map)
+        if competency_map is not None
+        else list(existing["competency_map"])
+    )
+    new_report = (
+        dict(summary_report)
+        if summary_report is not None
+        else dict(existing["summary_report"])
+    )
+    with _connect(root) as conn:
+        conn.execute(
+            """
+            UPDATE profile_expansions
+            SET status = ?, competency_map_json = ?, summary_report_json = ?, updated_at = ?
+            WHERE user_id = ? AND id = ?
+            """,
+            (
+                status,
+                json.dumps(new_map, ensure_ascii=False),
+                json.dumps(new_report, ensure_ascii=False),
+                now,
+                uid,
+                eid,
+            ),
+        )
+        row = conn.execute(
+            "SELECT * FROM profile_expansions WHERE user_id = ? AND id = ?",
+            (uid, eid),
+        ).fetchone()
+    result = _row_to_expansion(row)
+    assert result is not None
+    return result

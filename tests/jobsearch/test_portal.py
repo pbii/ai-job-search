@@ -108,15 +108,20 @@ class PortalTest(unittest.TestCase):
         self.assertIn(".actions--end", css)
 
     def test_expand_and_upskill_pages_are_gone(self):
+        # /upskill stays removed (404); /expand was revived in Fase 4.3.
+        logged_out_expand = self.client.get("/expand", follow_redirects=False)
+        self.assertEqual(logged_out_expand.status_code, 303)
         for logged_in in (False, True):
             if logged_in:
                 self.assertEqual(self.login().status_code, 303)
-            for path in ("/expand", "/upskill"):
-                with self.subTest(path=path, logged_in=logged_in):
-                    response = self.client.get(path)
-                    self.assertEqual(response.status_code, 404)
-                    self.assertIn("text/html", response.headers["content-type"])
-                    self.assertIn("Halaman Tidak Ditemukan", response.text)
+            response = self.client.get("/upskill")
+            self.assertEqual(response.status_code, 404)
+            self.assertIn("text/html", response.headers["content-type"])
+            self.assertIn("Halaman Tidak Ditemukan", response.text)
+
+        logged_in_expand = self.client.get("/expand")
+        self.assertEqual(logged_in_expand.status_code, 200)
+        self.assertIn("Expand Profil", logged_in_expand.text)
 
     def test_sidebar_has_no_expand_or_upskill_links(self):
         self.assertEqual(self.login().status_code, 303)

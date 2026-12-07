@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+
+{% block title %}Expand Profil — Job Search Portal{% endblock %}
+{% block page_title %}Expand Profil{% endblock %}
+
+{% block content %}
+<section class="section card">
+  <div class="card-head">
+    <div>
+      <h2>1. Pindai Sumber Profil (Discovery &amp; Enrichment)</h2>
+      <p class="card-meta">Memindai folder <code>documents/cv/</code>, <code>documents/linkedin/</code>, <code>documents/diplomas/</code>, <code>documents/references/</code>, repositori GitHub publik, dan tautan publik Anda.</p>
+    </div>
+    <a class="button button--secondary" href="/profile">Kembali ke Profil</a>
+  </div>
+
+  {% if message %}<p class="alert alert--success" role="status">{{ message }}</p>{% endif %}
+  {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
+
+  <p class="alert alert--info">Mode <strong>approve-first</strong> aktif: pemindaian hanya menyiapkan peta kompetensi usulan dan <strong>tidak mengubah</strong> profil Anda sebelum Anda meninjau serta mengonfirmasi hasilnya.</p>
+
+  <form class="form" method="post" action="/expand/scan">
+    {% include "_csrf.html" %}
+    <div class="field-grid">
+      <div class="field">
+        <label for="expand-github">Username atau URL GitHub publik</label>
+        <input id="expand-github" name="github_username" value="{{ profile.github_url }}" placeholder="mis. octocat atau https://github.com/octocat">
+        <p class="field-help">Repositori kosong/stub dan fork tanpa modifikasi asli akan dilewati secara otomatis.</p>
+      </div>
+      <div class="field">
+        <label for="expand-extra-urls">Tautan publik lain (portofolio, Kaggle, Google Scholar)</label>
+        <textarea class="textarea--compact" id="expand-extra-urls" name="extra_urls" rows="3" placeholder="Satu URL per baris, mis. https://portfolio.example.com">{{ extra_urls_text }}</textarea>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="button" type="submit" data-busy-label="Memindai sumber…">Mulai Pindai &amp; Buat Peta Kompetensi</button>
+    </div>
+  </form>
+</section>
+
+{% if requested_run and not active_run %}
+<p class="alert alert--error" role="alert">Sesi expand profil tersebut tidak ditemukan pada akun Anda.</p>
+{% endif %}
+
+{% if active_run %}
+<section class="section card" id="expand-result">
+  <div class="card-head">
+    <div>
+      <h2>
+        {% if active_run.status == "pending_review" %}
+        2. Tinjau Peta Kompetensi Usulan (Belum Ditulis ke Profil)
+        {% elif active_run.status == "applied" %}
+        3. Laporan Ringkasan Expand Profil
+        {% else %}
+        3. Expand Profil Dibatalkan (Skip)
+        {% endif %}
+      </h2>
+      <p class="card-meta">
+        ID: <code>{{ active_run.id }}</code> · Status: <strong>{{ active_run.status }}</strong>
+        {% if active_run.summary_report and active_run.summary_report.enrichment_mode %}
+        · Mode enrichment: <code>{{ active_run.summary_report.enrichment_mode }}</code>
+        {% endif %}
+        {% if active_run.summary_report and active_run.summary_report.filtered_duplicates %}
+        · Duplikat sudah ada di profil: {{ active_run.summary_report.filtered_duplicates }}
+        {% endif %}
+      </p>
+    </div>
+  </div>
+
+  {% if active_run.status == "pending_review" %}
+    {% if grouped_map %}
+    <form class="form" method="post" action="/expand/confirm">
+      {% include "_csrf.html" %}
+      <input type="hidden" name="run_id" value="{{ active_run.id }}">
+      {% for group in grouped_map %}
+      <section class="section card">
+        <div class="card-head">
+          <div>
+            <h3>{{ group.label }} ({{ group.count }})</h3>
+            {% if group.is_behavioral %}
+            <p class="card-meta">Sinyal perilaku selalu bersifat inferensi dan diberi label review sebelum dijadikan rujukan.</p>
+            {% endif %}
+          </div>
+          <label class="checkbox-label">
+            <input type="checkbox" name="skip_categories" value="{{ group.category }}">
+            Lewati grup ini
+          </label>
+        </div>
+        <ul class="attention-list">
+          {% for entry in group['entries'] %}
+          <li class="attention-item">
+            <div class="attention-item-body">
+              <label class="checkbox-label">
+                <input type="checkbox" name="selected_item_ids" value="{{ entry.item_id }}" checked>
+                <strong>{{ entry.name }}</strong>
+              </label>
+              {% if entry.detail %}<p class="field-help">{{ entry.detail }}</p>{% endif %}
+              {% if entry.url %}<p class="field-help"><a href="{{ entry.url }}" target="_blank" rel="noopener noreferrer">{{ entry.url }}</a></p>{% endif %}
+              <p class="card-meta">
+                <span>{{ entry.source_annotation }}</span> · <span>{{ entry.method_label }}</span>
+                {% if entry.inferred_note %} · <em>[{{ entry.inferred_note }}]</em>{% endif %}
+              </p>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% endfor %}
+
+      <div class="form-actions">
+        <button class="button" type="submit" name="decision" value="all" data-busy-label="Menambahkan…">Konfirmasi: Tambah Semua (all)</button>
+        <button class="button button--secondary" type="submit" name="decision" value="review" data-busy-label="Menambahkan pilihan…">Simpan Item Terpilih Saja (review)</button>
+        <button class="button button--danger" type="submit" name="decision" value="skip" data-busy-label="Membatalkan…">Batal / Skip (skip)</button>
+      </div>
+    </form>
+    {% else %}
+    <p class="alert alert--info">Tidak ada kompetensi baru yang belum ada di profil Anda. Semua kompetensi dari sumber terdeteksi sudah tercakup di profil saat ini.</p>
+    <form class="form" method="post" action="/expand/confirm">
+      {% include "_csrf.html" %}
+      <input type="hidden" name="run_id" value="{{ active_run.id }}">
+      <div class="form-actions">
+        <button class="button button--secondary" type="submit" name="decision" value="skip">Tandai Selesai (Skip)</button>
+      </div>
+    </form>
+    {% endif %}
+  {% else %}
+    {% set report = active_run.summary_report or {} %}
+    {% if active_run.status == "skipped" %}
+    <p class="alert alert--info">Sesi ini dibatalkan (<code>skip</code>). Tidak ada satu pun perubahan yang ditulis ke profil kandidat Anda.</p>
+    {% else %}
+    <p class="alert alert--success"><strong>{{ report.total_added or 0 }}</strong> item ditambahkan secara aditif ke profil Anda (<code>v{{ profile.version }}</code>).</p>
+    {% if report.added_by_category %}
+    <div class="section">
+      <h3>Item yang Ditambahkan ke Profil</h3>
+      {% for group in report.added_by_category %}
+      <h4>{{ group.label }}</h4>
+      <ul>
+        {% for entry in group['entries'] %}
+        <li>
+          <strong>{{ entry.name }}</strong>
+          {% if entry.detail %} — {{ entry.detail }}{% endif %}
+          <em>({{ entry.source_annotation }})</em>
+          {% if entry.inferred_note %} — <em>[{{ entry.inferred_note }}]</em>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% endif %}
+
+    {% if report.needs_manual_review %}
+    <div class="section">
+      <h3>Perlu Tinjauan Manual Anda</h3>
+      <ul>
+        {% for rev in report.needs_manual_review %}
+        <li><strong>{{ rev.name }}</strong> ({{ rev.category_label }}) — {{ rev.reason }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  {% endif %}
+
+  <div class="field-grid">
+    <div class="section">
+      <h3>Sumber Diproses ({{ active_run.sources|length }})</h3>
+      {% if active_run.sources %}
+      <ul>
+        {% for src in active_run.sources %}
+        <li><code>{{ src.source }}</code> ({{ src.category }})</li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="source-note">Tidak ada sumber berisi konten yang berhasil diproses.</p>
+      {% endif %}
+    </div>
+    <div class="section">
+      <h3>Sumber Dilewati / Kosong ({{ active_run.skipped_sources|length }})</h3>
+      {% if active_run.skipped_sources %}
+      <ul>
+        {% for src in active_run.skipped_sources %}
+        <li><code>{{ src.source }}</code> — {{ src.reason }}</li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="source-note">Semua sumber berhasil dibaca.</p>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% if runs %}
+<section class="section card">
+  <div class="card-head">
+    <h2>Riwayat Sesi Expand</h2>
+    <span class="card-meta">{{ runs|length }} sesi</span>
+  </div>
+  <ul class="attention-list">
+    {% for item in runs %}
+    <li class="attention-item">
+      <div class="attention-item-body">
+        <strong>{{ item.id }}</strong>
+        <span class="card-meta">Status: {{ item.status }} · Usulan: {{ item.competency_map|length }} · Diperbarui: {{ item.updated_at[:16] }}</span>
+      </div>
+      <div class="attention-item-actions">
+        {% if active_run and active_run.id == item.id %}
+        <span class="badge" data-status="active">Dibuka</span>
+        {% endif %}
+        <a href="/expand?run={{ item.id|urlencode }}">Lihat detail</a>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}
