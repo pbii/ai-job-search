@@ -398,7 +398,7 @@ class PortalFlowTest(unittest.TestCase):
     def test_wrong_password_shows_error_without_session(self):
         response = self.login("wrong-password")
         self.assertEqual(response.status_code, 200)
-        self.assertIn("Password salah", response.text)
+        self.assertIn("Kata sandi salah", response.text)
 
         dashboard = self.client.get("/dashboard", follow_redirects=False)
         self.assertEqual(dashboard.status_code, 303)

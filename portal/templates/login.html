@@ -2,29 +2,68 @@
 
 {% block title %}Masuk — lamarin.ai{% endblock %}
 
+{% block public_nav %}{% endblock %}
+
 {% block content %}
-<section class="auth-card">
-  <p class="eyebrow">Portal multi-user</p>
-  <h1>Masuk</h1>
-  <p class="section-copy">Masukkan email dan kata sandi akun Anda untuk membuka workspace.</p>
-  {% if error %}
-  <p class="alert alert--error" role="alert">{{ error }}</p>
-  {% endif %}
-  <form class="form" method="post" action="/login">
-    {% include "_csrf.html" %}
-    <div class="field field--wide">
-      <label for="email">Email (opsional)</label>
-      <input id="email" name="email" type="email" autocomplete="email" value="{{ email or '' }}" placeholder="nama@contoh.com">
-      <p class="field-help">Kosongkan email bila Anda masuk sebagai pemilik utama.</p>
+<div class="auth-stage">
+  <div class="auth-backdrop" aria-hidden="true"></div>
+  <section class="auth-card auth-card--login">
+    <div class="auth-head">
+      <h1>Selamat datang kembali</h1>
+      <p class="auth-subtitle">Masuk ke akun lamarin.ai Anda untuk melanjutkan.</p>
     </div>
-    <div class="field field--wide">
-      <label for="password">Kata sandi <span class="field-flag">wajib</span></label>
-      <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+    {% if error %}
+    <p class="alert alert--error" role="alert">{{ error }}</p>
+    {% endif %}
+    {% if oauth_providers and (oauth_providers.google or oauth_providers.github) %}
+    <div class="auth-social{% if not (oauth_providers.google and oauth_providers.github) %} auth-social--single{% endif %}">
+      {% if oauth_providers.google %}
+      <a class="social-btn" href="/auth/google">
+        <svg class="social-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path fill="currentColor" d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z"/>
+        </svg>
+        <span>Google</span>
+      </a>
+      {% endif %}
+      {% if oauth_providers.github %}
+      <a class="social-btn" href="/auth/github">
+        <svg class="social-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path fill="currentColor" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/>
+        </svg>
+        <span>GitHub</span>
+      </a>
+      {% endif %}
     </div>
-    <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Memeriksa…">Masuk</button>
-    </div>
-  </form>
-  <p class="source-note">Belum punya akun? <a href="/register">Daftar akun baru</a></p>
-</section>
+    <div class="auth-divider" role="separator"><span>atau dengan email</span></div>
+    {% endif %}
+    <form class="form" method="post" action="/login">
+      {% include "_csrf.html" %}
+      <div class="field field--wide field--floating">
+        <input id="email" name="email" type="email" autocomplete="email" value="{{ email or '' }}" placeholder=" ">
+        <label for="email">Email</label>
+      </div>
+      <div class="field field--wide field--floating field--password">
+        <input id="password" name="password" type="password" autocomplete="current-password" placeholder=" " required autofocus>
+        <label for="password">Kata sandi <span class="field-flag">wajib</span></label>
+        <button class="password-toggle" type="button" data-password-toggle aria-controls="password" aria-pressed="false" aria-label="Tampilkan kata sandi">
+          <svg class="icon-eye-show" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <svg class="icon-eye-hide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
+        </button>
+      </div>
+      <div class="auth-options">
+        <label class="auth-remember" for="remember_me">
+          <input id="remember_me" name="remember_me" type="checkbox" value="1">
+          <span>Ingat saya</span>
+        </label>
+      </div>
+      <div class="form-actions">
+        <button class="button button--full" type="submit" data-busy-label="Memeriksa…">Masuk</button>
+      </div>
+    </form>
+  </section>
+  <div class="auth-below">
+    <p class="auth-register-link">Belum punya akun? <a href="/register">Buat akun</a></p>
+    <p class="auth-reassurance">Data akun dan lamaran Anda tersimpan di server sendiri.</p>
+  </div>
+</div>
 {% endblock %}

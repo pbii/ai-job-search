@@ -160,7 +160,11 @@ class PortalMicrocopyRenderTest(unittest.TestCase):
             if path != "/halaman-tidak-ada":
                 self.assertIn('<p class="brand-corner">lamarin.ai</p>', res.text, path)
                 self.assertIn('href="/"', res.text, path)
-                self.assertIn('href="/pricing"', res.text, path)
+                if path == "/login":
+                    self.assertNotIn("topbar-public-nav", res.text, path)
+                    self.assertNotIn('href="/pricing"', res.text, path)
+                else:
+                    self.assertIn('href="/pricing"', res.text, path)
 
         # Authenticated surfaces: sidebar, topbar, bottom-right corner brand, page titles
         csrf = csrf_token(self.client, "/login")

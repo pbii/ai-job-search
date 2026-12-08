@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import hmac
 import inspect
 import json
 import os
+import re
+import secrets
 import shutil
 import tempfile
 import threading
@@ -41,6 +44,7 @@ from . import (
     interview_practice,
     interview_prep,
     notion_sync,
+    oauth,
     offline_report,
     pipeline,
     profile,
@@ -63,10 +67,78 @@ from .scheduler import DEFAULT_POLL_SECONDS, ScrapeScheduler
 from .secret import resolve_secret
 
 BASE_DIR = Path(__file__).resolve().parent
-PUBLIC_PATHS = {"/", "/pricing", "/health", "/login", "/register", "/api/auth/login", "/api/auth/register"}
+PUBLIC_PATHS = {
+    "/",
+    "/pricing",
+    "/health",
+    "/login",
+    "/register",
+    "/api/auth/login",
+    "/api/auth/register",
+    "/auth/google",
+    "/auth/google/callback",
+    "/auth/github",
+    "/auth/github/callback",
+}
 STATIC_PREFIX = "/static/"
 REMOVED_PAGES = {"/upskill"}
 TOKEN_API_PATHS = {"/api/profile", "/api/extension/submission"}
+_MAX_AGE_RE = re.compile(r";\s*Max-Age=\d+", re.IGNORECASE)
+
+
+class PortalSessionMiddleware(SessionMiddleware):
+    """SessionMiddleware that omits Max-Age when session_only is flagged."""
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope.get("type") not in ("http", "websocket"):
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_session_policy(message) -> None:
+            if message.get("type") == "http.response.start":
+                session = scope.get("session")
+                if isinstance(session, dict) and session.get("_session_only"):
+                    prefix = f"{self.session_cookie}="
+                    headers = []
+                    for key, val in message.get("headers", []):
+                        if key.lower() == b"set-cookie":
+                            text = val.decode("latin-1")
+                            if text.startswith(prefix):
+                                text = _MAX_AGE_RE.sub("", text)
+                                val = text.encode("latin-1")
+                        headers.append((key, val))
+                    message["headers"] = headers
+            await send(message)
+
+        await super().__call__(scope, receive, send_with_session_policy)
+
+
+def _is_truthy_flag(raw: str) -> bool:
+    return str(raw or "").strip().lower() in {"1", "true", "on", "yes"}
+
+
+def _set_authenticated_session(
+    request: Request,
+    user: dict,
+    *,
+    remember_me: bool = True,
+) -> None:
+    request.session["authenticated"] = True
+    request.session["user_id"] = user["id"]
+    request.session["user_email"] = user["email"]
+    request.session["user_name"] = user["name"]
+    request.session["_session_only"] = not remember_me
+
+
+def _oauth_redirect_uri(request: Request, provider: str) -> str:
+    public_base = (
+        os.environ.get("JOBSEARCH_PORTAL_PUBLIC_URL")
+        or os.environ.get("JOBSEARCH_PORTAL_URL")
+        or ""
+    ).strip().rstrip("/")
+    if public_base:
+        return f"{public_base}/auth/{provider}/callback"
+    return str(request.url_for("oauth_callback", provider=provider))
 
 
 def _allowed_extension_origin(origin: str) -> str | None:
@@ -323,7 +395,7 @@ def create_app(
     app.add_middleware(RequireLoginMiddleware)
     app.add_middleware(CSRFMiddleware)
     app.add_middleware(
-        SessionMiddleware,
+        PortalSessionMiddleware,
         secret_key=secret_value,
         session_cookie="jobsearch_session",
         max_age=days * 86400,
@@ -362,23 +434,42 @@ def create_app(
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    def _render_login(
+        request: Request,
+        *,
+        error: str | None = None,
+        email: str = "",
+        status_code: int = 200,
+    ) -> HTMLResponse:
+        return render(
+            request,
+            "login.html",
+            {
+                "error": error,
+                "email": email,
+                "oauth_providers": oauth.enabled_providers(),
+            },
+            status_code=status_code,
+        )
+
     @app.get("/login", response_class=HTMLResponse)
     def login_page(request: Request):
         if request.session.get("authenticated"):
             return RedirectResponse("/dashboard", status_code=303)
-        return render(request, "login.html", {"error": None, "email": ""})
+        return _render_login(request)
 
     @app.post("/login", response_class=HTMLResponse)
     def login(
         request: Request,
         email: str = Form(""),
         password: str = Form(""),
+        remember_me: str = Form(""),
     ):
         limiter = app.state.login_limiter
         ip = request.client.host if request.client else "unknown"
         if limiter.is_blocked(ip):
             return PlainTextResponse(
-                "Terlalu banyak percobaan login. Coba lagi nanti.",
+                "Terlalu banyak percobaan masuk. Coba lagi nanti.",
                 status_code=429,
                 headers={"Retry-After": str(limiter.retry_after(ip))},
             )
@@ -387,13 +478,96 @@ def create_app(
         )
         if user is None:
             limiter.record_failure(ip)
-            msg = "Email atau Password salah." if email.strip() else "Password salah."
-            return render(request, "login.html", {"error": msg, "email": email.strip()})
+            msg = "Email atau kata sandi salah." if email.strip() else "Kata sandi salah."
+            return _render_login(request, error=msg, email=email.strip())
         limiter.reset(ip)
-        request.session["authenticated"] = True
-        request.session["user_id"] = user["id"]
-        request.session["user_email"] = user["email"]
-        request.session["user_name"] = user["name"]
+        _set_authenticated_session(
+            request,
+            user,
+            remember_me=_is_truthy_flag(remember_me),
+        )
+        return RedirectResponse("/dashboard", status_code=303)
+
+    @app.get("/auth/{provider}")
+    def oauth_start(request: Request, provider: str):
+        if provider not in oauth.SUPPORTED_PROVIDERS:
+            raise HTTPException(status_code=404, detail="Not Found")
+        cfg = oauth.get_provider_config(provider)
+        if cfg is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Provider OAuth belum dikonfigurasi.",
+            )
+        if request.session.get("authenticated"):
+            return RedirectResponse("/dashboard", status_code=303)
+        state = secrets.token_urlsafe(32)
+        request.session["oauth_state"] = state
+        request.session["oauth_provider"] = provider
+        auth_url = oauth.build_authorization_url(
+            cfg,
+            redirect_uri=_oauth_redirect_uri(request, provider),
+            state=state,
+        )
+        return RedirectResponse(auth_url, status_code=302)
+
+    @app.get("/auth/{provider}/callback", name="oauth_callback", response_class=HTMLResponse)
+    def oauth_callback(
+        request: Request,
+        provider: str,
+        code: str = Query(""),
+        state: str = Query(""),
+        error: str = Query(""),
+    ):
+        if provider not in oauth.SUPPORTED_PROVIDERS:
+            raise HTTPException(status_code=404, detail="Not Found")
+        cfg = oauth.get_provider_config(provider)
+        if cfg is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Provider OAuth belum dikonfigurasi.",
+            )
+        expected_state = str(request.session.pop("oauth_state", ""))
+        expected_provider = str(request.session.pop("oauth_provider", ""))
+        if error:
+            return _render_login(
+                request,
+                error="Login melalui penyedia dibatalkan atau gagal.",
+                status_code=400,
+            )
+        if (
+            not state
+            or not expected_state
+            or expected_provider != provider
+            or not hmac.compare_digest(expected_state, state)
+        ):
+            return _render_login(
+                request,
+                error="Sesi otorisasi tidak valid. Silakan coba masuk kembali.",
+                status_code=403,
+            )
+        if not code.strip():
+            return _render_login(
+                request,
+                error="Kode otorisasi OAuth tidak ditemukan.",
+                status_code=400,
+            )
+        try:
+            profile_data = oauth.exchange_code_for_profile(
+                cfg,
+                code=code,
+                redirect_uri=_oauth_redirect_uri(request, provider),
+            )
+            user, _ = saas_db.find_or_create_oauth_user(
+                app.state.root,
+                provider=profile_data.provider,
+                provider_user_id=profile_data.provider_user_id,
+                email=profile_data.email,
+                name=profile_data.name,
+            )
+            tenants.ensure_tenant_workspace(app.state.root, user["id"])
+        except (oauth.OAuthError, ValueError) as exc:
+            return _render_login(request, error=str(exc), status_code=400)
+        _set_authenticated_session(request, user, remember_me=True)
         return RedirectResponse("/dashboard", status_code=303)
 
     @app.get("/register", response_class=HTMLResponse)

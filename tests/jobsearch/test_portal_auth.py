@@ -44,6 +44,15 @@ class PortalAuthTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('name="password"', response.text)
         self.assertIn('action="/login"', response.text)
+        self.assertIn("auth-card--login", response.text)
+        self.assertIn("field--floating", response.text)
+        self.assertIn("data-password-toggle", response.text)
+        self.assertIn('name="remember_me"', response.text)
+        self.assertIn("button--full", response.text)
+        self.assertIn(">Masuk</button>", response.text)
+        self.assertIn('Belum punya akun? <a href="/register">Buat akun</a>', response.text)
+        self.assertNotIn("lupa", response.text.lower())
+        self.assertNotIn("forgot", response.text.lower())
 
     def test_wrong_password_shows_error_without_session(self):
         response = post_csrf(self.client, "/login", self.csrf,
@@ -51,7 +60,7 @@ class PortalAuthTest(unittest.TestCase):
             follow_redirects=False,
         )
         self.assertEqual(response.status_code, 200)
-        self.assertIn("Password salah", response.text)
+        self.assertIn("Kata sandi salah", response.text)
         self.assertNotIn("wrong-password", response.text)
         dashboard = self.client.get("/dashboard", follow_redirects=False)
         self.assertEqual(dashboard.status_code, 303)
@@ -156,7 +165,23 @@ class PortalAuthTest(unittest.TestCase):
         self.assertNotEqual(self.app.state.password_salt, b"")
         self.assertFalse(hasattr(self.app.state, "password"))
 
-    def test_session_days_sets_cookie_max_age(self):
+    def test_session_days_sets_cookie_max_age_when_remember_me_checked(self):
+        app = create_app(password=PASSWORD, secret=SECRET, session_days=1)
+        client = TestClient(app)
+        try:
+            response = post_csrf(
+                client,
+                "/login",
+                csrf_token(client),
+                {"password": PASSWORD, "remember_me": "1"},
+                follow_redirects=False,
+            )
+            cookie = response.headers.get("set-cookie", "").lower()
+            self.assertIn("max-age=86400", cookie)
+        finally:
+            client.close()
+
+    def test_login_without_remember_me_sets_browser_session_cookie(self):
         app = create_app(password=PASSWORD, secret=SECRET, session_days=1)
         client = TestClient(app)
         try:
@@ -167,8 +192,14 @@ class PortalAuthTest(unittest.TestCase):
                 {"password": PASSWORD},
                 follow_redirects=False,
             )
+            self.assertEqual(response.status_code, 303)
             cookie = response.headers.get("set-cookie", "").lower()
-            self.assertIn("max-age=86400", cookie)
+            self.assertIn("jobsearch_session=", cookie)
+            self.assertNotIn("max-age=", cookie)
+            self.assertNotIn("expires=", cookie)
+            # Session cookie still works within the active browser session.
+            dash = client.get("/dashboard", follow_redirects=False)
+            self.assertEqual(dash.status_code, 200)
         finally:
             client.close()
 

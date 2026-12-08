@@ -312,3 +312,21 @@ window.addEventListener("pageshow", (event) => {
 
   setOpen(false);
 })();
+
+document.addEventListener("click", (event) => {
+  const target = event.target instanceof Element ? event.target.closest("[data-password-toggle]") : null;
+  if (!(target instanceof HTMLButtonElement)) return;
+  const controlId = target.getAttribute("aria-controls") || "";
+  const input =
+    (controlId ? document.getElementById(controlId) : null) ||
+    target.closest(".field--password")?.querySelector("input");
+  if (!(input instanceof HTMLInputElement)) return;
+  const nextVisible = input.type === "password";
+  input.type = nextVisible ? "text" : "password";
+  target.classList.toggle("is-visible", nextVisible);
+  target.setAttribute("aria-pressed", String(nextVisible));
+  target.setAttribute(
+    "aria-label",
+    nextVisible ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"
+  );
+});

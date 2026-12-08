@@ -532,6 +532,18 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             disconnected_at TEXT,
             updated_at TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS oauth_accounts (
+            provider TEXT NOT NULL,
+            provider_user_id TEXT NOT NULL,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            email TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (provider, provider_user_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_oauth_accounts_user
+            ON oauth_accounts(user_id);
         """
     )
     app_cols = {
@@ -1063,6 +1075,38 @@ def sync_owner_files_to_db(root: Path) -> None:
                     )
 
 
+def _insert_new_user_records(
+    conn: sqlite3.Connection,
+    *,
+    user_id: str,
+    email: str,
+    name: str,
+    password_hash: str,
+    now: str,
+) -> None:
+    conn.execute(
+        """
+        INSERT INTO users (id, email, name, password_hash, is_owner, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 0, ?, ?)
+        """,
+        (user_id, email, name, password_hash, now, now),
+    )
+    # New registered/OAuth users always start with an EMPTY profile and EMPTY criteria.
+    conn.execute(
+        """
+        INSERT INTO profiles (
+            user_id, version, name, email, phone, location, summary,
+            experience_json, education_json, skills_json, languages_json,
+            salary_expectation, status, constraints, updated_at
+        ) VALUES (?, 1, '', '', '', '', '', '[]', '[]', '[]', '[]', '', '', '', ?)
+        """,
+        (user_id, now),
+    )
+    _insert_empty_criteria(conn, user_id, now)
+    _insert_default_settings(conn, user_id, now)
+    _insert_default_trial_subscription(conn, user_id, now)
+
+
 def register_user(
     root: Path,
     *,
@@ -1070,7 +1114,7 @@ def register_user(
     password: str,
     name: str = "",
 ) -> dict[str, Any]:
-    """Register a new user with an empty profile and the default ASEAN remote preset."""
+    """Register a new user with an empty profile and empty search criteria."""
     cleaned_email = validate_email(email)
     if not isinstance(password, str) or len(password.strip()) < 8:
         raise ValueError("Kata sandi minimal 8 karakter.")
@@ -1087,32 +1131,100 @@ def register_user(
         ).fetchone()
         if dup is not None:
             raise ValueError("Email sudah terdaftar.")
-        conn.execute(
-            """
-            INSERT INTO users (id, email, name, password_hash, is_owner, created_at, updated_at)
-            VALUES (?, ?, ?, ?, 0, ?, ?)
-            """,
-            (user_id, cleaned_email, cleaned_name, pwd_hash, now, now),
+        _insert_new_user_records(
+            conn,
+            user_id=user_id,
+            email=cleaned_email,
+            name=cleaned_name,
+            password_hash=pwd_hash,
+            now=now,
         )
-        # New registered users always start with an EMPTY profile (not Budi Santoso).
-        conn.execute(
-            """
-            INSERT INTO profiles (
-                user_id, version, name, email, phone, location, summary,
-                experience_json, education_json, skills_json, languages_json,
-                salary_expectation, status, constraints, updated_at
-            ) VALUES (?, 1, '', '', '', '', '', '[]', '[]', '[]', '[]', '', '', '', ?)
-            """,
-            (user_id, now),
-        )
-        _insert_empty_criteria(conn, user_id, now)
-        _insert_default_settings(conn, user_id, now)
-        _insert_default_trial_subscription(conn, user_id, now)
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
 
     result = _row_to_user(row)
     assert result is not None
     return result
+
+
+def find_or_create_oauth_user(
+    root: Path,
+    *,
+    provider: str,
+    provider_user_id: str,
+    email: str,
+    name: str = "",
+) -> tuple[dict[str, Any], bool]:
+    """Find by OAuth (provider, id), link by email if found, or create a new user."""
+    cleaned_provider = str(provider or "").strip().lower()
+    cleaned_pid = str(provider_user_id or "").strip()
+    if cleaned_provider not in {"google", "github"} or not cleaned_pid:
+        raise ValueError("Identitas OAuth tidak valid.")
+    cleaned_email = validate_email(email)
+    cleaned_name = " ".join(str(name or "").split())[:120]
+    if not cleaned_name:
+        cleaned_name = cleaned_email.split("@", 1)[0]
+    now = _utc_now()
+
+    with _connect(root) as conn:
+        linked = conn.execute(
+            """
+            SELECT u.* FROM oauth_accounts o
+            JOIN users u ON u.id = o.user_id
+            WHERE o.provider = ? AND o.provider_user_id = ?
+            """,
+            (cleaned_provider, cleaned_pid),
+        ).fetchone()
+        if linked is not None:
+            conn.execute(
+                """
+                UPDATE oauth_accounts
+                SET email = ?, updated_at = ?
+                WHERE provider = ? AND provider_user_id = ?
+                """,
+                (cleaned_email, now, cleaned_provider, cleaned_pid),
+            )
+            user = _row_to_user(linked)
+            assert user is not None
+            return user, False
+
+        existing = conn.execute(
+            "SELECT * FROM users WHERE email = ? COLLATE NOCASE", (cleaned_email,)
+        ).fetchone()
+        if existing is not None:
+            uid = str(existing["id"])
+            conn.execute(
+                """
+                INSERT INTO oauth_accounts (provider, provider_user_id, user_id, email, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (cleaned_provider, cleaned_pid, uid, cleaned_email, now, now),
+            )
+            user = _row_to_user(existing)
+            assert user is not None
+            return user, False
+
+        user_id = f"user-{secrets.token_hex(8)}"
+        pwd_hash = hash_password_scrypt(secrets.token_urlsafe(32))
+        _insert_new_user_records(
+            conn,
+            user_id=user_id,
+            email=cleaned_email,
+            name=cleaned_name,
+            password_hash=pwd_hash,
+            now=now,
+        )
+        conn.execute(
+            """
+            INSERT INTO oauth_accounts (provider, provider_user_id, user_id, email, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (cleaned_provider, cleaned_pid, user_id, cleaned_email, now, now),
+        )
+        created_row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+
+    created_user = _row_to_user(created_row)
+    assert created_user is not None
+    return created_user, True
 
 
 def authenticate_user(

@@ -89,6 +89,7 @@
           </div>
         </div>
         {% else %}
+        {% block public_nav %}
         <nav class="topbar-public-nav" aria-label="Navigasi publik">
           <a class="topbar-nav-link{% if request.url.path == '/pricing' %} is-active{% endif %}" href="/pricing"{% if request.url.path == '/pricing' %} aria-current="page"{% endif %}>Pricing</a>
           {% if request.url.path != '/register' %}
@@ -98,6 +99,7 @@
           <a class="topbar-login" href="/login">Masuk</a>
           {% endif %}
         </nav>
+        {% endblock %}
         {% endif %}
       </div>
     </header>
