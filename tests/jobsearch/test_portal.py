@@ -67,7 +67,8 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/html", response.headers["content-type"])
         body = response.text
-        self.assertIn("Copilot pencarian kerja pribadi", body)
+        self.assertIn("lamarin.ai membantu pencari kerja remote", body)
+        self.assertNotIn("Copilot", body)
         self.assertIn('href="/login"', body)
         for step in ("setup", "scrape", "rank", "apply", "outcome"):
             self.assertIn(step, body)
@@ -413,21 +414,26 @@ class PortalFlowTest(unittest.TestCase):
         self.assertEqual(dashboard.status_code, 200)
         self.assertIn("Dashboard", dashboard.text)
 
-    def test_dashboard_uses_expandable_fab_not_quick_actions_section(self):
+    def test_dashboard_omits_redundant_fab_and_navigation_links(self):
         self.assertEqual(self.login().status_code, 303)
         dashboard = self.client.get("/dashboard")
         self.assertEqual(dashboard.status_code, 200)
         self.assertNotIn("<h2>Aksi cepat</h2>", dashboard.text)
         self.assertNotIn('<div class="actions">', dashboard.text)
-        self.assertIn("data-fab", dashboard.text)
-        self.assertIn('data-fab-toggle aria-expanded="false"', dashboard.text)
-        for href, label in (
-            ("/scrape", "Cari lowongan"),
-            ("/rank", "Nilai lowongan"),
-            ("/apply", "Siapkan lamaran"),
-        ):
+        self.assertNotIn("data-fab", dashboard.text)
+        self.assertNotIn('id="next-action"', dashboard.text)
+        self.assertIn('id="overview-kpi"', dashboard.text)
+        self.assertNotIn('id="quota-summary"', dashboard.text)
+        content_match = re.search(
+            r'<div class="content-inner">(.*?)</div>\s*</main>',
+            dashboard.text,
+            re.S,
+        )
+        self.assertIsNotNone(content_match)
+        content_html = content_match.group(1)
+        for href in ("/scrape", "/rank", "/apply", "/outcome", "/report", "/billing", "/integrations"):
             with self.subTest(href=href):
-                self.assertIn(f'href="{href}" aria-label="{label}"', dashboard.text)
+                self.assertNotIn(f'href="{href}', content_html)
 
         other = self.client.get("/salary")
         self.assertNotIn("data-fab", other.text)
@@ -532,9 +538,13 @@ class PortalFlowTest(unittest.TestCase):
 
         dashboard = self.client.get("/dashboard")
         self.assertEqual(dashboard.status_code, 200)
-        self.assertIn('data-count="interview">1<', dashboard.text)
+        self.assertIn('data-count="active_applications">1<', dashboard.text)
+        self.assertIn("1 wawancara", dashboard.text)
         self.assertIn("Acme", dashboard.text)
         self.assertIn("ML Engineer", dashboard.text)
+        report = self.client.get("/report")
+        self.assertEqual(report.status_code, 200)
+        self.assertIn('data-count="interview">1<', report.text)
 
 
 if __name__ == "__main__":

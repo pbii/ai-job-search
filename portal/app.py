@@ -5,6 +5,7 @@ from __future__ import annotations
 import hmac
 import inspect
 import json
+import logging
 import os
 import re
 import secrets
@@ -81,13 +82,44 @@ PUBLIC_PATHS = {
     "/api/auth/register",
     "/auth/google",
     "/auth/google/callback",
+    "/auth/google/dev",
     "/auth/github",
     "/auth/github/callback",
+    "/auth/github/dev",
 }
 STATIC_PREFIX = "/static/"
 REMOVED_PAGES = {"/upskill"}
 TOKEN_API_PATHS = {"/api/profile", "/api/extension/submission"}
 _MAX_AGE_RE = re.compile(r";\s*Max-Age=\d+", re.IGNORECASE)
+_LOCAL_DEV_HOSTS = {"127.0.0.1", "localhost", "::1", "testserver"}
+logger = logging.getLogger("portal.app")
+
+
+def _host_without_port(raw: str) -> str:
+    value = str(raw or "").strip().lower()
+    if value.startswith("["):
+        end = value.find("]")
+        return value[1:end] if end != -1 else value.strip("[]")
+    if value.count(":") == 1:
+        return value.split(":", 1)[0]
+    return value
+
+
+def _is_local_dev_request(request: Request) -> bool:
+    if not bool(getattr(request.app.state, "dev_mode", False)):
+        return False
+    if bool(getattr(request.app.state, "secure_cookies", False)):
+        return False
+    url_host = _host_without_port(request.url.hostname or "")
+    if url_host not in _LOCAL_DEV_HOSTS:
+        return False
+    host_header = _host_without_port(request.headers.get("host", ""))
+    if host_header and host_header not in _LOCAL_DEV_HOSTS:
+        return False
+    fwd_host = _host_without_port(request.headers.get("x-forwarded-host", ""))
+    if fwd_host and fwd_host not in _LOCAL_DEV_HOSTS:
+        return False
+    return True
 
 
 class PortalSessionMiddleware(SessionMiddleware):
@@ -226,6 +258,7 @@ def create_app(
     root: str | Path | None = None,
     config_path: str | Path | None = None,
     secure_cookies: bool | None = None,
+    dev_mode: bool | None = None,
     start_scheduler: bool = True,
     scheduler_poll_seconds: float = DEFAULT_POLL_SECONDS,
 ) -> FastAPI:
@@ -241,6 +274,7 @@ def create_app(
     salt, digest = auth.hash_password(password_value)
     days = auth.session_days_from_env(session_days)
     secure_cookie_flag = auth.secure_cookies_from_env(secure_cookies)
+    dev_mode_flag = auth.dev_mode_from_env(dev_mode)
     secret_value = secret if secret and secret.strip() else resolve_secret()
     root_value = Path(root).expanduser().resolve() if root is not None else find_root()
     resolved_config_path = (
@@ -288,6 +322,7 @@ def create_app(
     app.state.password_hash = digest
     app.state.session_days = days
     app.state.secure_cookies = secure_cookie_flag
+    app.state.dev_mode = dev_mode_flag
     app.state.root = root_value
     app.state.config_path = resolved_config_path
     app.state.jobs = JobRunner()
@@ -450,13 +485,18 @@ def create_app(
         email: str = "",
         status_code: int = 200,
     ) -> HTMLResponse:
+        configured = oauth.enabled_providers()
+        dev_oauth = _is_local_dev_request(request)
         return render(
             request,
             "login.html",
             {
                 "error": error,
                 "email": email,
-                "oauth_providers": oauth.enabled_providers(),
+                "oauth_providers": {
+                    name: configured[name] or dev_oauth
+                    for name in oauth.SUPPORTED_PROVIDERS
+                },
             },
             status_code=status_code,
         )
@@ -501,15 +541,30 @@ def create_app(
     def oauth_start(request: Request, provider: str):
         if provider not in oauth.SUPPORTED_PROVIDERS:
             raise HTTPException(status_code=404, detail="Not Found")
-        cfg = oauth.get_provider_config(provider)
-        if cfg is None:
-            raise HTTPException(
-                status_code=404,
-                detail="Provider OAuth belum dikonfigurasi.",
-            )
         if request.session.get("authenticated"):
             return RedirectResponse("/dashboard", status_code=303)
+        cfg = oauth.get_provider_config(provider)
         state = secrets.token_urlsafe(32)
+        if cfg is None:
+            if not _is_local_dev_request(request):
+                raise HTTPException(
+                    status_code=404,
+                    detail="OAuth provider is not configured.",
+                )
+            request.session["oauth_state"] = state
+            request.session["oauth_provider"] = provider
+            return render(
+                request,
+                "dev_oauth.html",
+                {
+                    "provider": provider,
+                    "provider_label": "Google" if provider == "google" else "GitHub",
+                    "state": state,
+                    "email": "",
+                    "name": "",
+                    "error": None,
+                },
+            )
         request.session["oauth_state"] = state
         request.session["oauth_provider"] = provider
         auth_url = oauth.build_authorization_url(
@@ -518,6 +573,61 @@ def create_app(
             state=state,
         )
         return RedirectResponse(auth_url, status_code=302)
+
+    @app.post("/auth/{provider}/dev", response_class=HTMLResponse)
+    def oauth_dev_submit(
+        request: Request,
+        provider: str,
+        state: str = Form(""),
+        email: str = Form(""),
+        name: str = Form(""),
+    ):
+        if provider not in oauth.SUPPORTED_PROVIDERS:
+            raise HTTPException(status_code=404, detail="Not Found")
+        if oauth.get_provider_config(provider) is not None or not _is_local_dev_request(request):
+            raise HTTPException(status_code=404, detail="Not Found")
+        expected_state = str(request.session.pop("oauth_state", ""))
+        expected_provider = str(request.session.pop("oauth_provider", ""))
+        if (
+            not state
+            or not expected_state
+            or expected_provider != provider
+            or not hmac.compare_digest(expected_state, state)
+        ):
+            return _render_login(
+                request,
+                error="Invalid authorization session. Please try signing in again.",
+                status_code=403,
+            )
+        try:
+            cleaned_email = saas_db.validate_email(email)
+        except ValueError:
+            fresh_state = secrets.token_urlsafe(32)
+            request.session["oauth_state"] = fresh_state
+            request.session["oauth_provider"] = provider
+            return render(
+                request,
+                "dev_oauth.html",
+                {
+                    "provider": provider,
+                    "provider_label": "Google" if provider == "google" else "GitHub",
+                    "state": fresh_state,
+                    "email": email.strip(),
+                    "name": name.strip(),
+                    "error": "Please enter a valid email address.",
+                },
+                status_code=400,
+            )
+        user, _ = saas_db.find_or_create_oauth_user(
+            app.state.root,
+            provider=provider,
+            provider_user_id=f"dev-{provider}-{cleaned_email}",
+            email=cleaned_email,
+            name=name.strip(),
+        )
+        tenants.ensure_tenant_workspace(app.state.root, user["id"])
+        _set_authenticated_session(request, user, remember_me=True)
+        return RedirectResponse("/dashboard", status_code=303)
 
     @app.get("/auth/{provider}/callback", name="oauth_callback", response_class=HTMLResponse)
     def oauth_callback(
@@ -585,16 +695,20 @@ def create_app(
         email: str = "",
         submitted: bool = False,
         error: str | None = None,
+        dev_reset_url: str = "",
         status_code: int = 200,
     ) -> HTMLResponse:
+        smtp_available = notifier.smtp_configured(app.state.config_path)
+        dev_reset_available = (not smtp_available) and _is_local_dev_request(request)
         return render(
             request,
             "forgot_password.html",
             {
-                "smtp_available": notifier.smtp_configured(app.state.config_path),
+                "reset_available": smtp_available or dev_reset_available,
                 "email": email,
                 "submitted": submitted,
                 "error": error,
+                "dev_reset_url": dev_reset_url if dev_reset_available else "",
             },
             status_code=status_code,
         )
@@ -614,20 +728,23 @@ def create_app(
         ip = request.client.host if request.client else "unknown"
         if limiter.is_blocked(ip):
             return PlainTextResponse(
-                "Terlalu banyak permintaan reset kata sandi. Coba lagi nanti.",
+                "Too many password reset requests. Please try again later.",
                 status_code=429,
                 headers={"Retry-After": str(limiter.retry_after(ip))},
             )
         limiter.record_failure(ip)
 
         cleaned_email = email.strip()
-        if not notifier.smtp_configured(app.state.config_path):
+        smtp_available = notifier.smtp_configured(app.state.config_path)
+        dev_reset_available = (not smtp_available) and _is_local_dev_request(request)
+        if not smtp_available and not dev_reset_available:
             return _render_forgot_password(
                 request,
                 email=cleaned_email,
-                error="Reset kata sandi melalui email belum tersedia karena konfigurasi SMTP belum diatur.",
+                error="Email password reset is currently unavailable.",
             )
 
+        dev_reset_url = ""
         token_info = saas_db.create_password_reset_token(
             app.state.root, email=cleaned_email
         )
@@ -638,14 +755,23 @@ def create_app(
                 or str(request.base_url)
             ).strip().rstrip("/")
             reset_url = f"{public_base}/reset-password?{urlencode({'token': token_info['token']})}"
-            notifier.send_password_reset_email(
-                app.state.config_path,
-                recipient=token_info["user"]["email"],
-                reset_url=reset_url,
-            )
+            if smtp_available:
+                notifier.send_password_reset_email(
+                    app.state.config_path,
+                    recipient=token_info["user"]["email"],
+                    reset_url=reset_url,
+                )
+            elif dev_reset_available:
+                logger.info("[DEV] Local password reset link: %s", reset_url)
+                dev_reset_url = reset_url
 
-        # Identical response regardless of whether the email exists or belongs to owner.
-        return _render_forgot_password(request, email="", submitted=True)
+        # Identical base response regardless of whether the email exists or belongs to owner.
+        return _render_forgot_password(
+            request,
+            email="",
+            submitted=True,
+            dev_reset_url=dev_reset_url,
+        )
 
     @app.get("/reset-password", response_class=HTMLResponse)
     def reset_password_page(
@@ -663,7 +789,7 @@ def create_app(
                     "token": "",
                     "token_valid": False,
                     "success": False,
-                    "error": "Tautan reset kata sandi tidak valid atau sudah kedaluwarsa.",
+                    "error": "This reset link is invalid or has expired.",
                 },
                 status_code=400,
             )
@@ -693,7 +819,7 @@ def create_app(
                     "token": "",
                     "token_valid": False,
                     "success": False,
-                    "error": "Tautan reset kata sandi tidak valid atau sudah kedaluwarsa.",
+                    "error": "This reset link is invalid or has expired.",
                 },
                 status_code=400,
             )
@@ -705,7 +831,7 @@ def create_app(
                     "token": token,
                     "token_valid": True,
                     "success": False,
-                    "error": "Konfirmasi kata sandi tidak cocok.",
+                    "error": "Passwords do not match.",
                 },
                 status_code=400,
             )
@@ -2801,12 +2927,18 @@ def create_app(
         offline_summary = offline_report.collect_offline_report_data(
             app.state.root, uid
         )
+        counts = state_views.pipeline_counts(
+            ctx.root,
+            user_id=uid,
+            db_root=app.state.root,
+        )
         return render(
             request,
             "report.html",
             {
                 "report_exists": report.is_file(),
                 "offline_summary": offline_summary,
+                "counts": counts,
                 "error": error,
             },
         )

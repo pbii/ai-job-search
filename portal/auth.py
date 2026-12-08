@@ -118,9 +118,9 @@ class LoginRateLimiter:
             self._failures.pop(key, None)
 
 
-def secure_cookies_from_env(value: bool | str | None = None) -> bool:
+def _bool_from_env(value: bool | str | None, env_name: str, default: str = "false") -> bool:
     if value is None:
-        value = os.environ.get("JOBSEARCH_PORTAL_SECURE_COOKIES", "false")
+        value = os.environ.get(env_name, default)
     if isinstance(value, bool):
         return value
     lowered = str(value).strip().lower()
@@ -128,4 +128,13 @@ def secure_cookies_from_env(value: bool | str | None = None) -> bool:
         return True
     if lowered in {"0", "false", "no", "off", ""}:
         return False
-    raise PortalError("JOBSEARCH_PORTAL_SECURE_COOKIES harus boolean")
+    raise PortalError(f"{env_name} harus boolean")
+
+
+def secure_cookies_from_env(value: bool | str | None = None) -> bool:
+    return _bool_from_env(value, "JOBSEARCH_PORTAL_SECURE_COOKIES")
+
+
+def dev_mode_from_env(value: bool | str | None = None) -> bool:
+    """Enable local-development-only auth helpers when JOBSEARCH_PORTAL_DEV_MODE is true."""
+    return _bool_from_env(value, "JOBSEARCH_PORTAL_DEV_MODE")

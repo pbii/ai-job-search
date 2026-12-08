@@ -220,17 +220,7 @@ th, td {
   vertical-align: top;
 }
 th { color: var(--muted); font-weight: 600; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.03em; }
-.badge {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 0.8rem;
-  font-weight: 600;
-  background: var(--accent-bg);
-  color: var(--accent);
-}
 .empty { color: var(--muted); font-style: italic; margin: 6px 0; }
-footer { color: var(--muted); font-size: 0.82rem; text-align: center; margin-top: 24px; }
 @media print {
   body { background: #ffffff; padding: 0; }
   .card, header, .stat-card { break-inside: avoid; }
@@ -267,7 +257,7 @@ def render_offline_report_html(report_data: dict[str, Any]) -> str:
             "<tr>"
             f"<td>{_esc(row['company'])}</td>"
             f"<td>{_esc(row['role'])}</td>"
-            f"<td><span class=\"badge\">{_esc(row['status'])}</span></td>"
+            f"<td>{_esc(row['status'])}</td>"
             f"<td>{_esc(row['date'] or '-')}</td>"
             f"<td>{_esc(row['source'])}</td>"
             "</tr>"
@@ -384,8 +374,6 @@ def render_offline_report_html(report_data: dict[str, Any]) -> str:
     </section>
 
     {"".join(optional_sections)}
-
-    <footer>Laporan HTML statis offline — dihasilkan on demand dari data tersimpan milik pengguna.</footer>
   </main>
 </body>
 </html>

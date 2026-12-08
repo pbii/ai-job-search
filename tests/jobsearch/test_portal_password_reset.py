@@ -49,12 +49,20 @@ class PortalPasswordResetTest(unittest.TestCase):
             encoding="utf-8",
         )
 
-    def _new_app(self, *, config_path: Path | None = None):
+    def _new_app(
+        self,
+        *,
+        config_path: Path | None = None,
+        dev_mode: bool = False,
+        secure_cookies: bool = False,
+    ):
         return create_app(
             password=OWNER_PASSWORD,
             secret=SECRET,
             root=self.root,
             config_path=config_path if config_path is not None else self.config,
+            dev_mode=dev_mode,
+            secure_cookies=secure_cookies,
             start_scheduler=False,
         )
 
@@ -63,9 +71,9 @@ class PortalPasswordResetTest(unittest.TestCase):
         with TestClient(app) as client:
             html = client.get("/login").text
             self.assertIn('href="/forgot-password"', html)
-            self.assertIn("Lupa kata sandi?", html)
+            self.assertIn("Forgot password?", html)
 
-    def test_unconfigured_smtp_shows_clear_message_without_crashing(self):
+    def test_unconfigured_smtp_shows_clean_english_message_without_system_details(self):
         no_smtp_cfg = self.root / "no_smtp_config.toml"
         no_smtp_cfg.write_text('[llm]\nmodel = "fake"\n', encoding="utf-8")
         clean_env = {k: v for k, v in os.environ.items() if k != "GMAIL_APP_PASSWORD"}
@@ -74,8 +82,11 @@ class PortalPasswordResetTest(unittest.TestCase):
             with TestClient(app) as client:
                 get_res = client.get("/forgot-password")
                 self.assertEqual(get_res.status_code, 200)
-                self.assertIn("belum tersedia", get_res.text)
-                self.assertIn("SMTP", get_res.text)
+                self.assertIn("auth-card--stitch", get_res.text)
+                self.assertIn("auth-logo-box", get_res.text)
+                self.assertIn("unavailable", get_res.text.lower())
+                self.assertNotIn("SMTP", get_res.text)
+                self.assertNotIn("JOBSEARCH_PORTAL_PASSWORD", get_res.text)
 
                 token = csrf_token(client, "/forgot-password")
                 post_res = post_csrf(
@@ -86,7 +97,8 @@ class PortalPasswordResetTest(unittest.TestCase):
                     follow_redirects=False,
                 )
                 self.assertEqual(post_res.status_code, 200)
-                self.assertIn("belum tersedia", post_res.text)
+                self.assertIn("unavailable", post_res.text.lower())
+                self.assertNotIn("SMTP", post_res.text)
 
     def test_registered_vs_unknown_email_same_response_and_full_reset_flow(self):
         saas_db.register_user(
@@ -161,11 +173,13 @@ class PortalPasswordResetTest(unittest.TestCase):
                 self.assertNotEqual(rows[0][0], raw_token)
                 self.assertIsNone(rows[0][1])
 
-                # 4. GET /reset-password?token=... renders new password form.
+                # 4. GET /reset-password?token=... renders Stitch English new-password form.
                 reset_get = client.get(f"/reset-password?token={raw_token}")
                 self.assertEqual(reset_get.status_code, 200)
+                self.assertIn("auth-card--stitch", reset_get.text)
                 self.assertIn('name="password"', reset_get.text)
                 self.assertIn('name="password_confirm"', reset_get.text)
+                self.assertNotIn("JOBSEARCH_PORTAL_PASSWORD", reset_get.text)
 
                 # Mismatched confirmation is rejected without consuming token.
                 reset_csrf = csrf_token(client, f"/reset-password?token={raw_token}")
@@ -181,7 +195,7 @@ class PortalPasswordResetTest(unittest.TestCase):
                     follow_redirects=False,
                 )
                 self.assertEqual(mismatch.status_code, 400)
-                self.assertIn("tidak cocok", mismatch.text)
+                self.assertIn("do not match", mismatch.text)
 
                 # 5. Valid submission updates password with scrypt and spends token.
                 reset_ok = post_csrf(
@@ -196,7 +210,7 @@ class PortalPasswordResetTest(unittest.TestCase):
                     follow_redirects=False,
                 )
                 self.assertEqual(reset_ok.status_code, 200)
-                self.assertIn("berhasil diperbarui", reset_ok.text)
+                self.assertIn("has been updated", reset_ok.text)
 
                 # 6. Token cannot be reused a second time.
                 reuse_get = client.get(f"/reset-password?token={raw_token}")
@@ -280,7 +294,85 @@ class PortalPasswordResetTest(unittest.TestCase):
         with TestClient(app) as client:
             res = client.get(f"/reset-password?token={raw_token}")
             self.assertEqual(res.status_code, 400)
-            self.assertIn("kedaluwarsa", res.text)
+            self.assertIn("expired", res.text.lower())
+
+    def test_local_dev_mode_provides_reset_preview_only_on_local_http(self):
+        saas_db.register_user(
+            self.root,
+            email=USER_EMAIL,
+            password=USER_OLD_PASSWORD,
+            name="Casey Dev",
+        )
+        no_smtp_cfg = self.root / "no_smtp_dev.toml"
+        no_smtp_cfg.write_text('[llm]\nmodel = "fake"\n', encoding="utf-8")
+        clean_env = {k: v for k, v in os.environ.items() if k != "GMAIL_APP_PASSWORD"}
+        with mock.patch.dict(os.environ, clean_env, clear=True):
+            # 1. Local dev mode works end-to-end without SMTP.
+            dev_app = self._new_app(config_path=no_smtp_cfg, dev_mode=True)
+            with TestClient(dev_app) as client:
+                res = client.get("/forgot-password")
+                self.assertEqual(res.status_code, 200)
+                self.assertNotIn("unavailable", res.text.lower())
+
+                token = csrf_token(client, "/forgot-password")
+                post_res = post_csrf(
+                    client,
+                    "/forgot-password",
+                    token,
+                    {"email": USER_EMAIL},
+                    follow_redirects=False,
+                )
+                self.assertEqual(post_res.status_code, 200)
+                self.assertIn("auth-dev-preview", post_res.text)
+                match = re.search(r'/reset-password\?token=([^"&]+)', post_res.text)
+                self.assertIsNotNone(match)
+                raw_token = match.group(1)
+
+                reset_csrf = csrf_token(client, f"/reset-password?token={raw_token}")
+                done = post_csrf(
+                    client,
+                    "/reset-password",
+                    reset_csrf,
+                    {
+                        "token": raw_token,
+                        "password": USER_NEW_PASSWORD,
+                        "password_confirm": USER_NEW_PASSWORD,
+                    },
+                    follow_redirects=False,
+                )
+                self.assertEqual(done.status_code, 200)
+                self.assertIn("has been updated", done.text)
+
+                login_csrf = csrf_token(client, "/login")
+                login_res = post_csrf(
+                    client,
+                    "/login",
+                    login_csrf,
+                    {"email": USER_EMAIL, "password": USER_NEW_PASSWORD},
+                    follow_redirects=False,
+                )
+                self.assertEqual(login_res.status_code, 303)
+                self.assertEqual(login_res.headers["location"], "/dashboard")
+
+                # Non-local Host header must NOT expose dev mode even if dev_mode=True.
+                client.get("/logout", follow_redirects=False)
+                spoof = client.get(
+                    "/forgot-password",
+                    headers={"host": "example.com"},
+                )
+                self.assertEqual(spoof.status_code, 200)
+                self.assertIn("unavailable", spoof.text.lower())
+
+            # 2. secure_cookies=True disables dev mode even on localhost.
+            https_app = self._new_app(
+                config_path=no_smtp_cfg,
+                dev_mode=True,
+                secure_cookies=True,
+            )
+            with TestClient(https_app) as https_client:
+                res = https_client.get("/forgot-password")
+                self.assertEqual(res.status_code, 200)
+                self.assertIn("unavailable", res.text.lower())
 
     def test_forgot_password_is_rate_limited(self):
         with mock.patch.dict(os.environ, {"GMAIL_APP_PASSWORD": "dummy-app-password"}):

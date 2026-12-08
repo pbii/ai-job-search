@@ -5,7 +5,7 @@
   </div>
   <p>Status: <strong id="job-status">{{ job.status }}</strong></p>
   {% if job.status in ['queued', 'running'] %}
-  <p class="source-note" role="status">Halaman diperbarui otomatis saat proses selesai. Tombol aksi dinonaktifkan sementara.</p>
+  <p class="source-note" role="status">Memproses… halaman diperbarui otomatis.</p>
   <script src="{{ url_for('static', path='job.js') }}" defer></script>
   {% endif %}
 </section>

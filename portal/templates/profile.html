@@ -12,11 +12,10 @@
     <div class="card-head">
       <h2>Profil kandidat</h2>
       <div class="actions">
-        <span class="badge" data-status="configured">Versi v{{ profile.version }}</span>
         <a class="button button--secondary" href="/expand">Expand profil (dokumen &amp; GitHub)</a>
       </div>
     </div>
-    <p class="source-note">Akun: <strong>{{ user.email }}</strong> (<code>{{ user.id }}</code>). Setiap pembaruan menaikkan versi profil agar CV berikutnya memakai data terbaru.</p>
+    <p class="source-note">Akun: <strong>{{ user.email }}</strong> · Versi v{{ profile.version }}</p>
     <form class="form" method="post" action="/profile">
       {% include "_csrf.html" %}
       <div class="field-grid">
@@ -89,30 +88,29 @@
 <section class="section card" id="kriteria">
   <div class="card-head">
     <h2>Kriteria pencarian lowongan</h2>
-    <span class="badge" data-status="active">{{ criteria.preset_name or 'Belum diatur (kosong)' }}</span>
   </div>
-  <p class="source-note">Perubahan kriteria hanya berlaku untuk proses scrape berikutnya dan tidak mengubah hasil scrape yang sudah tersimpan.</p>
   <form class="form" method="post" action="/profile/criteria/preset">
     {% include "_csrf.html" %}
-    <div class="field field--wide">
-      <label for="crit-preset-choice">Pilih preset kriteria (opsional)</label>
-      <select id="crit-preset-choice" name="preset_key">
-        <option value="" selected>-- Lewati / atur manual --</option>
-        {% for preset in criteria_presets %}
-        <option value="{{ preset.key }}">{{ preset.preset_name }}</option>
-        {% endfor %}
-      </select>
-      <p class="field-help">Preset bersifat opsional dan tidak pernah diterapkan otomatis. Lewati bila ingin mengisi kriteria sendiri atau membiarkannya kosong.</p>
-    </div>
-    <div class="form-actions">
-      <button class="button button--secondary" type="submit" data-busy-label="Menerapkan…">Terapkan preset</button>
+    <div class="form-row--inline">
+      <div class="field">
+        <label for="crit-preset-choice">Pilih preset kriteria</label>
+        <select id="crit-preset-choice" name="preset_key">
+          <option value="" selected>-- Lewati / atur manual --</option>
+          {% for preset in criteria_presets %}
+          <option value="{{ preset.key }}">{{ preset.preset_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-actions">
+        <button class="button button--secondary" type="submit" data-busy-label="Menerapkan…">Terapkan preset</button>
+      </div>
     </div>
   </form>
   <form class="form" method="post" action="/profile/criteria">
     {% include "_csrf.html" %}
     <div class="field field--wide">
       <label for="crit-preset">Nama kriteria / preset</label>
-      <input id="crit-preset" name="preset_name" value="{{ criteria.preset_name }}" placeholder="Mis. Custom (opsional)">
+      <input id="crit-preset" name="preset_name" value="{{ criteria.preset_name }}" placeholder="Mis. Custom">
     </div>
     <div class="field-grid">
       <div class="field">
@@ -130,7 +128,7 @@
         <input id="crit-locations" name="locations" value="{{ criteria.locations | join(', ') }}">
       </div>
       <div class="field">
-        <label for="crit-salary">Gaji minimum (opsional)</label>
+        <label for="crit-salary">Gaji minimum</label>
         <input id="crit-salary" name="min_salary" value="{{ criteria.min_salary }}" placeholder="USD 1500/month">
       </div>
     </div>
@@ -208,26 +206,26 @@
     <table class="table">
       <thead>
         <tr>
-          <th>Tipe</th>
-          <th>File</th>
-          <th>Versi profil</th>
-          <th>Dibuat</th>
+          <th class="col-fit">Tipe</th>
+          <th class="col-prose">File</th>
+          <th class="col-fit">Versi profil</th>
+          <th class="col-meta">Dibuat</th>
         </tr>
       </thead>
       <tbody>
         {% for doc in documents %}
         <tr>
-          <td>{{ doc.doc_type }}</td>
-          <td><code>{{ doc.file_path }}</code></td>
-          <td>v{{ doc.profile_version }}</td>
-          <td>{{ doc.created_at }}</td>
+          <td class="col-fit">{{ doc.doc_type }}</td>
+          <td class="col-prose"><code>{{ doc.file_path }}</code></td>
+          <td class="col-fit">v{{ doc.profile_version }}</td>
+          <td class="col-meta">{{ doc.created_at }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada dokumen CV atau cover letter yang dibuat untuk akun ini. Dokumen akan tercatat setelah Anda menyiapkan lamaran.</p>
+  <p class="empty">Belum ada dokumen CV atau cover letter.</p>
   {% endif %}
 </section>
 
@@ -235,15 +233,17 @@
   <div class="card-head">
     <h2>Hapus akun</h2>
   </div>
-  <p class="alert alert--info">Menghapus akun akan menghapus permanen profil, kriteria, lowongan hasil scrape, lamaran, dokumen CV, token extension, notifikasi, dan log milik akun ini.</p>
+  <p class="source-note">Menghapus akun bersifat permanen dan menghapus seluruh data akun ini.</p>
   <form class="form" method="post" action="/account/delete" data-confirm="Hapus akun ini secara permanen? Semua data akan hilang.">
     {% include "_csrf.html" %}
-    <div class="field field--wide">
-      <label for="delete-confirm">Ketik HAPUS AKUN untuk konfirmasi <span class="field-flag">wajib</span></label>
-      <input id="delete-confirm" name="confirm" placeholder="HAPUS AKUN" required>
-    </div>
-    <div class="form-actions">
-      <button class="button button--danger" type="submit" data-busy-label="Menghapus…">Hapus akun</button>
+    <div class="form-row--inline">
+      <div class="field">
+        <label for="delete-confirm">Ketik HAPUS AKUN untuk konfirmasi<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
+        <input id="delete-confirm" name="confirm" placeholder="HAPUS AKUN" required>
+      </div>
+      <div class="form-actions">
+        <button class="button button--danger" type="submit" data-busy-label="Menghapus…">Hapus akun</button>
+      </div>
     </div>
   </form>
 </section>

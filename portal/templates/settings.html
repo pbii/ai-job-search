@@ -43,55 +43,50 @@
     {% include "_csrf.html" %}
     <fieldset>
       <legend>Koneksi model</legend>
-      <p class="fieldset-copy">Layanan model yang dipakai untuk mencari dan menilai lowongan.</p>
       <div class="field field--wide">
-        <label for="base_url">Alamat server model <span class="field-flag">wajib</span></label>
-        <input id="base_url" name="base_url" value="{{ cfg.llm.base_url }}" required aria-describedby="base_url-help">
-        <p class="field-help" id="base_url-help">Alamat layanan model AI yang digunakan.</p>
+        <label for="base_url">Alamat server model<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
+        <input id="base_url" name="base_url" value="{{ cfg.llm.base_url }}" required>
       </div>
       <div class="field-grid">
         <div class="field">
-          <label for="model">Nama model <span class="field-flag">wajib</span></label>
+          <label for="model">Nama model<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
           <input id="model" name="model" value="{{ cfg.llm.model }}" required aria-describedby="model-help">
           <p class="field-help" id="model-help">Contoh: gpt-4o-mini.</p>
         </div>
         <div class="field">
-          <label for="max_completion_tokens">Batas ukuran jawaban (opsional)</label>
+          <label for="max_completion_tokens">Batas ukuran jawaban</label>
           <input id="max_completion_tokens" name="max_completion_tokens" inputmode="numeric" value="{{ cfg.llm.max_completion_tokens or '' }}" aria-describedby="max_completion_tokens-help">
-          <p class="field-help" id="max_completion_tokens-help">Isi angka; kosongkan untuk memakai pengaturan bawaan.</p>
+          <p class="field-help" id="max_completion_tokens-help">Kosongkan untuk bawaan.</p>
         </div>
       </div>
       <div class="field-grid">
         <div class="field">
-          <label for="send_temperature">Gunakan pengaturan suhu <span class="field-flag">wajib</span></label>
-          <select id="send_temperature" name="send_temperature" aria-describedby="send_temperature-help">
+          <label for="send_temperature">Gunakan pengaturan suhu<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
+          <select id="send_temperature" name="send_temperature">
             <option value="true" {% if cfg.llm.send_temperature %}selected{% endif %}>Aktif</option>
             <option value="false" {% if not cfg.llm.send_temperature %}selected{% endif %}>Nonaktif</option>
           </select>
-          <p class="field-help" id="send_temperature-help">Aktifkan jika layanan mendukung pengaturan suhu.</p>
         </div>
         <div class="field">
-          <label for="send_max_tokens">Batasi panjang jawaban <span class="field-flag">wajib</span></label>
-          <select id="send_max_tokens" name="send_max_tokens" aria-describedby="send_max_tokens-help">
+          <label for="send_max_tokens">Batasi panjang jawaban<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
+          <select id="send_max_tokens" name="send_max_tokens">
             <option value="true" {% if cfg.llm.send_max_tokens %}selected{% endif %}>Aktif</option>
             <option value="false" {% if not cfg.llm.send_max_tokens %}selected{% endif %}>Nonaktif</option>
           </select>
-          <p class="field-help" id="send_max_tokens-help">Batasi panjang jawaban dari model.</p>
         </div>
       </div>
     </fieldset>
 
     <fieldset>
       <legend>Pencarian</legend>
-      <p class="fieldset-copy">Sumber pencarian web yang dipakai saat mencari lowongan baru.</p>
       <div class="field-grid">
         <div class="field">
-          <label for="provider">Sumber pencarian <span class="field-flag">wajib</span></label>
+          <label for="provider">Sumber pencarian<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
           <input id="provider" name="provider" value="{{ cfg.search.provider }}" required aria-describedby="provider-help">
           <p class="field-help" id="provider-help">Contoh: duckduckgo, brave, tavily.</p>
         </div>
         <div class="field">
-          <label for="fallback_providers">Sumber cadangan (opsional)</label>
+          <label for="fallback_providers">Sumber cadangan</label>
           <input id="fallback_providers" name="fallback_providers" value="{{ cfg.search.fallback_providers|join(', ') }}" aria-describedby="fallback_providers-help">
           <p class="field-help" id="fallback_providers-help">Pisahkan beberapa nama dengan koma; dicoba jika sumber utama gagal.</p>
         </div>
@@ -100,25 +95,23 @@
 
     <fieldset id="penjadwal">
       <legend>Penjadwal otomatis</legend>
-      <p class="fieldset-copy">Atur frekuensi pencarian lowongan dan sinkronisasi Gmail di latar belakang.</p>
       <div class="field field--wide">
-        <label for="scrape_interval_hours">Interval refresh scrape (jam) <span class="field-flag">wajib</span></label>
+        <label for="scrape_interval_hours">Interval refresh scrape (jam)<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
         <input id="scrape_interval_hours" name="scrape_interval_hours" type="number" min="{{ scheduler.min_interval_hours }}" max="{{ scheduler.max_interval_hours }}" step="1" inputmode="numeric" value="{{ scheduler.interval_hours }}" required aria-describedby="scrape_interval_hours-help">
-        <p class="field-help" id="scrape_interval_hours-help">Rentang 1–12 jam (bawaan 3 jam). Minimum 1 jam untuk menghormati rate limit sumber pencarian.</p>
+        <p class="field-help" id="scrape_interval_hours-help">1–12 jam.</p>
       </div>
       <div class="field-grid">
         <div class="field">
           <label for="gmail_sync_enabled">Jadwal Gmail Sync otomatis</label>
-          <select id="gmail_sync_enabled" name="gmail_sync_enabled" aria-describedby="gmail_sync_enabled-help">
+          <select id="gmail_sync_enabled" name="gmail_sync_enabled">
             <option value="false" {% if not cfg.schedule.gmail_sync_enabled %}selected{% endif %}>Nonaktif</option>
             <option value="true" {% if cfg.schedule.gmail_sync_enabled %}selected{% endif %}>Aktif</option>
           </select>
-          <p class="field-help" id="gmail_sync_enabled-help">Default nonaktif. Hanya membuat proposal untuk direview (tidak menulis tracker otomatis).</p>
         </div>
         <div class="field">
           <label for="gmail_sync_interval_hours">Interval Gmail Sync (jam)</label>
           <input id="gmail_sync_interval_hours" name="gmail_sync_interval_hours" type="number" min="{{ gmail_scheduler.min_interval_hours }}" max="{{ gmail_scheduler.max_interval_hours }}" step="1" inputmode="numeric" value="{{ cfg.schedule.gmail_sync_interval_hours }}" aria-describedby="gmail_sync_interval_hours-help">
-          <p class="field-help" id="gmail_sync_interval_hours-help">Rentang 1–24 jam (bawaan 6 jam).</p>
+          <p class="field-help" id="gmail_sync_interval_hours-help">1–24 jam.</p>
         </div>
       </div>
       <p class="source-note">Scrape: <strong>{{ scheduler.badge_label }}</strong> (terakhir {{ scheduler.last_run_display }}, berikutnya {{ scheduler.next_run_display }}). <a href="/scrape#scheduler">Kelola scrape</a> · Gmail Sync: <strong>{{ 'aktif' if gmail_scheduler.enabled else 'nonaktif' }}</strong> (berikutnya {{ gmail_scheduler.next_run_display }}). <a href="/integrations#gmail-proposals">Lihat proposal</a>.</p>
@@ -126,46 +119,41 @@
 
     <fieldset id="notifikasi">
       <legend>Notifikasi email</legend>
-      <p class="fieldset-copy">Kirim ringkasan email hanya kepada Anda melalui Gmail SMTP. Semua pemicu mati secara bawaan dan portal tidak pernah mengirim email ke perusahaan.</p>
       <div class="field field--wide">
-        <label for="notify_recipient_email">Alamat email penerima (opsional)</label>
+        <label for="notify_recipient_email">Alamat email penerima</label>
         <input id="notify_recipient_email" name="notify_recipient_email" type="email" value="{{ cfg.notifications.recipient_email }}" placeholder="nama@contoh.com" aria-describedby="notify_recipient_email-help">
-        <p class="field-help" id="notify_recipient_email-help">Wajib diisi jika salah satu notifikasi diaktifkan. Memakai kredensial Gmail SMTP (<code>GMAIL_APP_PASSWORD</code>). {% if not gmail_ready %}Status Gmail saat ini belum terkonfigurasi (<a href="/integrations">lihat Integrations</a>).{% else %}Kredensial Gmail siap.{% endif %}</p>
+        <p class="field-help" id="notify_recipient_email-help">Memakai kredensial <code>GMAIL_APP_PASSWORD</code> ({% if not gmail_ready %}belum terkonfigurasi, <a href="/integrations">cek Integrations</a>{% else %}siap{% endif %}).</p>
       </div>
       <div class="field-grid">
         <div class="field">
           <label for="notify_new_jobs">Lowongan baru (scrape terjadwal)</label>
-          <select id="notify_new_jobs" name="notify_new_jobs" aria-describedby="notify_new_jobs-help">
+          <select id="notify_new_jobs" name="notify_new_jobs">
             <option value="false" {% if not cfg.notifications.notify_new_jobs %}selected{% endif %}>Nonaktif</option>
             <option value="true" {% if cfg.notifications.notify_new_jobs %}selected{% endif %}>Aktif</option>
           </select>
-          <p class="field-help" id="notify_new_jobs-help">Kirim email saat scrape terjadwal menemukan lowongan baru.</p>
         </div>
         <div class="field">
           <label for="notify_draft_ready">Draf siap direview</label>
-          <select id="notify_draft_ready" name="notify_draft_ready" aria-describedby="notify_draft_ready-help">
+          <select id="notify_draft_ready" name="notify_draft_ready">
             <option value="false" {% if not cfg.notifications.notify_draft_ready %}selected{% endif %}>Nonaktif</option>
             <option value="true" {% if cfg.notifications.notify_draft_ready %}selected{% endif %}>Aktif</option>
           </select>
-          <p class="field-help" id="notify_draft_ready-help">Kirim email saat draf berstatus drafted siap direview.</p>
         </div>
       </div>
       <div class="field-grid">
         <div class="field">
           <label for="notify_scrape_error">Scrape gagal / rate-limit</label>
-          <select id="notify_scrape_error" name="notify_scrape_error" aria-describedby="notify_scrape_error-help">
+          <select id="notify_scrape_error" name="notify_scrape_error">
             <option value="false" {% if not cfg.notifications.notify_scrape_error %}selected{% endif %}>Nonaktif</option>
             <option value="true" {% if cfg.notifications.notify_scrape_error %}selected{% endif %}>Aktif</option>
           </select>
-          <p class="field-help" id="notify_scrape_error-help">Kirim email saat penjadwal scrape gagal atau terkena rate-limit.</p>
         </div>
         <div class="field">
           <label for="notify_gmail_proposals">Proposal Gmail Sync baru</label>
-          <select id="notify_gmail_proposals" name="notify_gmail_proposals" aria-describedby="notify_gmail_proposals-help">
+          <select id="notify_gmail_proposals" name="notify_gmail_proposals">
             <option value="false" {% if not cfg.notifications.notify_gmail_proposals %}selected{% endif %}>Nonaktif</option>
             <option value="true" {% if cfg.notifications.notify_gmail_proposals %}selected{% endif %}>Aktif</option>
           </select>
-          <p class="field-help" id="notify_gmail_proposals-help">Kirim email saat Gmail Sync menemukan proposal status baru untuk direview.</p>
         </div>
       </div>
     </fieldset>
@@ -180,9 +168,8 @@
 <section class="section card">
   <div class="card-head">
     <h2>Pemeriksaan sistem</h2>
-    <span class="badge" data-status="{% if doctor.returncode == 0 %}configured{% else %}rejected{% endif %}">{% if doctor.returncode == 0 %}sehat{% else %}perlu perhatian{% endif %}</span>
+    <span class="card-meta">{% if doctor.returncode == 0 %}sehat{% else %}perlu perhatian{% endif %}</span>
   </div>
-  <p class="source-note">{% if doctor.returncode == 0 %}Tidak ada masalah yang terdeteksi.{% else %}Ada hal yang perlu diperhatikan. Periksa kembali pengaturan Anda.{% endif %}</p>
 </section>
 
 <section class="section" id="profil">
@@ -212,13 +199,12 @@
     <form class="form" method="post" action="/setup/profile">
       {% include "_csrf.html" %}
       <div class="field field--wide">
-        <label for="file">File profil <span class="field-flag">wajib</span></label>
-        <select id="file" name="file" aria-describedby="file-help">
+        <label for="file">File profil<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
+        <select id="file" name="file">
           {% for item in profiles %}
           <option value="{{ item.path }}" {% if item.path == selected %}selected{% endif %}>{{ item.label }}</option>
           {% endfor %}
         </select>
-        <p class="field-help" id="file-help">Pilih profil yang ingin diperbarui.</p>
       </div>
       <div class="field field--wide">
         <label for="content">Isi profil</label>
@@ -236,7 +222,6 @@
   <div class="card-head">
     <h2>Token API Extension</h2>
   </div>
-  <p class="source-note">Buat token Bearer untuk menyambungkan extension browser ke portal lokal (<code>GET /api/profile</code> dan <code>POST /api/extension/submission</code>). Token disimpan ter-hash (scrypt) dan nilai mentahnya hanya ditampilkan sekali saat dibuat.</p>
 
   {% if new_extension_token %}
   <div class="alert alert--info" role="status">
@@ -247,13 +232,14 @@
 
   <form class="form" method="post" action="/settings/tokens">
     {% include "_csrf.html" %}
-    <div class="field field--wide">
-      <label for="token-label">Label token</label>
-      <input id="token-label" name="label" placeholder="Chrome Laptop / Firefox Kerja" aria-describedby="token-label-help">
-      <p class="field-help" id="token-label-help">Opsional — membantu membedakan perangkat saat mencabut token.</p>
-    </div>
-    <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Membuat…">Buat token</button>
+    <div class="form-row--inline">
+      <div class="field">
+        <label for="token-label">Label token</label>
+        <input id="token-label" name="label" placeholder="Chrome Laptop / Firefox Kerja">
+      </div>
+      <div class="form-actions">
+        <button class="button" type="submit" data-busy-label="Membuat…">Buat token</button>
+      </div>
     </div>
   </form>
 
@@ -262,22 +248,22 @@
     <table class="table">
       <thead>
         <tr>
-          <th>Label</th>
-          <th>Awalan</th>
-          <th>Dibuat</th>
-          <th>Terakhir dipakai</th>
-          <th>Aksi</th>
+          <th class="col-prose">Label</th>
+          <th class="col-fit">Awalan</th>
+          <th class="col-meta">Dibuat</th>
+          <th class="col-meta">Terakhir dipakai</th>
+          <th class="col-actions">Aksi</th>
         </tr>
       </thead>
       <tbody>
         {% for tok in extension_tokens %}
         <tr>
-          <td>{{ tok.label }}</td>
-          <td><code>{{ tok.prefix }}…</code></td>
-          <td>{{ tok.created_at }}</td>
-          <td>{{ tok.last_used_at or "Belum pernah" }}</td>
-          <td>
-            <form method="post" action="/settings/tokens/{{ tok.id }}/revoke" data-confirm="Cabut token '{{ tok.label }}'? Extension dengan token ini tidak akan bisa mengakses portal lagi.">
+          <td class="col-prose">{{ tok.label }}</td>
+          <td class="col-fit"><code>{{ tok.prefix }}…</code></td>
+          <td class="col-meta">{{ tok.created_at }}</td>
+          <td class="col-meta">{{ tok.last_used_at or "Belum pernah" }}</td>
+          <td class="col-actions">
+            <form class="table-action-form" method="post" action="/settings/tokens/{{ tok.id }}/revoke" data-confirm="Cabut token '{{ tok.label }}'? Extension dengan token ini tidak akan bisa mengakses portal lagi.">
               {% include "_csrf.html" %}
               <button class="button button--danger" type="submit" data-busy-label="Mencabut…">Cabut</button>
             </form>
@@ -288,19 +274,17 @@
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada token extension aktif. Buat token baru di atas untuk menghubungkan extension browser.</p>
+  <p class="empty">Belum ada token extension.</p>
   {% endif %}
 </section>
 
 <section class="section card" id="notion-connection">
   <div class="card-head">
-    <h2>Koneksi Notion <span class="badge" data-status="{% if notion_connection.connected %}configured{% else %}tidak{% endif %}">{{ notion_connection.status_label }}</span></h2>
+    <h2>Koneksi Notion</h2>
+    <span class="card-meta">{{ notion_connection.status_label }}</span>
   </div>
-  <p class="alert alert--info">
-    Mode adapter Notion <strong>DUMMY</strong> aktif — koneksi dan daftar database disimulasikan secara lokal tanpa panggilan jaringan atau kredensial Notion asli.
-  </p>
   <p class="source-note">
-    Placeholder konfigurasi: Token = <code>{{ notion_connection.token_placeholder }}</code> · Database ID = <code>{{ notion_connection.database_id }}</code>
+    Token = <code>{{ notion_connection.token_placeholder }}</code> · Database ID = <code>{{ notion_connection.database_id }}</code>
     {% if notion_connection.connected and notion_connection.workspace_name %} · Workspace: <strong>{{ notion_connection.workspace_name }}</strong>{% endif %}
   </p>
 
@@ -310,19 +294,19 @@
       <table class="table">
         <thead>
           <tr>
-            <th>Database ID</th>
-            <th>Nama Database (Dummy)</th>
-            <th>Tipe</th>
-            <th>Mode</th>
+            <th class="col-meta">Database ID</th>
+            <th class="col-prose">Nama Database (Dummy)</th>
+            <th class="col-fit">Tipe</th>
+            <th class="col-fit">Mode</th>
           </tr>
         </thead>
         <tbody>
           {% for db in notion_connection.databases %}
           <tr>
-            <td><code>{{ db.id }}</code></td>
-            <td>{{ db.title }}</td>
-            <td>{{ db.kind }}</td>
-            <td><span class="badge" data-status="configured">DUMMY</span></td>
+            <td class="col-meta"><code>{{ db.id }}</code></td>
+            <td class="col-prose">{{ db.title }}</td>
+            <td class="col-fit">{{ db.kind }}</td>
+            <td class="col-fit">DUMMY</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -338,14 +322,11 @@
 
     <hr>
     <div class="card-head">
-      <h3>Sinkronisasi data lamaran (hanya baca)</h3>
-      <span class="badge" data-status="{% if notion_connection.last_sync_status == 'ok' %}configured{% elif notion_connection.last_sync_status == 'error' %}rejected{% else %}tidak{% endif %}">
+      <h3>Sinkronisasi data lamaran (portal &rarr; Notion, read-only)</h3>
+      <span class="card-meta">
         {% if notion_connection.last_sync_status == 'ok' %}berhasil{% elif notion_connection.last_sync_status == 'error' %}gagal{% else %}belum pernah{% endif %}
       </span>
     </div>
-    <p class="source-note">
-      Sinkronisasi satu arah (<strong>portal → Notion</strong>, hanya baca): perubahan di sisi Notion tidak pernah menulis balik ke data lamaran atau tracker portal. Tidak ada sinkronisasi otomatis — hanya pemicu manual.
-    </p>
     <form class="form" method="post" action="/settings/notion/sync">
       {% include "_csrf.html" %}
       <input type="hidden" name="database_id" value="{{ notion_connection.database_id }}">
@@ -356,13 +337,14 @@
   {% else %}
     <form class="form" method="post" action="/settings/notion/connect">
       {% include "_csrf.html" %}
-      <div class="field field--wide">
-        <label for="notion-dummy-db-id">Database ID placeholder (mode dummy)</label>
-        <input id="notion-dummy-db-id" name="database_id" value="{{ notion_connection.database_id }}" readonly aria-describedby="notion-dummy-help">
-        <p class="field-help" id="notion-dummy-help">Menggunakan nilai placeholder <code>DUMMY</code>; pemicu sinkronisasi manual tersedia setelah terhubung.</p>
-      </div>
-      <div class="form-actions">
-        <button class="button" type="submit" data-busy-label="Menghubungkan…">Hubungkan Notion (Dummy)</button>
+      <div class="form-row--inline">
+        <div class="field">
+          <label for="notion-dummy-db-id">Database ID (dummy)</label>
+          <input id="notion-dummy-db-id" name="database_id" value="{{ notion_connection.database_id }}" readonly>
+        </div>
+        <div class="form-actions">
+          <button class="button" type="submit" data-busy-label="Menghubungkan…">Hubungkan Notion (Dummy)</button>
+        </div>
       </div>
     </form>
   {% endif %}
@@ -380,23 +362,23 @@
       <table class="table">
         <thead>
           <tr>
-            <th>Perusahaan</th>
-            <th>Posisi</th>
-            <th>Status</th>
-            <th>Tanggal</th>
-            <th>Sumber</th>
-            <th>Mode</th>
+            <th class="col-meta">Perusahaan</th>
+            <th class="col-prose">Posisi</th>
+            <th class="col-fit">Status</th>
+            <th class="col-fit">Tanggal</th>
+            <th class="col-meta">Sumber</th>
+            <th class="col-fit">Mode</th>
           </tr>
         </thead>
         <tbody>
           {% for row in notion_connection.synced_rows %}
           <tr>
-            <td>{{ row.company }}</td>
-            <td>{{ row.role }}</td>
-            <td><code>{{ row.status }}</code></td>
-            <td>{{ row.date or '-' }}</td>
-            <td>{{ row.source }}</td>
-            <td><span class="badge" data-status="configured">read-only</span></td>
+            <td class="col-meta">{{ row.company }}</td>
+            <td class="col-prose">{{ row.role }}</td>
+            <td class="col-fit"><code>{{ row.status }}</code></td>
+            <td class="col-fit">{{ row.date or '-' }}</td>
+            <td class="col-meta">{{ row.source }}</td>
+            <td class="col-fit">read-only</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -410,23 +392,20 @@
   <div class="card-head">
     <h2>Hapus data</h2>
   </div>
-  <p class="alert alert--info">Tindakan ini tidak bisa dibatalkan. Pilih data yang dihapus, ketik <code>RESET</code>, lalu konfirmasi sekali lagi.</p>
   <form class="form" method="post" action="/settings/reset" data-confirm="Hapus data ini? Tindakan tidak bisa dibatalkan.">
     {% include "_csrf.html" %}
     <div class="field-grid">
       <div class="field">
-        <label for="scope">Data yang dihapus <span class="field-flag">wajib</span></label>
+        <label for="scope">Data yang dihapus<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
         <select id="scope" name="scope">
           <option value="profile">Profil saja</option>
           <option value="documents">Dokumen saja</option>
           <option value="all">Profil dan dokumen</option>
         </select>
-        <p class="field-help">Pilih cakupan data yang akan dihapus.</p>
       </div>
       <div class="field">
-        <label for="confirm">Ketik RESET untuk konfirmasi <span class="field-flag">wajib</span></label>
-        <input id="confirm" name="confirm" placeholder="RESET" required aria-describedby="confirm-help">
-        <p class="field-help" id="confirm-help">Huruf besar, tanpa spasi.</p>
+        <label for="confirm">Ketik RESET untuk konfirmasi<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
+        <input id="confirm" name="confirm" placeholder="RESET" required>
       </div>
     </div>
     <div class="form-actions">

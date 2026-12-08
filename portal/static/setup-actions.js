@@ -16,11 +16,11 @@
   const ACTIONS = {
     expand: {
       label: "Expand",
-      description: "Perkaya profil dari dokumen dan sumber publik yang sudah Anda tautkan.",
+      description: "",
     },
     upskill: {
       label: "Upskill",
-      description: "Petakan skill gap dan susun rencana belajar dari profil serta lowongan.",
+      description: "",
     },
   };
 

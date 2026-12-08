@@ -22,7 +22,7 @@ document.addEventListener("submit", (event) => {
   button.setAttribute("aria-busy", "true");
   button.dataset.busy = "1";
   if (button.dataset.busyLabel) {
-    const label = button.querySelector(".fab-label");
+    const label = button.querySelector(".fab-label, .btn-label");
     const target = label || button;
     button.dataset.idleLabel = target.textContent.trim();
     target.textContent = button.dataset.busyLabel;
@@ -36,7 +36,7 @@ window.addEventListener("pageshow", (event) => {
     button.removeAttribute("aria-busy");
     delete button.dataset.busy;
     if (button.dataset.idleLabel) {
-      const label = button.querySelector(".fab-label");
+      const label = button.querySelector(".fab-label, .btn-label");
       (label || button).textContent = button.dataset.idleLabel;
       delete button.dataset.idleLabel;
     }
@@ -327,6 +327,8 @@ document.addEventListener("click", (event) => {
   target.setAttribute("aria-pressed", String(nextVisible));
   target.setAttribute(
     "aria-label",
-    nextVisible ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"
+    nextVisible
+      ? (target.dataset.hideLabel || "Sembunyikan kata sandi")
+      : (target.dataset.showLabel || "Tampilkan kata sandi")
   );
 });

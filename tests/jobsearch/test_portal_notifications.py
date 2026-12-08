@@ -585,19 +585,20 @@ class PortalNotificationsTest(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             html = response.text
             self.assertIn("Status scrape", html)
-            self.assertIn("2 lowongan baru (1 duplikat)", html)
             self.assertIn("Antrean persetujuan", html)
             self.assertIn("Backend Engineer — Draft Co", html)
-            self.assertIn(f'/apply#review-{draft["id"]}', html)
+            self.assertNotIn(f'/apply#review-{draft["id"]}', html)
             self.assertIn("Perhatian", html)
             self.assertIn("Senior Python Engineer — Aging Co", html)
             self.assertIn("sisa 2 hari", html)
             self.assertNotIn("Fresh ML Role — Fresh Co", html)
             self.assertIn("Draf menunggu review selama 3 hari", html)
-            self.assertIn("Aktivitas terakhir", html)
-            self.assertIn("Scrape selesai", html)
-            self.assertIn("Draf dibuat", html)
-            self.assertIn("Outcome: interview", html)
+            self.assertNotIn("Aktivitas terakhir", html)
+            self.assertIn("Tracked Co", html)
+
+            scrape_page = client.get("/scrape")
+            self.assertEqual(scrape_page.status_code, 200)
+            self.assertIn("2 lowongan baru (1 duplikat)", scrape_page.text)
         finally:
             client.close()
 

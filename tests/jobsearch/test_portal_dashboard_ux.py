@@ -62,68 +62,80 @@ class PortalDashboardUXTest(unittest.TestCase):
         uid = client.get("/api/me").json()["user"]["id"]
         return client, uid
 
-    def test_new_account_dashboard_onboarding_primary_cta_dedup_and_compact_attention(self):
+    def test_new_account_dashboard_readonly_summary_dedup_and_compact_attention(self):
         client, _ = self._register_and_login(
             "fresh@example.test", "password-fresh-1", "Candidate Fresh"
         )
         html = client.get("/dashboard").text
 
-        # 1. Primary CTA points to Cari lowongan (/scrape) + FAB toggle keeps compact '+' button
-        next_match = re.search(
-            r'<section[^>]*id="next-action"[^>]*>(.*?)</section>', html, re.S
-        )
-        self.assertIsNotNone(next_match)
-        next_sec = next_match.group(1)
-        self.assertIn("Cari lowongan", next_sec)
-        self.assertIn('href="/scrape"', next_sec)
-        self.assertIn('data-fab-toggle aria-expanded="false"', html)
-        self.assertIn('aria-label="Buka aksi cepat"', html)
+        # 1. No #next-action banner and no redundant FAB
+        self.assertNotIn('id="next-action"', html)
+        self.assertNotIn('class="eyebrow"', html)
+        self.assertNotIn('class="section-copy"', html)
+        self.assertNotIn("data-fab-toggle", html)
         self.assertNotIn("fab-toggle-label", html)
+        self.assertNotIn("Aktivitas terakhir", html)
 
-        # 7. Onboarding setup checklist visible on new account
-        self.assertIn('id="setup-checklist"', html)
-        for label in ("Lengkapi profil", "Atur kriteria", "Cari lowongan", "Tinjau &amp; setujui"):
-            self.assertIn(label, html)
+        # No redundant onboarding checklist card
+        self.assertNotIn('id="setup-checklist"', html)
 
-        # 2 & 6. Quota card appears subtle, zero duplication of 0/50, plain-language labels
-        quota_match = re.search(
-            r'<section[^>]*id="quota-summary"[^>]*>(.*?)</section>', html, re.S
+        # 2 & 6. Focused 4 non-clickable KPIs without navigation links/text
+        kpi_match = re.search(
+            r'<section[^>]*id="overview-kpi"[^>]*>(.*?)</section>', html, re.S
         )
-        self.assertIsNotNone(quota_match)
-        quota_sec = quota_match.group(1)
-        self.assertEqual(quota_sec.count("0/50"), 1)
-        self.assertIn("Sisa kuota bulan ini", quota_sec)
-        self.assertIn("Bantuan AI bulan ini", quota_sec)
-        self.assertIn("Pencarian lowongan bulan ini", quota_sec)
-        self.assertIn("Interval refresh", quota_sec)
-        self.assertNotIn("Token LLM bulan ini", quota_sec)
-        self.assertNotIn("Query SERP bulan ini", quota_sec)
+        self.assertIsNotNone(kpi_match)
+        kpi_sec = kpi_match.group(1)
+        self.assertNotIn("href=", kpi_sec)
+        self.assertNotIn("stat-card--link", kpi_sec)
+        self.assertNotIn("Buka Rank", kpi_sec)
+        self.assertNotIn("Buka Apply", kpi_sec)
+        self.assertNotIn("Rincian status di Report", kpi_sec)
+        self.assertNotIn('data-count="no_response"', kpi_sec)
 
-        # 3. Scrape status distinguishes scheduler status vs last scrape status + relative next run
+        # Quota summary strip is omitted from /dashboard (lives on /billing)
+        self.assertNotIn('id="quota-summary"', html)
+        self.assertNotIn("quota-strip", html)
+        self.assertNotIn("Paket &amp; Kuota —", html)
+
+        # 3. Scrape status distinguishes scheduler status vs last scrape status concisely without navigation links
         scrape_match = re.search(
             r'<article[^>]*id="scrape-status"[^>]*>(.*?)</article>', html, re.S
         )
         self.assertIsNotNone(scrape_match)
         scrape_sec = scrape_match.group(1)
-        self.assertIn("Penjadwal: aktif", scrape_sec)
+        self.assertNotIn("Penjadwal:", scrape_sec)
         self.assertIn("Scrape terakhir", scrape_sec)
         self.assertIn("belum pernah", scrape_sec)
         self.assertRegex(scrape_sec, r"dalam ~\d+\s+(jam|menit)|sebentar lagi")
-        self.assertIn('<a class="button button--secondary" href="/scrape">Jalankan scrape</a>', scrape_sec)
+        self.assertNotIn("href=", scrape_sec)
+        self.assertNotIn("Jalankan scrape", scrape_sec)
+        self.assertNotIn("Kelola penjadwal", scrape_sec)
 
-        # 4. Approval empty state uses buttons + Attention 0-item renders compact one-liner
+        # 4. Approval empty state has no navigation links + 0-item Attention box omitted completely
         approval_match = re.search(
             r'<article[^>]*id="approval-queue"[^>]*>(.*?)</article>', html, re.S
         )
         self.assertIsNotNone(approval_match)
         approval_sec = approval_match.group(1)
-        self.assertIn('<a class="button button--secondary" href="/rank">Buka Rank</a>', approval_sec)
-        self.assertIn('<a class="button button--secondary" href="/apply">Buka Apply</a>', approval_sec)
+        self.assertIn("Belum ada draf menunggu persetujuan.", approval_sec)
+        self.assertNotIn("href=", approval_sec)
+        self.assertNotIn("Buka Rank", approval_sec)
+        self.assertNotIn("Buka Apply", approval_sec)
         self.assertNotIn("0 menunggu", approval_sec)
-        self.assertEqual(approval_sec.count("Proposal Gmail Sync menunggu"), 1)
+        self.assertNotIn("Proposal Gmail Sync menunggu", approval_sec)
+        self.assertNotIn("Gmail Sync", approval_sec)
 
-        self.assertIn('<p class="attention-compact" id="attention-list">', html)
-        self.assertIn("0 item", html)
+        self.assertNotIn('id="attention-list"', html)
+        self.assertNotIn("0 item", html)
+
+        # Only /download links (if any) may exist inside .content-inner on /dashboard
+        content_match = re.search(
+            r'<div class="content-inner">(.*?)</div>\s*</main>', html, re.S
+        )
+        self.assertIsNotNone(content_match)
+        hrefs = re.findall(r'href="([^"]+)"', content_match.group(1))
+        for href in hrefs:
+            self.assertTrue(href.startswith("/download?path="), f"Unexpected dashboard link: {href}")
 
         # 5. Zero stat values are muted via stat-value--zero
         self.assertIn('class="stat-value stat-value--zero" data-count="drafted">0<', html)
@@ -147,16 +159,10 @@ class PortalDashboardUXTest(unittest.TestCase):
         # Onboarding checklist disappears once activity/draft exists
         self.assertNotIn('id="setup-checklist"', html)
 
-        # Primary CTA points to Tinjau antrean persetujuan (/apply?status=drafted)
-        next_match = re.search(
-            r'<section[^>]*id="next-action"[^>]*>(.*?)</section>', html, re.S
-        )
-        self.assertIsNotNone(next_match)
-        next_sec = next_match.group(1)
-        self.assertIn("Tinjau antrean persetujuan", next_sec)
-        self.assertIn('href="/apply?status=drafted"', next_sec)
+        # No #next-action banner
+        self.assertNotIn('id="next-action"', html)
 
-        # Approval queue count appears ONCE inside #approval-queue
+        # Approval queue count appears ONCE inside #approval-queue without links
         approval_match = re.search(
             r'<article[^>]*id="approval-queue"[^>]*>(.*?)</article>', html, re.S
         )
@@ -164,7 +170,8 @@ class PortalDashboardUXTest(unittest.TestCase):
         approval_sec = approval_match.group(1)
         self.assertEqual(approval_sec.count("1 menunggu"), 1)
         self.assertIn("Backend Engineer — ExampleTech Alpha", approval_sec)
+        self.assertNotIn("href=", approval_sec)
 
         # Non-zero stat value does NOT have stat-value--zero while zero count does
         self.assertIn('class="stat-value" data-count="drafted">1<', html)
-        self.assertIn('class="stat-value stat-value--zero" data-count="applied">0<', html)
+        self.assertIn('class="stat-value stat-value--zero" data-count="active_applications">0<', html)

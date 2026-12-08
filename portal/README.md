@@ -60,6 +60,11 @@ jobsearch portal --host 127.0.0.1 --port 8000
 | `JOBSEARCH_NOTIFY_DRAFT_READY` | `false` | Send email when an apply draft reaches `drafted` (`true`/`false`). |
 | `JOBSEARCH_NOTIFY_SCRAPE_ERROR` | `false` | Send email when scheduled scrape fails or hits rate limits (`true`/`false`). |
 | `JOBSEARCH_NOTIFY_GMAIL_PROPOSALS` | `false` | Send email when Gmail sync produces new pending proposals (`true`/`false`). |
+| `JOBSEARCH_GOOGLE_CLIENT_ID` | `""` | Google OAuth 2.0 client ID (`GOOGLE_CLIENT_ID` alias supported; callback `http://127.0.0.1:8000/auth/google/callback`). |
+| `JOBSEARCH_GOOGLE_CLIENT_SECRET` | `""` | Google OAuth 2.0 client secret (`GOOGLE_CLIENT_SECRET` alias supported). |
+| `JOBSEARCH_GITHUB_CLIENT_ID` | `""` | GitHub OAuth client ID (`GITHUB_CLIENT_ID` alias supported; callback `http://127.0.0.1:8000/auth/github/callback`). |
+| `JOBSEARCH_GITHUB_CLIENT_SECRET` | `""` | GitHub OAuth client secret (`GITHUB_CLIENT_SECRET` alias supported). |
+| `JOBSEARCH_PORTAL_DEV_MODE` | `false` | Local-development-only auth simulator (`true` enables clickable local password reset link preview without SMTP and local Google/GitHub sign-in simulation on loopback hosts when `JOBSEARCH_PORTAL_SECURE_COOKIES=false`). |
 
 Secrets and API keys used by the underlying workflows are read from the same
 environment variables as `jobsearch` (for example `OPENAI_API_KEY`); they are
@@ -284,14 +289,13 @@ Design tokens live as CSS variables in `portal/static/style.css`:
   muted `#6C7E75`, lime accent `#B4F105`.
 - Status: green `#22C55E`, orange `#F97316`, red `#EF4444` with matching pale
   backgrounds.
-- Radius `6/10/14/18/24px` plus pill badges.
+- Radius `6/10/14/18/24px` plus pill controls.
 
 Reusable components:
 
 - `card`, `card-head`, `card-meta`, `card--result`, `card--job`
 - `stat-grid`, `stat-card`, `stat-label`, `stat-value`, `stat-delta`
 - `table-wrap` with striped/hover rows
-- `badge` with `data-status` colour mapping
 - `button` plus `button--secondary`, `button--danger`
 - `form`, `alert` plus `alert--info/error/success`
 - `code-block`, `code-block--dark`, `code-block--log`

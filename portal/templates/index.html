@@ -1,10 +1,9 @@
 {% extends "base.html" %}
 
-{% block title %}lamarin.ai — Copilot pencarian kerja remote Indonesia &amp; ASEAN{% endblock %}
+{% block title %}lamarin.ai — Pencarian kerja remote Indonesia &amp; ASEAN{% endblock %}
 
 {% block content %}
 <section class="hero">
-  <p class="eyebrow">Copilot pencarian kerja pribadi · Pencari kerja remote Indonesia &amp; ASEAN</p>
   <h1>Cari lowongan remote yang tepat, siapkan CV, lalu approve dulu sebelum melamar.</h1>
   <p class="lede">
     lamarin.ai membantu pencari kerja remote di Indonesia dan ASEAN mencari lowongan
@@ -17,14 +16,10 @@
     <a class="button button--secondary" href="/pricing">Lihat Paket &amp; Pricing</a>
     <a class="button button--secondary" href="/login">Masuk</a>
   </div>
-  <p class="source-note">Tanpa kartu kredit · Mode approve-first · Bisa mulai dengan paket {{ pricing.free.name }}</p>
 </section>
 
 <section class="section" id="cara-kerja">
   <h2>Cara kerja</h2>
-  <p class="section-copy">
-    Alur pencarian kerja dari profil sampai pelacakan hasil yang dapat ditelusuri di setiap tahap.
-  </p>
   <div class="flow">
     <ol class="flow-steps" role="list">
       <li class="flow-step">
@@ -68,118 +63,117 @@
   </div>
 </section>
 
-<section class="section" id="fitur">
-  <h2>Fitur utama</h2>
-  <div class="grid grid--features">
-    <article class="card card--feature">
-      <h3>Scrape berkala</h3>
-      <p>Jadwalkan pencarian lowongan otomatis dari berbagai sumber portal dan hindari duplikasi lintas situs.</p>
+<section class="section bento-section" id="fitur">
+  <div class="bento-head">
+    <span class="bento-eyebrow">Keunggulan Platform</span>
+    <h2 class="bento-title">Dirancang untuk pelamar yang mengutamakan kualitas</h2>
+  </div>
+
+  <div class="bento-grid">
+    <article class="bento-card bento-card--featured bento-card--featured-dark">
+      <div class="bento-body">
+        <span class="bento-icon-box bento-icon-box--lg" aria-hidden="true">
+          <svg class="bento-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><circle cx="12" cy="10" r="2.2"/><path d="M8.8 15.8c.7-1.6 1.9-2.3 3.2-2.3s2.5.7 3.2 2.3"/></svg>
+        </span>
+        <h3>Antrean Persetujuan Penuh</h3>
+        <p>Setiap draf masuk ke antrean tinjau pribadi Anda. Sunting detail, minta penyesuaian ulang, atau batalkan kapan saja—tidak ada lamaran yang terkirim diam-diam.</p>
+      </div>
+      <div class="bento-meta">
+        <svg class="bento-meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <span>Kontrol 100% di tangan kandidat</span>
+      </div>
     </article>
-    <article class="card card--feature">
-      <h3>Scoring kecocokan</h3>
-      <p>Evaluasi skill, pengalaman, zona waktu, dan syarat bahasa agar Anda fokus ke lowongan yang paling relevan.</p>
+
+    <article class="bento-card bento-card--featured bento-card--featured-light">
+      <div class="bento-body">
+        <span class="bento-icon-box bento-icon-box--lg" aria-hidden="true">
+          <svg class="bento-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5Z"/><path d="M14 3.5v5h5"/><path d="M9 13h6"/><path d="M9 16.5h4"/></svg>
+        </span>
+        <h3>Penyesuaian CV ATS &amp; Cover Letter</h3>
+        <p>Setiap dokumen disusun ulang agar selaras dengan kata kunci dan tanggung jawab posisi yang dilamar, lengkap dengan verifikasi tata letak PDF siap kirim.</p>
+      </div>
+      <div class="bento-meta">
+        <svg class="bento-meta-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5Z"/><path d="M14 3.5v5h5"/><path d="M8.5 15.5h7"/></svg>
+        <span>Format ramah sistem ATS</span>
+      </div>
     </article>
-    <article class="card card--feature">
-      <h3>CV ATS &amp; cover letter</h3>
-      <p>Susun draf CV dan cover letter yang disesuaikan dengan tiap posting, lengkap dengan verifikasi PDF sebelum dikirim.</p>
+
+    <article class="bento-card bento-card--secondary">
+      <span class="bento-icon-box bento-icon-box--sm" aria-hidden="true">
+        <svg class="bento-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M21 12a9 9 0 0 0-15.5-6.3L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.5 6.3L21 16"/><path d="M16 16h5v5"/></svg>
+      </span>
+      <h3>Kurasi Lowongan Berkala</h3>
+      <p>Jadwalkan pembaruan otomatis dari berbagai portal remote tanpa khawatir melihat lowongan ganda.</p>
     </article>
-    <article class="card card--feature">
-      <h3>Antrean approve</h3>
-      <p>Setiap draf masuk antrean review. Anda menyetujui atau meminta revisi dulu—tidak ada lamaran terkirim diam-diam.</p>
+
+    <article class="bento-card bento-card--secondary">
+      <span class="bento-icon-box bento-icon-box--sm" aria-hidden="true">
+        <svg class="bento-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 19h16"/><path d="M6.5 16v-4"/><path d="M12 16V8"/><path d="M17.5 16v-7"/></svg>
+      </span>
+      <h3>Skor Kecocokan Objektif</h3>
+      <p>Fokus hanya pada posisi dengan peluang tertinggi berdasarkan keahlian dan kecocokan zona waktu.</p>
     </article>
-    <article class="card card--feature">
-      <h3>Tracking lamaran</h3>
-      <p>Pantau progres lamaran, catatan interview, dan laporan tindak lanjut dalam satu workspace akun Anda.</p>
+
+    <article class="bento-card bento-card--secondary">
+      <span class="bento-icon-box bento-icon-box--sm" aria-hidden="true">
+        <svg class="bento-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/><path d="M14.5 4.5v15"/></svg>
+      </span>
+      <h3>Pelacakan Terpusat</h3>
+      <p>Pantau seluruh status lamaran, catatan wawancara, dan pengingat tindak lanjut dalam satu workspace.</p>
     </article>
   </div>
 </section>
 
-<section class="section" id="paket">
-  <div class="card-head">
-    <h2>Ringkasan paket</h2>
-    <a href="/pricing">Lihat perbandingan lengkap &rarr;</a>
+{% macro check_icon() -%}
+<svg class="plan-check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg>
+{%- endmacro %}
+<section class="section plan-summary-section" id="paket">
+  <div class="plan-summary-head">
+    <div>
+      <span class="bento-eyebrow">Pilihan Paket</span>
+      <h2 class="bento-title">Mulai gratis, tingkatkan saat Anda siap</h2>
+    </div>
+    <a class="plan-summary-link" href="/pricing">
+      <span>Lihat perbandingan lengkap</span>
+      <svg class="plan-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+    </a>
   </div>
-  <div class="grid grid--2">
-    <article class="card">
-      <div class="card-head">
-        <h3>Paket {{ pricing.free.name }}</h3>
-        <span class="badge" data-status="idle">{{ pricing.free.price.display }}</span>
-      </div>
-      <ul class="pricing-features">
-        <li>{{ pricing.free.monthly_applications_limit }} lamaran / bulan</li>
-        <li>{{ pricing.free.sources_label }}</li>
-        <li>Refresh scrape {{ pricing.free.scrape_interval_hours }} jam sekali</li>
-      </ul>
-      <div class="pricing-actions">
-        <a class="button button--secondary" href="/register">Daftar Gratis</a>
-      </div>
-    </article>
-    <article class="card pricing-card--featured">
-      <div class="card-head">
-        <h3>Paket {{ pricing.pro.name }}</h3>
-        <span class="badge" data-status="drafted">{{ pricing.pro.price.display }}</span>
-      </div>
-      <ul class="pricing-features">
-        <li>{{ pricing.pro.monthly_applications_limit }} lamaran / bulan</li>
-        <li>{{ pricing.pro.sources_label }}</li>
-        <li>Refresh scrape {{ pricing.pro.scrape_interval_hours }} jam sekali · Trial {{ pricing.pro.trial_days }} hari tanpa kartu kredit</li>
-      </ul>
-      <div class="pricing-actions">
-        <a class="button" href="/pricing">Lihat Detail Paket Pro</a>
-      </div>
-    </article>
-  </div>
-</section>
 
-<section class="section" id="faq">
-  <h2>Pertanyaan yang sering diajukan</h2>
-  <div class="grid grid--2 faq-list">
-    <article class="card">
-      <h3>Apakah lamaran dikirim otomatis tanpa izin saya?</h3>
-      <p class="section-copy">
-        Tidak. Produk ini memakai mode <strong>approve-first</strong>. AI menyiapkan draf CV dan
-        cover letter, lalu Anda memeriksa dan menyetujuinya dulu sebelum lamaran dikirim.
-      </p>
+  <div class="plan-summary-grid">
+    <article class="plan-card">
+      <div class="plan-card-body">
+        <div class="plan-card-head">
+          <h3>Paket {{ pricing.free.name }}</h3>
+          <span class="plan-pill plan-pill--mono">{{ pricing.free.price.display }}</span>
+        </div>
+        <p class="plan-card-desc">Cocok untuk mencoba alur kurasi dan persetujuan draf pertama Anda.</p>
+        <ul class="plan-checklist" role="list">
+          <li>{{ check_icon() }}<span>{{ pricing.free.monthly_applications_limit }} lamaran terkurasi per bulan</span></li>
+          <li>{{ check_icon() }}<span>{{ pricing.free.sources_label }}</span></li>
+          <li>{{ check_icon() }}<span>Pembaruan lowongan setiap {{ pricing.free.scrape_interval_hours }} jam</span></li>
+        </ul>
+      </div>
+      <a class="plan-btn plan-btn--outline" href="/register">Mulai Gratis</a>
     </article>
-    <article class="card">
-      <h3>Data CV dan profil saya dipakai untuk apa?</h3>
-      <p class="section-copy">
-        Data CV, profil, dan preferensi kerja hanya dipakai di workspace akun Anda untuk mencocokkan
-        lowongan, menyusun draf CV/cover letter milik Anda, dan mencatat progres lamaran.
-      </p>
-    </article>
-    <article class="card">
-      <h3>Apakah data pribadi saya dijual ke pihak lain?</h3>
-      <p class="section-copy">
-        Tidak. Kami tidak menjual atau menyewakan data CV, profil, maupun riwayat lamaran Anda ke
-        broker data atau pihak ketiga mana pun. Anda dapat menghapus akun dan data Anda kapan saja.
-      </p>
-    </article>
-    <article class="card">
-      <h3>Apakah trial Pro {{ pricing.pro.trial_days }} hari butuh kartu kredit?</h3>
-      <p class="section-copy">
-        Tidak perlu kartu kredit. Akun baru otomatis mencoba paket {{ pricing.pro.name }} selama
-        {{ pricing.pro.trial_days }} hari, lalu turun ke paket {{ pricing.free.name }} jika tidak dilanjutkan.
-      </p>
-    </article>
-  </div>
-</section>
 
-<section class="section card cta-band">
-  <div>
-    <h2>Siap mencari lowongan remote dengan alur yang terkendali?</h2>
-    <p class="section-copy">Buat akun baru atau masuk ke workspace Anda sekarang.</p>
+    <article class="plan-card plan-card--pro">
+      <div class="plan-card-body">
+        <div class="plan-card-head">
+          <h3>Paket {{ pricing.pro.name }}</h3>
+          <span class="plan-pill plan-pill--accent">{% if pricing.pro.trial_days > 0 %}Trial {{ pricing.pro.trial_days }} Hari · {% endif %}{{ pricing.pro.price.display }}</span>
+        </div>
+        <p class="plan-card-desc">Untuk kandidat aktif yang menargetkan peran remote lintas portal secara konsisten.</p>
+        <ul class="plan-checklist" role="list">
+          <li>{{ check_icon() }}<span>{{ pricing.pro.monthly_applications_limit }} lamaran terkurasi per bulan</span></li>
+          <li>{{ check_icon() }}<span>{{ pricing.pro.sources_label }}</span></li>
+          <li>{{ check_icon() }}<span>Pembaruan prioritas setiap {{ pricing.pro.scrape_interval_hours }} jam{% if pricing.pro.trial_days > 0 %} · Tanpa kartu kredit{% endif %}</span></li>
+        </ul>
+      </div>
+      <a class="plan-btn plan-btn--pro" href="/register?plan=pro">
+        <span>Coba {{ pricing.pro.name }} {{ pricing.pro.trial_days }} Hari Gratis</span>
+        <svg class="plan-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+      </a>
+    </article>
   </div>
-  <div class="actions">
-    <a class="button" href="/register">Daftar Sekarang</a>
-    <a class="button button--secondary" href="/login">Masuk</a>
-  </div>
-</section>
-
-<section class="section section-note">
-  <p>
-    Halaman ini tidak memuat testimoni, jumlah pengguna, atau klaim keberhasilan karangan.
-    Hasil pencarian dan peluang interview bergantung pada profil, kecocokan syarat lowongan, serta keputusan Anda.
-  </p>
 </section>
 {% endblock %}

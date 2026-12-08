@@ -4,14 +4,17 @@
 {% block page_title %}Analisis Celah Skill{% endblock %}
 
 {% block content %}
-<section class="section">
+<section class="section card">
+  <div class="card-head">
+    <h2>Analisis celah skill</h2>
+  </div>
   {% if message %}<p class="alert alert--success" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   {% if jobs %}
   <form class="form" method="post" action="/skill-gaps/analyze">
     {% include "_csrf.html" %}
     <div class="field field--wide">
-      <label for="job_index">Lowongan <span class="field-flag">wajib</span></label>
+      <label for="job_index">Lowongan<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
       <select id="job_index" name="job_index" required>
         {% for j in jobs %}
         <option value="{{ loop.index0 }}"{% if selected_gap_key == j.gap_key %} selected{% endif %}>
@@ -19,10 +22,9 @@
         </option>
         {% endfor %}
       </select>
-      <p class="field-help">Pilih lowongan dari tracker, lamaran, atau hasil scrape untuk dibandingkan dengan profil Anda.</p>
     </div>
     <div class="field field--wide">
-      <label for="posting_text">Deskripsi lowongan (opsional jika sudah tersimpan di arsip)</label>
+      <label for="posting_text">Deskripsi lowongan</label>
       <textarea class="textarea--compact" id="posting_text" name="posting_text" rows="5" placeholder="Tempel syarat &amp; deskripsi lowongan di sini agar analisis celah akurat dan jujur tanpa menebak."></textarea>
     </div>
     <div class="form-actions">
@@ -30,7 +32,7 @@
     </div>
   </form>
   {% else %}
-  <p class="empty">Belum ada lowongan atau lamaran pada akun Anda. Jalankan Scrape atau catat lamaran terlebih dahulu.</p>
+  <p class="empty">Belum ada lowongan atau lamaran.</p>
   {% endif %}
 </section>
 
@@ -50,9 +52,6 @@
         </span>
       </div>
       <div class="attention-item-actions">
-        {% if active_analysis and active_analysis.gap_key == item.gap_key %}
-        <span class="badge" data-status="active">Dibuka</span>
-        {% endif %}
         <a href="/skill-gaps?gap={{ item.gap_key|urlencode }}">Lihat detail</a>
       </div>
     </li>
@@ -100,30 +99,30 @@
       <table>
         <thead>
           <tr>
-            <th>Skill</th>
-            <th>Level Lowongan</th>
-            <th>Level Profil Anda</th>
-            <th>Kepentingan</th>
-            <th>Keparahan</th>
-            <th>Catatan</th>
+            <th class="col-meta">Skill</th>
+            <th class="col-fit">Level Lowongan</th>
+            <th class="col-fit">Level Profil Anda</th>
+            <th class="col-fit">Kepentingan</th>
+            <th class="col-fit">Keparahan</th>
+            <th class="col-prose">Catatan</th>
           </tr>
         </thead>
         <tbody>
           {% for g in active_analysis.gaps %}
           <tr>
-            <td><strong>{{ g.skill }}</strong></td>
-            <td>{{ g.required_level }}</td>
-            <td>{{ g.candidate_level }}</td>
-            <td><span class="badge" data-status="{% if g.importance == 'wajib' %}medium{% else %}idle{% endif %}">{{ g.importance }}</span></td>
-            <td><span class="badge" data-status="{% if g.severity == 'kritis' %}rejected{% elif g.severity == 'sedang' %}medium{% else %}idle{% endif %}">{{ g.severity }}</span></td>
-            <td><small>{{ g.evidence }}</small></td>
+            <td class="col-meta"><strong>{{ g.skill }}</strong></td>
+            <td class="col-fit">{{ g.required_level }}</td>
+            <td class="col-fit">{{ g.candidate_level }}</td>
+            <td class="col-fit">{{ g.importance }}</td>
+            <td class="col-fit">{{ g.severity }}</td>
+            <td class="col-prose"><small>{{ g.evidence }}</small></td>
           </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
     {% else %}
-    <p class="empty">Tidak ada celah skill yang ditemukan untuk syarat tertulis di lowongan ini.</p>
+    <p class="empty">Tidak ada celah skill.</p>
     {% endif %}
   </section>
 
@@ -134,28 +133,28 @@
       <table>
         <thead>
           <tr>
-            <th>Skill</th>
-            <th>Level Lowongan</th>
-            <th>Level Profil Anda</th>
-            <th>Kepentingan</th>
-            <th>Bukti di Profil</th>
+            <th class="col-meta">Skill</th>
+            <th class="col-fit">Level Lowongan</th>
+            <th class="col-fit">Level Profil Anda</th>
+            <th class="col-fit">Kepentingan</th>
+            <th class="col-prose">Bukti di Profil</th>
           </tr>
         </thead>
         <tbody>
           {% for m in active_analysis.matched_skills %}
           <tr>
-            <td><strong>{{ m.skill }}</strong></td>
-            <td>{{ m.required_level }}</td>
-            <td><span class="badge" data-status="approved">{{ m.candidate_level }}</span></td>
-            <td>{{ m.importance }}</td>
-            <td><small>{{ m.evidence }}</small></td>
+            <td class="col-meta"><strong>{{ m.skill }}</strong></td>
+            <td class="col-fit">{{ m.required_level }}</td>
+            <td class="col-fit">{{ m.candidate_level }}</td>
+            <td class="col-fit">{{ m.importance }}</td>
+            <td class="col-prose"><small>{{ m.evidence }}</small></td>
           </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
     {% else %}
-    <p class="empty">Belum ada skill profil yang cocok dengan syarat tertulis di lowongan ini.</p>
+    <p class="empty">Tidak ada skill yang cocok.</p>
     {% endif %}
   </section>
 
@@ -163,7 +162,6 @@
     <div class="card-head">
       <div>
         <h3>Rekomendasi Belajar per Celah (Prioritas Kritis &rarr; Sedang &rarr; Ringan)</h3>
-        <p class="card-meta">Memakai daftar celah 4.2a; status belajar tidak mengubah hasil analisis celah.</p>
       </div>
       {% if active_analysis.gaps %}
       <form class="table-action-form" method="post" action="/skill-gaps/{{ active_analysis.gap_key }}/plan">
@@ -176,7 +174,7 @@
     </div>
 
     {% if not active_analysis.gaps %}
-      <p class="empty">Tidak ada celah skill yang perlu dipelajari untuk lowongan ini.</p>
+      <p class="empty">Tidak ada celah skill untuk dipelajari.</p>
     {% elif active_plan and active_plan['items'] %}
       <p class="source-note">
         Progres belajar:
@@ -195,10 +193,7 @@
                 Keparahan: <strong>{{ item.severity }}</strong> · Kepentingan: {{ item.importance }} · Level profil: {{ item.candidate_level }}
               </p>
             </div>
-            <div class="attention-item-actions">
-              <span class="badge" data-status="{% if item.severity == 'kritis' %}rejected{% elif item.severity == 'sedang' %}medium{% else %}idle{% endif %}">{{ item.severity }}</span>
-              <span class="badge" data-status="{% if item.progress_status == 'selesai' %}approved{% elif item.progress_status == 'sedang_dipelajari' %}drafted{% else %}idle{% endif %}">{{ item.progress_label }}</span>
-            </div>
+            <span class="card-meta">Progres: {{ item.progress_label }}</span>
           </div>
 
           {% if item.dependency_note %}
@@ -213,12 +208,12 @@
           </ol>
 
           <p><strong>Estimasi usaha:</strong> {{ item.effort_estimate }}</p>
-          <p><strong>Jenis sumber yang disarankan (tanpa tautan tebakan):</strong> {{ item.resource_types|join('; ') }}</p>
+          <p><strong>Sumber belajar yang disarankan:</strong> {{ item.resource_types|join('; ') }}</p>
 
           <form class="form" method="post" action="/skill-gaps/{{ active_analysis.gap_key }}/progress">
             {% include "_csrf.html" %}
             <input type="hidden" name="skill_key" value="{{ item.skill_key }}">
-            <div class="field-grid">
+            <div class="form-row--inline">
               <div class="field">
                 <label for="status-{{ item.skill_key }}">Status belajar</label>
                 <select id="status-{{ item.skill_key }}" name="status">
@@ -227,7 +222,7 @@
                   <option value="selesai"{% if item.progress_status == 'selesai' %} selected{% endif %}>Selesai</option>
                 </select>
               </div>
-              <div class="field form-actions">
+              <div class="form-actions">
                 <button class="button button--secondary" type="submit">Simpan status</button>
               </div>
             </div>
@@ -236,7 +231,7 @@
         {% endfor %}
       </div>
     {% else %}
-      <p class="empty">Klik "Buat Rekomendasi Belajar" di atas untuk menyusun topik dan urutan belajar dari daftar celah 4.2a.</p>
+      <p class="empty">Belum ada rekomendasi belajar.</p>
     {% endif %}
   </section>
 </section>

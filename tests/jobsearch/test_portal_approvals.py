@@ -396,7 +396,10 @@ class PortalApprovalsTest(unittest.TestCase):
                 "applied",
             )
             dash = restarted_client.get("/dashboard")
-            self.assertIn('data-count="applied">1<', dash.text)
+            self.assertIn('data-count="active_applications">1<', dash.text)
+            self.assertIn("1 terkirim", dash.text)
+            rep = restarted_client.get("/report")
+            self.assertIn('data-count="applied">1<', rep.text)
 
         tracker_rows = tracker.load_tracker(self.root)[1]
         self.assertEqual(tracker_rows[0]["status"], "applied")

@@ -7,8 +7,7 @@
 <section class="section card">
   <div class="card-head">
     <div>
-      <h2>1. Pindai sumber profil (discovery &amp; enrichment)</h2>
-      <p class="card-meta">Memindai folder <code>documents/cv/</code>, <code>documents/linkedin/</code>, <code>documents/diplomas/</code>, <code>documents/references/</code>, repositori GitHub publik, dan tautan publik Anda.</p>
+      <h2>1. Pindai sumber profil</h2>
     </div>
     <a class="button button--secondary" href="/profile">Kembali ke Profil</a>
   </div>
@@ -16,15 +15,12 @@
   {% if message %}<p class="alert alert--success" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
 
-  <p class="alert alert--info">Mode <strong>approve-first</strong> aktif: pemindaian hanya menyiapkan peta kompetensi usulan dan <strong>tidak mengubah</strong> profil Anda sebelum Anda meninjau serta mengonfirmasi hasilnya.</p>
-
   <form class="form" method="post" action="/expand/scan">
     {% include "_csrf.html" %}
     <div class="field-grid">
       <div class="field">
         <label for="expand-github">Username atau URL GitHub publik</label>
         <input id="expand-github" name="github_username" value="{{ profile.github_url }}" placeholder="mis. octocat atau https://github.com/octocat">
-        <p class="field-help">Repositori kosong/stub dan fork tanpa modifikasi asli akan dilewati secara otomatis.</p>
       </div>
       <div class="field">
         <label for="expand-extra-urls">Tautan publik lain (portofolio, Kaggle, Google Scholar)</label>
@@ -76,9 +72,6 @@
         <div class="card-head">
           <div>
             <h3>{{ group.label }} ({{ group.count }})</h3>
-            {% if group.is_behavioral %}
-            <p class="card-meta">Sinyal perilaku selalu bersifat inferensi dan diberi label review sebelum dijadikan rujukan.</p>
-            {% endif %}
           </div>
           <label class="checkbox-label">
             <input type="checkbox" name="skip_categories" value="{{ group.category }}">
@@ -113,7 +106,7 @@
       </div>
     </form>
     {% else %}
-    <p class="alert alert--info">Tidak ada kompetensi baru yang belum ada di profil Anda. Semua kompetensi dari sumber terdeteksi sudah tercakup di profil saat ini.</p>
+    <p class="empty">Tidak ada kompetensi baru.</p>
     <form class="form" method="post" action="/expand/confirm">
       {% include "_csrf.html" %}
       <input type="hidden" name="run_id" value="{{ active_run.id }}">
@@ -125,7 +118,7 @@
   {% else %}
     {% set report = active_run.summary_report or {} %}
     {% if active_run.status == "skipped" %}
-    <p class="alert alert--info">Sesi ini dibatalkan (<code>skip</code>). Tidak ada satu pun perubahan yang ditulis ke profil kandidat Anda.</p>
+    <p class="empty">Sesi dibatalkan.</p>
     {% else %}
     <p class="alert alert--success"><strong>{{ report.total_added or 0 }}</strong> item ditambahkan secara aditif ke profil Anda (<code>v{{ profile.version }}</code>).</p>
     {% if report.added_by_category %}
@@ -170,21 +163,19 @@
         {% endfor %}
       </ul>
       {% else %}
-      <p class="source-note">Tidak ada sumber berisi konten yang berhasil diproses.</p>
+      <p class="empty">Tidak ada sumber diproses.</p>
       {% endif %}
     </div>
+    {% if active_run.skipped_sources %}
     <div class="section">
       <h3>Sumber Dilewati / Kosong ({{ active_run.skipped_sources|length }})</h3>
-      {% if active_run.skipped_sources %}
       <ul>
         {% for src in active_run.skipped_sources %}
         <li><code>{{ src.source }}</code> — {{ src.reason }}</li>
         {% endfor %}
       </ul>
-      {% else %}
-      <p class="source-note">Semua sumber berhasil dibaca.</p>
-      {% endif %}
     </div>
+    {% endif %}
   </div>
 </section>
 {% endif %}
@@ -203,9 +194,6 @@
         <span class="card-meta">Status: {{ item.status }} · Usulan: {{ item.competency_map|length }} · Diperbarui: {{ item.updated_at[:16] }}</span>
       </div>
       <div class="attention-item-actions">
-        {% if active_run and active_run.id == item.id %}
-        <span class="badge" data-status="active">Dibuka</span>
-        {% endif %}
         <a href="/expand?run={{ item.id|urlencode }}">Lihat detail</a>
       </div>
     </li>

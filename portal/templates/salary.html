@@ -4,18 +4,20 @@
 {% block page_title %}Salary{% endblock %}
 
 {% block content %}
-<section class="section">
-  <p class="section-copy">Cari acuan gaji dari data yang Anda simpan.</p>
+<section class="section card">
+  <div class="card-head">
+    <h2>Parameter acuan gaji</h2>
+  </div>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/salary">
     {% include "_csrf.html" %}
     <div class="field-grid">
       <div class="field">
-        <label for="company">Perusahaan <span class="field-flag">wajib</span></label>
+        <label for="company">Perusahaan<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
         <input id="company" name="company" required>
       </div>
       <div class="field">
-        <label for="city">Kota (opsional)</label>
+        <label for="city">Kota</label>
         <input id="city" name="city">
       </div>
     </div>
@@ -26,7 +28,7 @@
 </section>
 
 {% if result %}
-<section class="card card--result">
+<section class="section card card--result">
   <div class="card-head">
     <h2>Acuan gaji</h2>
   </div>

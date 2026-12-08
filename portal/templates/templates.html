@@ -4,17 +4,20 @@
 {% block page_title %}Templates{% endblock %}
 
 {% block content %}
-<section class="section">
+<section class="section card">
+  <div class="card-head">
+    <h2>Daftarkan template baru</h2>
+  </div>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/templates">
     {% include "_csrf.html" %}
     <div class="field-grid">
       <div class="field">
-        <label for="name">Nama template <span class="field-flag">wajib</span></label>
+        <label for="name">Nama template<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
         <input id="name" name="name" placeholder="awesome-cv" required>
       </div>
       <div class="field">
-        <label for="type">Jenis <span class="field-flag">wajib</span></label>
+        <label for="type">Jenis<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
         <select id="type" name="type">
           <option value="cv">CV</option>
           <option value="cover_letters">Cover letter</option>
@@ -22,9 +25,8 @@
       </div>
     </div>
     <div class="field field--wide">
-      <label for="source">Sumber template <span class="field-flag">wajib</span></label>
-      <input id="source" name="source" placeholder="Path atau URL sumber template" required aria-describedby="source-help">
-      <p class="field-help" id="source-help">Lokasi atau alamat file template.</p>
+      <label for="source">Sumber template<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
+      <input id="source" name="source" placeholder="Path atau URL sumber template" required>
     </div>
     <div class="form-actions">
       <button class="button" type="submit" data-busy-label="Mendaftarkan template…">Daftarkan template</button>
@@ -40,21 +42,21 @@
   </div>
   {% if templates %}
   <div class="table-wrap">
-    <table>
-      <thead><tr><th>Nama</th><th>Jenis</th><th>Aktif</th></tr></thead>
+    <table class="table--compact">
+      <thead><tr><th class="col-prose">Nama</th><th class="col-fit">Jenis</th><th class="col-fit">Aktif</th></tr></thead>
       <tbody>
       {% for item in templates %}
         <tr>
-          <td>{{ item.name }}</td>
-          <td>{% if item.type == 'cover_letters' %}Cover letter{% else %}{{ item.type }}{% endif %}</td>
-          <td>{% if item.active %}<span class="badge" data-status="ya">Ya</span>{% else %}<span class="badge" data-status="tidak">Tidak</span>{% endif %}</td>
+          <td class="col-prose">{{ item.name }}</td>
+          <td class="col-fit">{% if item.type == 'cover_letters' %}Cover letter{% else %}{{ item.type }}{% endif %}</td>
+          <td class="col-fit">{% if item.active %}Ya{% else %}Tidak{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada template terdaftar. Daftarkan template melalui formulir di atas.</p>
+  <p class="empty">Belum ada template terdaftar.</p>
   {% endif %}
 </section>
 {% endblock %}

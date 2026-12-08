@@ -35,16 +35,27 @@
   </div>
   {% if rows %}
   <div class="table-wrap">
-    <table>
-      <thead><tr><th>Skor</th><th>Putusan</th><th>Posisi</th><th>Perusahaan</th><th>Alasan penilaian</th><th>Alasan tidak lolos</th><th>Shortlist</th><th>Aksi</th></tr></thead>
+    <table class="table--wide">
+      <thead>
+        <tr>
+          <th class="col-fit">Skor</th>
+          <th class="col-fit">Putusan</th>
+          <th class="col-meta">Posisi</th>
+          <th class="col-meta">Perusahaan</th>
+          <th class="col-prose">Alasan penilaian</th>
+          <th class="col-prose">Alasan tidak lolos</th>
+          <th class="col-fit">Shortlist</th>
+          <th class="col-actions">Aksi</th>
+        </tr>
+      </thead>
       <tbody>
       {% for row in rows %}
         <tr>
-          <td><strong>{{ row.score if row.score is not none else '-' }}</strong></td>
-          <td><span class="badge" data-status="{{ row.verdict }}">{{ row.verdict }}</span></td>
-          <td>{{ row.title }}</td>
-          <td>{{ row.company }}</td>
-          <td>
+          <td class="col-fit"><strong>{{ row.score if row.score is not none else '-' }}</strong></td>
+          <td class="col-fit">{{ row.verdict }}</td>
+          <td class="col-meta">{{ row.title }}</td>
+          <td class="col-meta">{{ row.company }}</td>
+          <td class="col-prose">
             {% if row.reasons %}
             <ul class="reason-list">
               {% for dimension, reason in row.reasons.items() %}
@@ -53,17 +64,17 @@
             </ul>
             {% else %}-{% endif %}
           </td>
-          <td>
+          <td class="col-prose">
             {% if row.veto_reasons %}
             <ul class="reason-list">{% for reason in row.veto_reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
             {% else %}-{% endif %}
           </td>
-          <td>{% if row.shortlisted %}<span class="badge" data-status="ya">Ya</span>{% else %}<span class="badge" data-status="tidak">Tidak</span>{% endif %}</td>
-          <td>
+          <td class="col-fit">{% if row.shortlisted %}Ya{% else %}Tidak{% endif %}</td>
+          <td class="col-actions">
             <div class="rank-cell-actions">
               {% if row.app_status %}
               <div class="rank-app-meta">
-                <span class="badge" data-status="{{ row.app_status }}">{{ row.app_status }}</span>
+                <span class="card-meta">{{ row.app_status }}</span>
                 {% if row.app_id %}<a href="/apply#review-{{ row.app_id }}">Tinjau</a>{% endif %}
               </div>
               {% endif %}
@@ -85,7 +96,7 @@
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada lowongan yang dinilai. Buka aksi cepat lalu pilih Nilai lowongan untuk mulai.</p>
+  <p class="empty">Belum ada lowongan yang dinilai.</p>
   {% endif %}
 </section>
 {% endblock %}

@@ -303,7 +303,7 @@ class PortalGmailSyncTest(unittest.TestCase):
         dash = client.get("/dashboard")
         self.assertEqual(dash.status_code, 200)
         self.assertIn("Proposal Gmail Sync menunggu: <strong>1</strong>", dash.text)
-        self.assertIn("/integrations#gmail-proposals", dash.text)
+        self.assertNotIn("/integrations#gmail-proposals", dash.text)
 
     def test_approve_writes_step_7a_csv_sanitized_and_outcome_md_and_skip_marks_processed(self):
         seed_tracker_row(

@@ -4,75 +4,31 @@
 {% block page_title %}Dashboard{% endblock %}
 
 {% block content %}
-<section class="section card next-action-card" id="next-action">
-  <div class="next-action-copy">
-    <p class="eyebrow">Langkah berikutnya</p>
-    <h2>{{ next_action.label }}</h2>
-    <p class="section-copy">{{ next_action.description }}</p>
-  </div>
-  <div class="cta-actions">
-    <a class="button" href="{{ next_action.href }}">{{ next_action.label }}</a>
+<section class="stat-section" id="overview-kpi" aria-label="Ringkasan utama">
+  <div class="kpi-grid">
+    <article class="stat-card">
+      <span class="stat-label">Lowongan baru</span>
+      <strong class="stat-value{% if summary_kpi.new_jobs == 0 %} stat-value--zero{% endif %}" data-count="new">{{ summary_kpi.new_jobs }}</strong>
+      <span class="stat-meta">{{ counts.ranked }} dinilai · {{ counts.shortlisted }} favorit</span>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Menunggu tinjau</span>
+      <strong class="stat-value{% if summary_kpi.pending_review == 0 %} stat-value--zero{% endif %}" data-count="drafted">{{ summary_kpi.pending_review }}</strong>
+      <span class="stat-meta">{{ counts.approved }} disetujui</span>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Lamaran aktif</span>
+      <strong class="stat-value{% if summary_kpi.active_applications == 0 %} stat-value--zero{% endif %}" data-count="active_applications">{{ summary_kpi.active_applications }}</strong>
+      <span class="stat-meta">{{ counts.applied }} terkirim · {{ counts.interview }} wawancara</span>
+    </article>
+    <article class="stat-card">
+      <span class="stat-label">Tawaran &amp; diterima</span>
+      <strong class="stat-value{% if summary_kpi.positive_outcomes == 0 %} stat-value--zero{% endif %}" data-count="positive_outcomes">{{ summary_kpi.positive_outcomes }}</strong>
+    </article>
   </div>
 </section>
-
-{% if setup_checklist and setup_checklist.visible %}
-<section class="section card onboarding-card" id="setup-checklist">
-  <div class="card-head">
-    <h2>Panduan mulai akun baru</h2>
-    <span class="card-meta">Hilang otomatis setelah scrape atau aktivitas pertama</span>
-  </div>
-  <ol class="onboarding-steps">
-    {% for step in setup_checklist.steps %}
-    <li class="onboarding-step{% if step.done %} is-done{% endif %}">
-      <span class="onboarding-step-num" aria-hidden="true">{{ loop.index }}</span>
-      <a href="{{ step.href }}">{{ step.label }}</a>
-    </li>
-    {% endfor %}
-  </ol>
-</section>
-{% endif %}
 
 <section class="section grid grid--2">
-  <article class="card" id="scrape-status">
-    <div class="card-head">
-      <h2>Status scrape</h2>
-      <span class="badge" data-status="{{ scrape_status.badge_status }}">Penjadwal: {{ scrape_status.badge_label }}</span>
-    </div>
-    <dl class="scheduler-meta">
-      <div>
-        <dt>Scrape terakhir</dt>
-        <dd>
-          {{ scrape_status.last_run_display }}
-          <span class="badge" data-status="{{ scrape_status.last_status }}">{{ scrape_status.last_status_label or scrape_status.last_status }}</span>
-        </dd>
-      </div>
-      <div>
-        <dt>Berikutnya</dt>
-        <dd>
-          {{ scrape_status.next_run_relative or '-' }}
-          {% if scrape_status.next_run_display and scrape_status.next_run_display != '-' and scrape_status.next_run_display != 'Dihentikan' %}
-          <small>({{ scrape_status.next_run_display }})</small>
-          {% endif %}
-        </dd>
-      </div>
-      <div>
-        <dt>Lowongan baru</dt>
-        <dd>{{ scrape_status.last_new_count if scrape_status.last_new_count is not none else '-' }}</dd>
-      </div>
-      <div>
-        <dt>Ringkasan hasil</dt>
-        <dd>{{ scrape_status.last_result_display }}</dd>
-      </div>
-    </dl>
-    {% if not scrape_status.last_run_at %}
-    <div class="empty-actions">
-      <a class="button button--secondary" href="/scrape">Jalankan scrape</a>
-    </div>
-    {% else %}
-    <p class="source-note"><a href="/scrape#scheduler">Kelola penjadwal</a></p>
-    {% endif %}
-  </article>
-
   <article class="card" id="approval-queue">
     <div class="card-head">
       <h2>Antrean persetujuan</h2>
@@ -91,25 +47,38 @@
             {% if item.fit_rating is not none %} · Skor fit: {{ item.fit_rating }}{% endif %}
           </span>
         </div>
-        <a href="{{ item.href }}">Tinjau</a>
       </li>
       {% endfor %}
     </ul>
     {% else %}
-    <div class="empty-state">
-      <p class="empty-copy">Belum ada draf lamaran yang menunggu persetujuan.</p>
-      <div class="empty-actions">
-        <a class="button button--secondary" href="/rank">Buka Rank</a>
-        <a class="button button--secondary" href="/apply">Buka Apply</a>
-      </div>
-    </div>
+    <p class="empty">Belum ada draf menunggu persetujuan.</p>
     {% endif %}
-    <p class="source-note">Proposal Gmail Sync menunggu: <strong>{{ gmail_pending_count }}</strong> · <a href="/integrations#gmail-proposals">Tinjau Gmail Sync</a></p>
+    {% if gmail_pending_count > 0 %}
+    <p class="source-note">Proposal Gmail Sync menunggu: <strong>{{ gmail_pending_count }}</strong></p>
+    {% endif %}
+  </article>
+
+  <article class="card" id="scrape-status">
+    <div class="card-head">
+      <h2>Status scrape</h2>
+    </div>
+    <dl class="scheduler-meta">
+      <div>
+        <dt>Scrape terakhir</dt>
+        <dd>
+          {{ scrape_status.last_run_display }} ({{ scrape_status.last_status_label or scrape_status.last_status }})
+        </dd>
+      </div>
+      <div>
+        <dt>Berikutnya</dt>
+        <dd>{{ scrape_status.next_run_relative or '-' }}</dd>
+      </div>
+    </dl>
   </article>
 </section>
 
+{% if attention_items %}
 <section class="section">
-  {% if attention_items %}
   <article class="card" id="attention-list">
     <div class="card-head">
       <h2>Perhatian</h2>
@@ -123,110 +92,14 @@
           <span class="card-meta">{{ item.detail }}</span>
         </div>
         <div class="attention-item-actions">
-          <span class="badge" data-status="{{ item.badge_status }}">{{ item.badge_label }}</span>
-          <a href="{{ item.href }}">{{ item.action_label }}</a>
+          <span class="card-meta">{{ item.badge_label }}</span>
         </div>
       </li>
       {% endfor %}
     </ul>
   </article>
-  {% else %}
-  <p class="attention-compact" id="attention-list"><strong>Perhatian:</strong> Tidak ada item yang perlu tindakan segera (0 item).</p>
-  {% endif %}
 </section>
-
-<section class="section card" id="recent-activity">
-  <div class="card-head">
-    <h2>Aktivitas terakhir</h2>
-  </div>
-  {% if recent_activity %}
-  <ul class="attention-list">
-    {% for item in recent_activity %}
-    <li class="attention-item">
-      <div class="attention-item-body">
-        <strong>{{ item.title }}</strong>
-        <span class="card-meta">{{ item.detail }} · {{ item.time_display }}</span>
-      </div>
-      <div class="attention-item-actions">
-        <span class="badge" data-status="{{ item.status }}">{{ item.status }}</span>
-        <a href="{{ item.href }}">Lihat</a>
-      </div>
-    </li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  <div class="empty-state">
-    <p class="empty-copy">Belum ada aktivitas tercatat.</p>
-    <div class="empty-actions">
-      <a class="button button--secondary" href="/scrape">Mulai cari lowongan</a>
-    </div>
-  </div>
-  {% endif %}
-</section>
-
-<section class="stat-section">
-  <div class="stat-section-head">
-    <h2>Pipeline</h2>
-  </div>
-  <div class="stat-grid">
-    <article class="stat-card">
-      <span class="stat-label">Baru</span>
-      <strong class="stat-value{% if counts.new == 0 %} stat-value--zero{% endif %}" data-count="new">{{ counts.new }}</strong>
-    </article>
-    <article class="stat-card">
-      <span class="stat-label">Dinilai</span>
-      <strong class="stat-value{% if counts.ranked == 0 %} stat-value--zero{% endif %}" data-count="ranked">{{ counts.ranked }}</strong>
-    </article>
-    <article class="stat-card">
-      <span class="stat-label">Difavoritkan</span>
-      <strong class="stat-value{% if counts.shortlisted == 0 %} stat-value--zero{% endif %}" data-count="shortlisted">{{ counts.shortlisted }}</strong>
-    </article>
-  </div>
-</section>
-
-<section class="stat-section">
-  <div class="stat-section-head">
-    <h2>Lamaran</h2>
-  </div>
-  <div class="stat-grid">
-    <article class="stat-card">
-      <span class="stat-label">Draf</span>
-      <strong class="stat-value{% if counts.drafted == 0 %} stat-value--zero{% endif %}" data-count="drafted">{{ counts.drafted }}</strong>
-    </article>
-    <article class="stat-card">
-      <span class="stat-label">Disetujui</span>
-      <strong class="stat-value{% if counts.approved == 0 %} stat-value--zero{% endif %}" data-count="approved">{{ counts.approved }}</strong>
-    </article>
-    <article class="stat-card">
-      <span class="stat-label">Dilamar</span>
-      <strong class="stat-value{% if counts.applied == 0 %} stat-value--zero{% endif %}" data-count="applied">{{ counts.applied }}</strong>
-    </article>
-    <article class="stat-card">
-      <span class="stat-label">Dilewati</span>
-      <strong class="stat-value{% if counts.skipped == 0 %} stat-value--zero{% endif %}" data-count="skipped">{{ counts.skipped }}</strong>
-    </article>
-    <article class="stat-card">
-      <span class="stat-label">Wawancara</span>
-      <strong class="stat-value{% if counts.interview == 0 %} stat-value--zero{% endif %}" data-count="interview">{{ counts.interview }}</strong>
-    </article>
-    <article class="stat-card">
-      <span class="stat-label">Tawaran</span>
-      <strong class="stat-value{% if counts.offer == 0 %} stat-value--zero{% endif %}" data-count="offer">{{ counts.offer }}</strong>
-    </article>
-    <article class="stat-card">
-      <span class="stat-label">Diterima</span>
-      <strong class="stat-value{% if counts.hired == 0 %} stat-value--zero{% endif %}" data-count="hired">{{ counts.hired }}</strong>
-    </article>
-    <article class="stat-card">
-      <span class="stat-label">Ditolak</span>
-      <strong class="stat-value{% if counts.rejected == 0 %} stat-value--zero{% endif %}" data-count="rejected">{{ counts.rejected }}</strong>
-    </article>
-    <article class="stat-card">
-      <span class="stat-label">Tanpa jawaban</span>
-      <strong class="stat-value{% if counts.no_response == 0 %} stat-value--zero{% endif %}" data-count="no_response">{{ counts.no_response }}</strong>
-    </article>
-  </div>
-</section>
+{% endif %}
 
 <section class="section card">
   <div class="card-head">
@@ -235,15 +108,23 @@
   {% if latest %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Tanggal</th><th>Perusahaan</th><th>Posisi</th><th>Status</th><th>Dokumen</th></tr></thead>
+      <thead>
+        <tr>
+          <th class="col-fit">Tanggal</th>
+          <th class="col-meta">Perusahaan</th>
+          <th class="col-prose">Posisi</th>
+          <th class="col-fit">Status</th>
+          <th class="col-fit">Dokumen</th>
+        </tr>
+      </thead>
       <tbody>
       {% for row in latest %}
         <tr>
-          <td>{{ row.date or '-' }}</td>
-          <td>{{ row.company or '-' }}</td>
-          <td>{{ row.role or '-' }}</td>
-          <td><span class="badge" data-status="{{ row.status or '-' }}">{{ row.status or '-' }}</span></td>
-          <td>
+          <td class="col-fit">{{ row.date or '-' }}</td>
+          <td class="col-meta">{{ row.company or '-' }}</td>
+          <td class="col-prose">{{ row.role or '-' }}</td>
+          <td class="col-fit">{{ row.status or '-' }}</td>
+          <td class="col-fit">
             {% if row.cv_file %}<a href="/download?path={{ row.cv_file|urlencode }}">CV</a>{% endif %}
             {% if row.cover_letter_file %}<a href="/download?path={{ row.cover_letter_file|urlencode }}">Cover letter</a>{% endif %}
             {% if not row.cv_file and not row.cover_letter_file %}-{% endif %}
@@ -254,74 +135,7 @@
     </table>
   </div>
   {% else %}
-  <div class="empty-state">
-    <p class="empty-copy">Belum ada lamaran tersimpan.</p>
-    <div class="empty-actions">
-      <a class="button button--secondary" href="/apply">Siapkan lamaran</a>
-    </div>
-  </div>
+  <p class="empty">Belum ada lamaran.</p>
   {% endif %}
 </section>
-
-{% if billing %}
-<section class="section card card--subtle" id="quota-summary">
-  <div class="card-head">
-    <h2>Paket &amp; Kuota — {{ billing.plan.name }}{% if billing.subscription.status == 'trialing' %} (Trial {{ billing.subscription.trial_days_left }} hari){% endif %}</h2>
-    <span class="badge" data-status="{% if billing.quota.quota_exhausted %}rejected{% else %}active{% endif %}">{{ billing.quota.display_label }}</span>
-  </div>
-  {% if billing.quota.quota_banner %}
-  <p class="alert alert--error" role="alert">{{ billing.quota.quota_banner }} <a href="/billing">Upgrade ke Pro</a>.</p>
-  {% endif %}
-  <div class="stat-grid">
-    <article class="stat-card">
-      <span class="stat-label">Sisa kuota bulan ini</span>
-      <strong class="stat-value{% if billing.quota.applications_remaining == 0 %} stat-value--zero{% endif %}">{{ billing.quota.applications_remaining }}</strong>
-      {% if billing.quota.queued_count > 0 %}
-      <span class="stat-delta">Antre kuota: {{ billing.quota.queued_count }}</span>
-      {% endif %}
-    </article>
-    <article class="stat-card">
-      <span class="stat-label">Bantuan AI bulan ini</span>
-      <strong class="stat-value{% if billing.usage.llm_tokens == 0 %} stat-value--zero{% endif %}">{{ billing.usage.llm_tokens }}</strong>
-      <span class="stat-delta">Pemakaian token AI ({{ billing.usage.period_month }})</span>
-    </article>
-    <article class="stat-card">
-      <span class="stat-label">Pencarian lowongan bulan ini</span>
-      <strong class="stat-value{% if billing.usage.serp_queries == 0 %} stat-value--zero{% endif %}">{{ billing.usage.serp_queries }}</strong>
-      <span class="stat-delta">Query pencarian web ({{ billing.usage.period_month }})</span>
-    </article>
-    <article class="stat-card">
-      <span class="stat-label">Interval refresh</span>
-      <strong class="stat-value stat-value--compact">Setiap {{ billing.quota.scrape_interval_hours }} jam</strong>
-    </article>
-  </div>
-  <p class="source-note">Periode pemakaian: <strong>{{ billing.usage.period_month }}</strong> · <a href="/billing">Kelola paket, kuota &amp; invoice</a></p>
-</section>
-{% endif %}
-
-<div class="fab" data-fab>
-  <nav class="fab-actions" id="fab-actions" data-fab-actions aria-label="Aksi cepat" aria-hidden="true" inert>
-    <a class="fab-action" href="/scrape" aria-label="Cari lowongan" tabindex="-1">
-      <span class="fab-label" aria-hidden="true">Cari lowongan</span>
-      <span class="fab-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/><path d="M10.5 7.5v6M7.5 10.5h6"/></svg>
-      </span>
-    </a>
-    <a class="fab-action" href="/rank" aria-label="Nilai lowongan" tabindex="-1">
-      <span class="fab-label" aria-hidden="true">Nilai lowongan</span>
-      <span class="fab-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 7h12M4 12h8M4 17h4"/><path d="M17.5 8.5v10"/><path d="M15 16l2.5 2.5L20 16"/></svg>
-      </span>
-    </a>
-    <a class="fab-action" href="/apply" aria-label="Siapkan lamaran" tabindex="-1">
-      <span class="fab-label" aria-hidden="true">Siapkan lamaran</span>
-      <span class="fab-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M20.5 3.5 10 14"/><path d="M20.5 3.5 14 21l-4-7-7-4 17.5-6.5Z"/></svg>
-      </span>
-    </a>
-  </nav>
-  <button class="fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Buka aksi cepat">
-    <svg class="fab-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
-  </button>
-</div>
 {% endblock %}

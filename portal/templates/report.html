@@ -5,7 +5,6 @@
 
 {% block content %}
 <section class="section">
-  {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/report">
     {% include "_csrf.html" %}
     <div class="fab" data-fab>
@@ -22,23 +21,26 @@
       </button>
     </div>
   </form>
+</section>
+
+<section class="section card">
+  <div class="card-head">
+    <h2>Laporan ringkasan Markdown</h2>
+  </div>
+  {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   {% if report_exists %}
   <div class="actions">
     <a class="button button--secondary" href="/report/view">Buka laporan</a>
   </div>
   {% else %}
-  <p class="empty">Laporan belum tersedia. Buka aksi cepat lalu pilih Buat ulang laporan.</p>
+  <p class="empty">Laporan belum dibuat.</p>
   {% endif %}
 </section>
 
 <section class="section card" id="offline-html-report">
   <div class="card-head">
     <h2>Laporan dashboard offline (HTML mandiri)</h2>
-    <span class="badge" data-status="configured">Siap diunduh</span>
   </div>
-  <p class="source-note">
-    Dihasilkan langsung (<em>on demand</em>) dari data portal milik akun Anda: ringkasan statistik, tabel lamaran, serta ringkasan Materi Interview &amp; Celah Skill bila sudah tersimpan. File HTML memakai CSS inline dan bebas resource eksternal sehingga bisa dibuka offline di browser tanpa server.
-  </p>
   {% if offline_summary %}
   <div class="stat-grid">
     <article class="stat-card">
@@ -50,11 +52,11 @@
       <strong class="stat-value">{{ offline_summary.stats.total_jobs }}</strong>
     </article>
     <article class="stat-card">
-      <span class="stat-label">Materi interview (4.1)</span>
+      <span class="stat-label">Materi interview</span>
       <strong class="stat-value">{{ offline_summary.interview_preps|length }}</strong>
     </article>
     <article class="stat-card">
-      <span class="stat-label">Analisis celah skill (4.2)</span>
+      <span class="stat-label">Analisis celah skill</span>
       <strong class="stat-value">{{ offline_summary.skill_gaps|length }}</strong>
     </article>
   </div>
@@ -64,4 +66,72 @@
     <a class="button button--secondary" href="/report/offline/download" download="laporan-lamaran-offline.html">Unduh HTML Offline</a>
   </div>
 </section>
+
+{% if counts %}
+<section class="section card" id="pipeline-breakdown">
+  <div class="card-head">
+    <h2>Rincian Pipeline &amp; Lamaran</h2>
+  </div>
+
+  <div class="section">
+    <h3>Pipeline</h3>
+    <div class="stat-grid">
+      <article class="stat-card">
+        <span class="stat-label">Baru</span>
+        <strong class="stat-value{% if counts.new == 0 %} stat-value--zero{% endif %}" data-count="new">{{ counts.new }}</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">Dinilai</span>
+        <strong class="stat-value{% if counts.ranked == 0 %} stat-value--zero{% endif %}" data-count="ranked">{{ counts.ranked }}</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">Difavoritkan</span>
+        <strong class="stat-value{% if counts.shortlisted == 0 %} stat-value--zero{% endif %}" data-count="shortlisted">{{ counts.shortlisted }}</strong>
+      </article>
+    </div>
+  </div>
+
+  <div class="section">
+    <h3>Lamaran</h3>
+    <div class="stat-grid">
+      <article class="stat-card">
+        <span class="stat-label">Draf</span>
+        <strong class="stat-value{% if counts.drafted == 0 %} stat-value--zero{% endif %}" data-count="drafted">{{ counts.drafted }}</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">Disetujui</span>
+        <strong class="stat-value{% if counts.approved == 0 %} stat-value--zero{% endif %}" data-count="approved">{{ counts.approved }}</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">Dilamar</span>
+        <strong class="stat-value{% if counts.applied == 0 %} stat-value--zero{% endif %}" data-count="applied">{{ counts.applied }}</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">Dilewati</span>
+        <strong class="stat-value{% if counts.skipped == 0 %} stat-value--zero{% endif %}" data-count="skipped">{{ counts.skipped }}</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">Wawancara</span>
+        <strong class="stat-value{% if counts.interview == 0 %} stat-value--zero{% endif %}" data-count="interview">{{ counts.interview }}</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">Tawaran</span>
+        <strong class="stat-value{% if counts.offer == 0 %} stat-value--zero{% endif %}" data-count="offer">{{ counts.offer }}</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">Diterima</span>
+        <strong class="stat-value{% if counts.hired == 0 %} stat-value--zero{% endif %}" data-count="hired">{{ counts.hired }}</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">Ditolak</span>
+        <strong class="stat-value{% if counts.rejected == 0 %} stat-value--zero{% endif %}" data-count="rejected">{{ counts.rejected }}</strong>
+      </article>
+      <article class="stat-card">
+        <span class="stat-label">Tanpa jawaban</span>
+        <strong class="stat-value{% if counts.no_response == 0 %} stat-value--zero{% endif %}" data-count="no_response">{{ counts.no_response }}</strong>
+      </article>
+    </div>
+  </div>
+</section>
+{% endif %}
 {% endblock %}

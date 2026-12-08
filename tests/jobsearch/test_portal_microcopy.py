@@ -32,7 +32,7 @@ class MicrocopyStaticAuditTest(unittest.TestCase):
         templates = sorted(
             p.name for p in (REPO_ROOT / "portal" / "templates").glob("*.html")
         )
-        self.assertEqual(len(templates), 30)
+        self.assertEqual(len(templates), 31)
 
         guide_path = REPO_ROOT / "portal" / "MICROCOPY.md"
         self.assertTrue(guide_path.is_file())
@@ -54,13 +54,28 @@ class MicrocopyStaticAuditTest(unittest.TestCase):
     def test_all_required_form_fields_have_wajib_flag(self):
         for path in sorted((REPO_ROOT / "portal" / "templates").glob("*.html")):
             text = path.read_text(encoding="utf-8")
+            self.assertNotIn(
+                '<span class="field-flag">wajib</span>',
+                text,
+                f"Old text wajib flag remains in {path.name}",
+            )
+            self.assertNotIn(
+                ' <span class="field-flag"',
+                text,
+                f"Unexpected space before field-flag in {path.name}",
+            )
+            self.assertNotIn(
+                "(opsional",
+                text.lower(),
+                f"Unexpected (opsional) marker remains in {path.name}",
+            )
             for match in re.finditer(r'<div class="field[^"]*">(.*?)</div>', text, re.S):
                 block = match.group(1)
                 if " required" in block:
                     self.assertIn(
-                        '<span class="field-flag">wajib</span>',
+                        '<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span>',
                         block,
-                        f"Missing wajib flag in {path.name}: {block}",
+                        f"Missing required asterisk flag in {path.name}: {block}",
                     )
 
     def test_css_typography_hierarchy_exists(self):
@@ -70,6 +85,8 @@ class MicrocopyStaticAuditTest(unittest.TestCase):
         self.assertIn(".card-head h2", css)
         self.assertIn(".card-head h3", css)
         self.assertIn(".field-help", css)
+        self.assertIn("--field-border", css)
+        self.assertIn("1.5px solid var(--field-border)", css)
 
     def test_brand_is_lamarin_ai_and_no_job_search_in_templates_or_emails(self):
         for path in sorted((REPO_ROOT / "portal" / "templates").glob("*.html")):
@@ -92,10 +109,71 @@ class MicrocopyStaticAuditTest(unittest.TestCase):
             self.assertNotIn("<footer", text.lower(), f"Unexpected <footer> in {path.name}")
             self.assertNotIn("</footer>", text.lower(), f"Unexpected </footer> in {path.name}")
             self.assertNotIn("footer-links", text, f"Unexpected footer-links in {path.name}")
+            self.assertNotIn("brand-corner", text, f"Unexpected brand-corner in {path.name}")
 
         css = (REPO_ROOT / "portal" / "static" / "style.css").read_text(encoding="utf-8")
         self.assertNotIn(".footer", css)
-        self.assertIn(".brand-corner", css)
+        self.assertNotIn(".brand-corner", css)
+
+        offline_text = (REPO_ROOT / "portal" / "offline_report.py").read_text(encoding="utf-8")
+        self.assertNotIn("<footer", offline_text.lower())
+        self.assertNotIn("</footer>", offline_text.lower())
+
+    def test_no_badge_elements_or_css_in_portal(self):
+        for path in sorted((REPO_ROOT / "portal" / "templates").glob("*.html")):
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn('class="badge"', text, f"Unexpected badge class in {path.name}")
+            self.assertNotIn("data-status=", text, f"Unexpected data-status in {path.name}")
+
+        offline_text = (REPO_ROOT / "portal" / "offline_report.py").read_text(encoding="utf-8")
+        self.assertNotIn('class="badge"', offline_text)
+        self.assertNotIn('class=\\"badge\\"', offline_text)
+        self.assertNotIn(".badge", offline_text)
+
+        css = (REPO_ROOT / "portal" / "static" / "style.css").read_text(encoding="utf-8")
+        self.assertNotIn(".badge", css)
+
+    def test_spacing_symmetry_and_table_proportion_rules_and_guides(self):
+        guide = (REPO_ROOT / "portal" / "MICROCOPY.md").read_text(encoding="utf-8")
+        self.assertIn("Tata Letak, Spasi, dan Proporsi Komponen", guide)
+        agents_md = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("portal/MICROCOPY.md", agents_md)
+
+        css = (REPO_ROOT / "portal" / "static" / "style.css").read_text(encoding="utf-8")
+        for selector in (
+            "--space-section",
+            ".form-row--inline",
+            "table.table--compact",
+            "table.table--wide",
+            ".col-fit",
+            ".col-meta",
+            ".col-status",
+            ".col-prose",
+            ".col-actions",
+            ".table-subnote",
+            ".card--plan",
+        ):
+            self.assertIn(selector, css)
+
+        for name in (
+            "portals.html",
+            "templates.html",
+            "salary.html",
+            "verify.html",
+            "outcome.html",
+            "apply.html",
+            "interview.html",
+            "skill_gaps.html",
+        ):
+            tpl = (REPO_ROOT / "portal" / "templates" / name).read_text(encoding="utf-8")
+            self.assertIn('<section class="section card">', tpl, name)
+            self.assertNotRegex(tpl, r'<div class="field[^"]*form-actions', name)
+
+        portals_tpl = (REPO_ROOT / "portal" / "templates" / "portals.html").read_text(encoding="utf-8")
+        self.assertIn('class="form-row--inline"', portals_tpl)
+        self.assertIn('class="table--compact"', portals_tpl)
+        self.assertIn('class="col-status"', portals_tpl)
+        self.assertIn('class="col-prose"', portals_tpl)
 
 
 @unittest.skipUnless(
@@ -132,7 +210,9 @@ class PortalMicrocopyRenderTest(unittest.TestCase):
 
         self.assertIn("Antrean persetujuan", self.client.get("/dashboard").text)
         self.assertIn("Lowongan ditemukan", self.client.get("/scrape").text)
-        self.assertIn("Belum ada lowongan yang dinilai. Buka aksi cepat lalu pilih Nilai lowongan untuk mulai.", self.client.get("/rank").text)
+        rank_html = self.client.get("/rank").text
+        self.assertIn("Belum ada lowongan yang dinilai.", rank_html)
+        self.assertNotIn("Buka aksi cepat lalu pilih", rank_html)
         self.assertIn("URL lowongan", self.client.get("/apply").text)
         self.assertIn("URL halaman portal", self.client.get("/portals").text)
         self.assertIn("Laporan dashboard offline (HTML mandiri)", self.client.get("/report").text)
@@ -158,9 +238,9 @@ class PortalMicrocopyRenderTest(unittest.TestCase):
             self.assertNotIn("Job Search", res.text, path)
             self.assertNotIn("<footer", res.text.lower(), path)
             if path != "/halaman-tidak-ada":
-                self.assertIn('<p class="brand-corner">lamarin.ai</p>', res.text, path)
+                self.assertNotIn("brand-corner", res.text, path)
                 self.assertIn('href="/"', res.text, path)
-                if path == "/login":
+                if path in ("/login", "/register"):
                     self.assertNotIn("topbar-public-nav", res.text, path)
                     self.assertNotIn('href="/pricing"', res.text, path)
                 else:
@@ -183,7 +263,7 @@ class PortalMicrocopyRenderTest(unittest.TestCase):
             self.assertIn("lamarin.ai", html, path)
             self.assertNotIn("Job Search", html, path)
             self.assertNotIn("<footer", html.lower(), path)
-            self.assertIn('<p class="brand-corner">lamarin.ai</p>', html, path)
+            self.assertNotIn("brand-corner", html, path)
             # Primary authenticated navigation preserves Dashboard, Pricing, Paket & Kuota
             self.assertIn('href="/dashboard"', html, path)
             self.assertIn('href="/pricing"', html, path)

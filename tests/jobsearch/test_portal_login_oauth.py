@@ -51,7 +51,7 @@ class PortalLoginRedesignAndOAuthTest(unittest.TestCase):
             start_scheduler=False,
         )
 
-    def test_login_hides_social_buttons_when_oauth_env_unset(self):
+    def test_login_shows_disabled_social_buttons_when_oauth_env_unset(self):
         clean_env = {
             k: v
             for k, v in os.environ.items()
@@ -63,16 +63,20 @@ class PortalLoginRedesignAndOAuthTest(unittest.TestCase):
                 res = client.get("/login")
                 self.assertEqual(res.status_code, 200)
                 html = res.text
+                self.assertIn("Google", html)
+                self.assertIn("GitHub", html)
+                self.assertIn("OR WITH EMAIL", html)
+                self.assertIn("is-unconfigured", html)
+                self.assertIn('aria-disabled="true"', html)
                 self.assertNotIn('href="/auth/google"', html)
                 self.assertNotIn('href="/auth/github"', html)
-                self.assertNotIn("atau dengan email", html)
-                self.assertIn("auth-card--login", html)
-                self.assertIn("field--floating", html)
+                self.assertIn("auth-card--stitch", html)
+                self.assertIn("auth-input", html)
                 self.assertIn("data-password-toggle", html)
                 self.assertIn('name="remember_me"', html)
                 self.assertIn("button--full", html)
-                self.assertIn('href="/register">Buat akun</a>', html)
-                self.assertIn("tersimpan di server sendiri", html.lower())
+                self.assertIn('href="/register">Create an account</a>', html)
+                self.assertIn("your own server", html.lower())
                 # Unconfigured OAuth routes reject cleanly.
                 self.assertEqual(client.get("/auth/google", follow_redirects=False).status_code, 404)
                 self.assertEqual(client.get("/auth/github", follow_redirects=False).status_code, 404)
@@ -90,33 +94,39 @@ class PortalLoginRedesignAndOAuthTest(unittest.TestCase):
                 res = client.get("/login")
                 self.assertEqual(res.status_code, 200)
                 html = res.text
-                self.assertIn("auth-card--login", html)
+                self.assertIn("auth-card--stitch", html)
+                self.assertIn("auth-logo-box", html)
+                self.assertIn("brand-mark", html)
                 self.assertIn("auth-social", html)
                 self.assertIn('href="/auth/google"', html)
                 self.assertIn('href="/auth/github"', html)
-                self.assertIn("atau dengan email", html)
-                self.assertIn("field--floating", html)
+                self.assertIn("OR WITH EMAIL", html)
+                self.assertIn("auth-input", html)
                 self.assertIn("data-password-toggle", html)
                 self.assertIn('name="remember_me"', html)
-                self.assertIn('class="button button--full"', html)
-                self.assertIn('href="/register">Buat akun</a>', html)
-                self.assertIn('href="/forgot-password">Lupa kata sandi?</a>', html)
+                self.assertIn("button--full button--stitch", html)
+                self.assertIn("Sign in", html)
+                self.assertIn('href="/register">Create an account</a>', html)
+                self.assertIn('href="/forgot-password">Forgot password?</a>', html)
                 self.assertIn('href="/terms">Terms</a>', html)
                 self.assertIn("auth-reassurance", html)
-                # Forbidden reference elements: no privacy page link, no Lumen nav.
+                # No external CDN / Agy branding / privacy link / footer tag.
                 lowered = html.lower()
+                self.assertNotIn("to agy", lowered)
+                self.assertNotIn("agy workspace", lowered)
+                self.assertNotIn("agy security", lowered)
+                self.assertNotIn("cdn.tailwindcss.com", lowered)
                 self.assertNotIn("privacy", lowered)
-                self.assertNotIn("start free", lowered)
-                self.assertNotIn("need help", lowered)
+                self.assertNotIn("<footer", lowered)
 
                 css = client.get("/static/style.css").text
                 self.assertIn("--accent: #b4f105;", css)
                 self.assertIn("--accent-hover: #c1f824;", css)
-                self.assertIn("max-width: 27.5rem;", css)
-                self.assertIn(".auth-card--login::before", css)
-                self.assertNotIn("cobalt", css.lower())
-                self.assertNotIn("#2563eb", css.lower())
-                self.assertNotIn("#1d4ed8", css.lower())
+                self.assertIn("max-width: 28rem;", css)
+                self.assertIn(".auth-stitch-bar", css)
+                self.assertIn("#0006af", css.lower())
+                self.assertIn("#fbf8ff", css.lower())
+                self.assertIn("#f4f2ff", css.lower())
 
                 js = client.get("/static/forms.js").text
                 self.assertIn("data-password-toggle", js)
@@ -338,6 +348,77 @@ class PortalLoginRedesignAndOAuthTest(unittest.TestCase):
             self.assertEqual(long_res.status_code, 303)
             long_cookie = long_res.headers.get("set-cookie", "").lower()
             self.assertIn(f"max-age={3 * 86400}", long_cookie)
+
+    def test_local_dev_mode_enables_local_google_and_github_simulator(self):
+        clean_env = {
+            k: v
+            for k, v in os.environ.items()
+            if not any(tag in k for tag in ("GOOGLE_CLIENT", "GITHUB_CLIENT"))
+        }
+        with mock.patch.dict(os.environ, clean_env, clear=True):
+            dev_app = create_app(
+                password=OWNER_PASSWORD,
+                secret=SECRET,
+                root=self.root,
+                dev_mode=True,
+                start_scheduler=False,
+            )
+            with TestClient(dev_app) as client:
+                login_html = client.get("/login").text
+                self.assertIn('href="/auth/google"', login_html)
+                self.assertIn('href="/auth/github"', login_html)
+
+                # Non-local Host header must disable dev simulator even when dev_mode=True.
+                self.assertEqual(
+                    client.get(
+                        "/auth/google",
+                        headers={"host": "example.com"},
+                        follow_redirects=False,
+                    ).status_code,
+                    404,
+                )
+
+                start = client.get("/auth/google", follow_redirects=False)
+                self.assertEqual(start.status_code, 200)
+                self.assertIn("[DEV] Google sign-in", start.text)
+                self.assertIn('action="/auth/google/dev"', start.text)
+
+                import re
+                state_match = re.search(r'name="state" value="([^"]+)"', start.text)
+                self.assertIsNotNone(state_match)
+                state = state_match.group(1)
+
+                # Invalid state is rejected.
+                csrf = csrf_token(client, "/login")
+                bad = post_csrf(
+                    client,
+                    "/auth/google/dev",
+                    csrf,
+                    {"state": "bad-state", "email": "dev.user@example.test"},
+                    follow_redirects=False,
+                )
+                self.assertEqual(bad.status_code, 403)
+
+                # Re-open simulator and complete sign-in.
+                start2 = client.get("/auth/google", follow_redirects=False)
+                state2 = re.search(r'name="state" value="([^"]+)"', start2.text).group(1)
+                csrf2 = csrf_token(client, "/login")
+                ok = post_csrf(
+                    client,
+                    "/auth/google/dev",
+                    csrf2,
+                    {
+                        "state": state2,
+                        "email": "dev.user@example.test",
+                        "name": "Dev User",
+                    },
+                    follow_redirects=False,
+                )
+                self.assertEqual(ok.status_code, 303)
+                self.assertEqual(ok.headers["location"], "/dashboard")
+                me = client.get("/api/me").json()
+                self.assertEqual(me["user"]["email"], "dev.user@example.test")
+                self.assertEqual(me["user"]["name"], "Dev User")
 
 
 if __name__ == "__main__":

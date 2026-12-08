@@ -148,8 +148,10 @@ class PortalTrackingTest(unittest.TestCase):
     def test_salary_page_help_and_missing_data(self):
         page = self.client.get("/salary")
         self.assertEqual(page.status_code, 200)
-        self.assertIn("Cari acuan gaji dari data yang Anda simpan.", page.text)
-        self.assertIn("Kota (opsional)", page.text)
+        self.assertIn("Perusahaan", page.text)
+        self.assertNotIn("Cari acuan gaji dari data yang Anda simpan.", page.text)
+        self.assertIn("Kota", page.text)
+        self.assertNotIn("(opsional)", page.text)
         self.assertNotIn('for="role"', page.text)
 
         response = post_csrf(self.client, "/salary", self.csrf,

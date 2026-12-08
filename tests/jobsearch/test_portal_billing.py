@@ -114,10 +114,12 @@ class PortalBillingQuotaTest(unittest.TestCase):
         self.assertTrue(summary["gateway"]["is_dummy"])
         self.assertEqual(summary["invoices"][0]["action"], "trial_start")
 
-        # Dashboard shows Pro trial quota.
+        # Dashboard omits #quota-summary strip; /billing displays Pro trial quota.
         dash = client.get("/dashboard").text
-        self.assertIn("Paket &amp; Kuota — Pro (Trial 7 hari)", dash)
-        self.assertIn("0/50", dash)
+        self.assertNotIn('id="quota-summary"', dash)
+        billing_trial = client.get("/billing").text
+        self.assertIn("Langganan saat ini: Pro", billing_trial)
+        self.assertIn("0/50", billing_trial)
 
         # Advance clock past 7 days -> automatically drops to Gratis (free).
         future = datetime.now(timezone.utc) + timedelta(days=8)
@@ -128,11 +130,13 @@ class PortalBillingQuotaTest(unittest.TestCase):
         self.assertEqual(expired_summary["quota"]["scrape_interval_hours"], 8)
         self.assertEqual(expired_summary["invoices"][0]["action"], "trial_expired")
 
-        # Dashboard now reflects Gratis quota (0/5) and 8-hour scrape refresh.
+        # Dashboard omits #quota-summary while /billing displays Gratis quota (0/5) and refresh interval.
         dash_after = client.get("/dashboard").text
-        self.assertIn("Paket &amp; Kuota — Gratis", dash_after)
-        self.assertIn("0/5", dash_after)
-        self.assertIn("8 jam", dash_after)
+        self.assertNotIn('id="quota-summary"', dash_after)
+        billing_after = client.get("/billing").text
+        self.assertIn("Langganan saat ini: Gratis", billing_after)
+        self.assertIn("0/5", billing_after)
+        self.assertIn("8 jam", billing_after)
 
     def test_gratis_quota_enforcement_queues_sixth_application_until_upgrade_or_next_month(self):
         client, uid, csrf = self._register_dummy_user("gratis.user@example.test", "Gratis Dummy")
@@ -222,10 +226,12 @@ class PortalBillingQuotaTest(unittest.TestCase):
         _, rows = tracker.load_tracker(t_root)
         self.assertFalse(any(r.get("company") == "Company 6" for r in rows))
 
-        # Dashboard and /apply both display clear quota-exhausted notice.
+        # Dashboard attention list, /billing, and /apply surface quota-exhausted notice cleanly.
         dash = client.get("/dashboard").text
-        self.assertIn("Lamaran: 5/5 dipakai bulan ini", dash)
+        self.assertNotIn('id="quota-summary"', dash)
         self.assertIn("Kuota lamaran paket Gratis bulan ini habis (5/5)", dash)
+        billing_html = client.get("/billing").text
+        self.assertIn("Lamaran: 5/5 dipakai bulan ini", billing_html)
         apply_html = client.get("/apply").text
         self.assertIn("Antrean kuota habis", apply_html)
 

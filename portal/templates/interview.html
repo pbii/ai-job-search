@@ -4,14 +4,17 @@
 {% block page_title %}Interview{% endblock %}
 
 {% block content %}
-<section class="section">
+<section class="section card">
+  <div class="card-head">
+    <h2>Siapkan materi interview</h2>
+  </div>
   {% if message %}<p class="alert alert--success" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   {% if applications %}
   <form class="form" method="post" action="/interview/generate">
     {% include "_csrf.html" %}
     <div class="field field--wide">
-      <label for="application">Lamaran <span class="field-flag">wajib</span></label>
+      <label for="application">Lamaran<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
       <select id="application" name="application" required>
         {% for row in applications %}
         <option value="{{ loop.index0 }}"{% if active_prep and active_prep.prep_key == row.prep_key %} selected{% endif %}>
@@ -19,33 +22,28 @@
         </option>
         {% endfor %}
       </select>
-      <p class="field-help">Pilih lamaran yang sudah di-approve atau sedang diproses untuk disiapkan materinya.</p>
     </div>
     <fieldset>
       <legend>Detail wawancara</legend>
-      <p class="fieldset-copy">Semua detail di bawah opsional. Isi jika sudah tersedia.</p>
       <div class="field-grid">
         <div class="field">
-          <label for="stage">Tahap wawancara (opsional)</label>
+          <label for="stage">Tahap wawancara</label>
           <input id="stage" name="stage" placeholder="phone screen / technical / final">
-          <p class="field-help">Contoh: phone screen, technical, final.</p>
         </div>
         <div class="field">
-          <label for="date">Tanggal wawancara (opsional)</label>
+          <label for="date">Tanggal wawancara</label>
           <input id="date" name="date" type="date">
         </div>
         <div class="field">
-          <label for="format">Format wawancara (opsional)</label>
+          <label for="format">Format wawancara</label>
           <input id="format" name="format" placeholder="video / onsite / telepon">
-          <p class="field-help">Contoh: video, onsite, telepon.</p>
         </div>
         <div class="field">
-          <label for="interviewers">Pewawancara (opsional)</label>
-          <input id="interviewers" name="interviewers" placeholder="nama dan jabatan">
-          <p class="field-help">Nama dan jabatan; pisahkan dengan koma.</p>
+          <label for="interviewers">Pewawancara</label>
+          <input id="interviewers" name="interviewers" placeholder="nama dan jabatan (pisahkan dengan koma)">
         </div>
         <div class="field field--wide">
-          <label for="posting_text">Deskripsi lowongan tambahan (opsional)</label>
+          <label for="posting_text">Deskripsi lowongan tambahan</label>
           <textarea class="textarea--compact" id="posting_text" name="posting_text" rows="4" placeholder="Tempel deskripsi lowongan bila belum tersimpan di arsip agar pertanyaan &amp; riset perusahaan lebih spesifik."></textarea>
         </div>
       </div>
@@ -56,7 +54,7 @@
     </div>
   </form>
   {% else %}
-  <p class="empty">Belum ada lamaran yang di-approve atau diproses. Setujui draf di Apply atau catat lamaran terlebih dahulu.</p>
+  <p class="empty">Belum ada lamaran untuk dipersiapkan.</p>
   {% endif %}
 </section>
 
@@ -74,9 +72,6 @@
         <span class="card-meta">Tahap: {{ item.stage or 'general' }} · Diperbarui: {{ item.updated_at[:10] }}</span>
       </div>
       <div class="attention-item-actions">
-        {% if active_prep and active_prep.prep_key == item.prep_key %}
-        <span class="badge" data-status="active">Dibuka</span>
-        {% endif %}
         <a href="/interview?prep={{ item.prep_key|urlencode }}">Buka materi</a>
       </div>
     </li>
@@ -138,7 +133,7 @@
       {% endfor %}
     </ul>
 
-    <h4>Pertanyaan Sulit (Skill 07)</h4>
+    <h4>Pertanyaan Sulit</h4>
     <ul>
       {% for q in active_prep.questions.tough %}
       <li>
@@ -158,9 +153,9 @@
         <div class="review-head">
           <h4>{{ story.number }}. {{ story.title }}</h4>
           {% if story.is_gap %}
-          <span class="badge" data-status="rejected">Celah kompetensi</span>
+          <span class="card-meta">Celah kompetensi</span>
           {% else %}
-          <span class="badge" data-status="approved">Dari profil nyata</span>
+          <span class="card-meta">Dari profil nyata</span>
           {% endif %}
         </div>
         <p><strong>S:</strong> {{ story.situation }}</p>
@@ -187,7 +182,7 @@
 <section class="section card" id="latihan-jawab">
   <div class="card-head">
     <h2>Latihan Jawab per Pertanyaan</h2>
-    <span class="card-meta">{{ practice_questions|length }} pertanyaan dari materi 4.1a</span>
+    <span class="card-meta">{{ practice_questions|length }} pertanyaan</span>
   </div>
   {% if practice_questions %}
   <div class="filter-links" aria-label="Pilih pertanyaan latihan">
@@ -211,7 +206,7 @@
       <input type="hidden" name="prep_key" value="{{ active_prep.prep_key }}">
       <input type="hidden" name="question_id" value="{{ selected_question.question_id }}">
       <div class="field field--wide">
-        <label for="answer_text">Jawaban Anda (teks, target bicara 1–2 menit) <span class="field-flag">wajib</span></label>
+        <label for="answer_text">Jawaban Anda (teks, target bicara 1–2 menit)<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
         <textarea class="textarea--compact" id="answer_text" name="answer_text" rows="5" required placeholder="Tulis jawaban STAR Anda (Situation, Task, Action, Result)..."></textarea>
       </div>
       <div class="form-actions">
@@ -233,7 +228,7 @@
           </div>
           <div class="attention-item-actions">
             {% if att.is_best %}
-            <span class="badge" data-status="approved">Jawaban terbaik</span>
+            <span class="card-meta">Jawaban terbaik</span>
             {% else %}
             <form class="table-action-form" method="post" action="/interview/practice/{{ att.id }}/best">
               {% include "_csrf.html" %}
@@ -262,7 +257,7 @@
       {% endfor %}
     </div>
     {% else %}
-    <p class="empty">Belum ada percobaan latihan untuk pertanyaan ini. Tulis jawaban Anda di atas untuk mendapatkan umpan balik.</p>
+    <p class="empty">Belum ada percobaan latihan.</p>
     {% endif %}
   </div>
   {% endif %}
@@ -273,13 +268,13 @@
   <div class="card-head">
     <h2>Mode Mock Interview (Teks, Tanpa Timer)</h2>
     {% if active_mock %}
-    <span class="badge" data-status="{% if active_mock.status == 'completed' %}done{% else %}running{% endif %}">{{ active_mock.status }}</span>
+    <span class="card-meta">Status: {{ active_mock.status }}</span>
     {% endif %}
   </div>
   <form class="form" method="post" action="/interview/mock/start">
     {% include "_csrf.html" %}
     <input type="hidden" name="prep_key" value="{{ active_prep.prep_key }}">
-    <div class="field-grid">
+    <div class="form-row--inline">
       <div class="field">
         <label for="order_mode">Urutan pertanyaan</label>
         <select id="order_mode" name="order_mode">
@@ -287,7 +282,7 @@
           <option value="random">Acak</option>
         </select>
       </div>
-      <div class="field form-actions">
+      <div class="form-actions">
         <button class="button button--secondary" type="submit" data-busy-label="Memulai…">Mulai Sesi Mock Baru</button>
       </div>
     </div>
@@ -303,7 +298,7 @@
         <form class="form" method="post" action="/interview/mock/{{ active_mock.id }}/answer">
           {% include "_csrf.html" %}
           <div class="field field--wide">
-            <label for="mock_answer_text">Jawaban mock Anda <span class="field-flag">wajib</span></label>
+            <label for="mock_answer_text">Jawaban mock Anda<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
             <textarea class="textarea--compact" id="mock_answer_text" name="answer_text" rows="5" required placeholder="Tulis jawaban Anda untuk pertanyaan ini..."></textarea>
           </div>
           <div class="form-actions">
@@ -332,10 +327,10 @@
           </article>
         </div>
         {% if active_mock.summary.strongest %}
-        <p class="section-copy"><strong>Jawaban terkuat:</strong> {{ active_mock.summary.strongest.question }} (Skor {{ active_mock.summary.strongest.overall_score }}/100)</p>
+        <p><strong>Jawaban terkuat:</strong> {{ active_mock.summary.strongest.question }} (Skor {{ active_mock.summary.strongest.overall_score }}/100)</p>
         {% endif %}
         {% if active_mock.summary.weakest %}
-        <p class="section-copy"><strong>Perlu latihan lagi:</strong> {{ active_mock.summary.weakest.question }} (Skor {{ active_mock.summary.weakest.overall_score }}/100 — lemah di {{ active_mock.summary.weakest.weakest_aspect_label }})</p>
+        <p><strong>Perlu latihan lagi:</strong> {{ active_mock.summary.weakest.question }} (Skor {{ active_mock.summary.weakest.overall_score }}/100 — lemah di {{ active_mock.summary.weakest.weakest_aspect_label }})</p>
         {% endif %}
       </div>
     {% endif %}
@@ -346,7 +341,7 @@
 {% include "_job.html" %}
 
 {% if job and job.status == 'done' and job.result %}
-<section class="card card--result">
+<section class="section card card--result">
   <h2>Paket persiapan</h2>
   {% if job.result.prep_file %}
   <p><a href="/download?path={{ job.result.prep_file|urlencode }}">Unduh paket persiapan</a></p>
@@ -354,7 +349,7 @@
   {% if job.result.prep_text %}
   <pre class="code-block">{{ job.result.prep_text }}</pre>
   {% else %}
-  <p class="empty">Paket persiapan belum tersedia. Pilih lamaran lalu susun materi terlebih dahulu.</p>
+  <p class="empty">Paket persiapan belum tersedia.</p>
   {% endif %}
 </section>
 {% endif %}

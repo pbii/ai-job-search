@@ -4,29 +4,28 @@
 {% block page_title %}Apply{% endblock %}
 
 {% block content %}
-<section class="section">
-  <p class="alert alert--info">Lamaran dikirim manual oleh Anda. Portal ini tidak memiliki tombol kirim otomatis dan tidak mengirim email atau aplikasi apa pun.</p>
-  {% if billing %}
-  <p class="alert {% if billing.quota.quota_exhausted %}alert--error{% else %}alert--info{% endif %}" role="status">
+<section class="section card">
+  <div class="card-head">
+    <h2>Siapkan lamaran baru</h2>
+  </div>
+  {% if billing and billing.quota.quota_exhausted %}
+  <p class="alert alert--error" role="status">
     <strong>{{ billing.plan.name }}:</strong> {{ billing.quota.display_label }} (sisa {{ billing.quota.applications_remaining }}).
-    {% if billing.quota.quota_exhausted %}
-      Kuota habis — lamaran baru masuk antrean menunggu upgrade ke Pro atau awal bulan berikutnya. <a href="/billing">Kelola paket</a>
-    {% else %}
-      <a href="/billing">Detail kuota</a>
-    {% endif %}
+    Kuota habis — lamaran baru masuk antrean menunggu upgrade ke Pro atau awal bulan berikutnya. <a href="/billing">Kelola paket</a>
   </p>
   {% endif %}
   {% if message %}<p class="alert alert--success" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/apply">
     {% include "_csrf.html" %}
-    <div class="field field--wide">
-      <label for="url">URL lowongan <span class="field-flag">wajib</span></label>
-      <input id="url" name="url" type="url" value="{{ url }}" placeholder="https://..." required aria-describedby="url-help">
-      <p class="field-help" id="url-help">Tempel URL halaman lowongan atau mulai langsung dari halaman Rank.</p>
-    </div>
-    <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Menyiapkan lamaran…">Siapkan lamaran</button>
+    <div class="form-row--inline">
+      <div class="field">
+        <label for="url">URL lowongan<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
+        <input id="url" name="url" type="url" value="{{ url }}" placeholder="https://..." required>
+      </div>
+      <div class="form-actions">
+        <button class="button" type="submit" data-busy-label="Menyiapkan lamaran…">Siapkan lamaran</button>
+      </div>
     </div>
   </form>
 </section>
@@ -34,11 +33,11 @@
 {% include "_job.html" %}
 
 {% if job and job.status == 'done' and job.result %}
-<section class="card card--result">
+<section class="section card card--result">
   <div class="card-head">
     <h2>Hasil penyiapan lamaran</h2>
     {% if job.result.approval_status %}
-    <span class="badge" data-status="{{ job.result.approval_status }}">{{ job.result.approval_status }}</span>
+    <span class="card-meta">Status: {{ job.result.approval_status }}</span>
     {% endif %}
   </div>
   {% if job.result.decision == 'applied' %}
@@ -88,7 +87,7 @@
             {% if item.url and item.url.startswith(('http://', 'https://')) %} · <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">Buka lowongan</a>{% endif %}
           </p>
         </div>
-        <span class="badge" data-status="{{ item.status }}">{{ item.status }}</span>
+        <span class="card-meta">Status: {{ item.status }}</span>
       </div>
 
       <h4 class="review-subhead">Keputusan tailoring</h4>
@@ -99,7 +98,7 @@
         {% endfor %}
       </ul>
       {% else %}
-      <p class="card-meta">Ringkasan keputusan tailoring belum tersedia untuk draf ini.</p>
+      <p class="empty">Belum ada keputusan tailoring.</p>
       {% endif %}
 
       {% if item.queued_for_quota %}
@@ -143,12 +142,14 @@
       {% if item.status == 'drafted' %}
       <form class="form" method="post" action="/apply/{{ item.id }}/revise">
         {% include "_csrf.html" %}
-        <div class="field field--wide">
-          <label for="notes-{{ item.id }}">Catatan perubahan (opsional)</label>
-          <input id="notes-{{ item.id }}" name="notes" type="text" placeholder="Contoh: tekankan pengalaman Python atau rapikan ringkasan pembuka">
-        </div>
-        <div class="form-actions">
-          <button class="button button--secondary" type="submit" data-busy-label="Meminta perubahan…">Minta perubahan</button>
+        <div class="form-row--inline">
+          <div class="field">
+            <label for="notes-{{ item.id }}">Catatan perubahan</label>
+            <input id="notes-{{ item.id }}" name="notes" type="text" placeholder="Contoh: tekankan pengalaman Python atau rapikan ringkasan pembuka">
+          </div>
+          <div class="form-actions">
+            <button class="button button--secondary" type="submit" data-busy-label="Meminta perubahan…">Minta perubahan</button>
+          </div>
         </div>
       </form>
       <div class="actions actions--end">
@@ -162,15 +163,16 @@
         </form>
       </div>
       {% elif item.status == 'approved' %}
-      <p class="alert alert--success">Draf sudah disetujui. Kirim lamaran secara manual lewat situs atau email perusahaan, lalu tandai terkirim di bawah.</p>
       <form class="form" method="post" action="/apply/{{ item.id }}/revise">
         {% include "_csrf.html" %}
-        <div class="field field--wide">
-          <label for="notes-{{ item.id }}">Catatan perubahan (opsional)</label>
-          <input id="notes-{{ item.id }}" name="notes" type="text" placeholder="Contoh: perbaiki penekanan pengalaman sebelum dikirim">
-        </div>
-        <div class="form-actions">
-          <button class="button button--secondary" type="submit" data-busy-label="Meminta perubahan…">Minta perubahan</button>
+        <div class="form-row--inline">
+          <div class="field">
+            <label for="notes-{{ item.id }}">Catatan perubahan</label>
+            <input id="notes-{{ item.id }}" name="notes" type="text" placeholder="Contoh: perbaiki penekanan pengalaman sebelum dikirim">
+          </div>
+          <div class="form-actions">
+            <button class="button button--secondary" type="submit" data-busy-label="Meminta perubahan…">Minta perubahan</button>
+          </div>
         </div>
       </form>
       <div class="actions actions--end">
@@ -184,7 +186,7 @@
         </form>
       </div>
       {% elif item.status == 'applied' %}
-      <p class="alert alert--info">Lamaran telah ditandai terkirim manual{% if item.applied_at %} ({{ item.applied_at[:10] }}){% endif %}.</p>
+      <p class="card-meta">Terkirim{% if item.applied_at %} ({{ item.applied_at[:10] }}){% endif %}.</p>
       {% elif item.status == 'skipped' %}
       <p class="card-meta">Lamaran ini dilewati{% if item.skipped_at %} ({{ item.skipped_at[:10] }}){% endif %}.</p>
       {% if item.url and item.url.startswith(('http://', 'https://')) %}
@@ -201,7 +203,7 @@
     {% endfor %}
   </div>
   {% else %}
-  <p class="empty">Belum ada draf lamaran untuk ditinjau. Tempel URL lowongan di atas untuk menyiapkan lamaran.</p>
+  <p class="empty">Belum ada draf lamaran.</p>
   {% endif %}
 </section>
 {% endblock %}

@@ -62,7 +62,7 @@ class PortalTermsPageTest(unittest.TestCase):
         login_html = self.client.get("/login").text
         self.assertIn("auth-reassurance", login_html)
         reassurance_match = re.search(
-            r'<p class="auth-reassurance">(.*?)</p>', login_html, re.S
+            r'<p class="auth-reassurance[^"]*">(.*?)</p>', login_html, re.S
         )
         self.assertIsNotNone(reassurance_match)
         self.assertIn('href="/terms"', reassurance_match.group(1))

@@ -1,38 +1,70 @@
 {% extends "base.html" %}
 
-{% block title %}Daftar — lamarin.ai{% endblock %}
+{% block title %}Create an account — lamarin.ai{% endblock %}
+
+{% block public_nav %}{% endblock %}
 
 {% block content %}
-<section class="auth-card">
-  <p class="eyebrow">Portal multi-user</p>
-  <h1>Buat akun</h1>
-  <p class="section-copy">Akun baru mulai dengan profil dan kriteria pencarian kosong. Anda mengatur kriteria pencarian Anda sendiri setelah masuk.</p>
-  {% if selected_plan == 'pro' %}
-  <p class="alert alert--info">Anda memilih paket Pro: akun baru otomatis memulai trial Pro {{ trial_days|default(7) }} hari gratis tanpa kartu kredit.</p>
-  {% endif %}
-  {% if error %}
-  <p class="alert alert--error" role="alert">{{ error }}</p>
-  {% endif %}
-  <form class="form" method="post" action="/register">
-    {% include "_csrf.html" %}
-    <div class="field field--wide">
-      <label for="name">Nama lengkap</label>
-      <input id="name" name="name" type="text" autocomplete="name" value="{{ name or '' }}" placeholder="Nama Anda">
+<div class="auth-stage auth-stage--stitch">
+  <div class="auth-backdrop auth-backdrop--stitch" aria-hidden="true"></div>
+  <div class="auth-shell">
+    <article class="auth-card auth-card--login auth-card--stitch">
+      <div class="auth-stitch-bar" aria-hidden="true"></div>
+
+      <div class="auth-card-body">
+        <header class="auth-head auth-head--stitch">
+          <div class="auth-logo-box" aria-hidden="true">
+            <span class="brand-mark auth-brand-mark"></span>
+          </div>
+          <h1>Create an account</h1>
+          <p class="auth-subtitle">Start your lamarin.ai workspace.</p>
+        </header>
+
+        {% if selected_plan == 'pro' %}
+        <p class="alert alert--info" role="status">Includes a {{ trial_days|default(7) }}-day free Pro trial with no credit card required.</p>
+        {% endif %}
+
+        {% if error %}
+        <p class="alert alert--error" role="alert">{{ error }}</p>
+        {% endif %}
+
+        <form class="form auth-form--stitch" method="post" action="/register">
+          {% include "_csrf.html" %}
+          <div class="field field--wide">
+            <label class="sr-only" for="name">Full name</label>
+            <input class="auth-input" id="name" name="name" type="text" autocomplete="name" value="{{ name or '' }}" placeholder="Full name (optional)">
+          </div>
+          <div class="field field--wide">
+            <label class="sr-only" for="email">Email address<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
+            <input class="auth-input" id="email" name="email" type="email" autocomplete="email" value="{{ email or '' }}" placeholder="Email address" required autofocus>
+          </div>
+          <div class="field field--wide field--password">
+            <label class="sr-only" for="password">Password<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
+            <input class="auth-input auth-input--password" id="password" name="password" type="password" autocomplete="new-password" minlength="8" placeholder="Password (min. 8 characters)" required>
+            <button class="password-toggle password-toggle--stitch" type="button" data-password-toggle data-show-label="Show password" data-hide-label="Hide password" aria-controls="password" aria-pressed="false" aria-label="Show password">
+              <svg class="icon-eye-show" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="icon-eye-hide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
+            </button>
+          </div>
+          <div class="form-actions">
+            <button class="button button--full button--stitch" type="submit" data-busy-label="Creating account…">
+              <span class="btn-label">Create account</span>
+              <svg class="btn-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </button>
+          </div>
+        </form>
+      </div>
+    </article>
+
+    <div class="auth-below auth-below--stitch">
+      <p class="auth-register-link">
+        Already have an account? <a href="/login">Sign in</a>
+      </p>
+      <p class="auth-reassurance auth-reassurance--stitch">
+        <svg class="reassurance-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+        <span>Protected by lamarin.ai security. Data stays on your own server. By continuing you agree to our <a href="/terms">Terms</a>.</span>
+      </p>
     </div>
-    <div class="field field--wide">
-      <label for="email">Email <span class="field-flag">wajib</span></label>
-      <input id="email" name="email" type="email" autocomplete="email" value="{{ email or '' }}" required autofocus>
-    </div>
-    <div class="field field--wide">
-      <label for="password">Kata sandi <span class="field-flag">wajib</span></label>
-      <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required>
-      <p class="field-help">Minimal 8 karakter. Disimpan sebagai hash scrypt, bukan plaintext.</p>
-    </div>
-    <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Mendaftar…">Daftar</button>
-    </div>
-  </form>
-  <p class="source-note">Sudah punya akun? <a href="/login">Masuk di sini</a></p>
-  <p class="source-note">Dengan melanjutkan, Anda menyetujui <a href="/terms">Terms</a> kami.</p>
-</section>
+  </div>
+</div>
 {% endblock %}

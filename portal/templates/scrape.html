@@ -28,7 +28,6 @@
 <section class="section card" id="scheduler">
   <div class="card-head">
     <h2>Penjadwal otomatis</h2>
-    <span class="badge" data-status="{{ scheduler.badge_status }}">{{ scheduler.badge_label }}</span>
   </div>
   {% if message %}
     <p class="alert alert--info" role="status">{{ message }}</p>
@@ -52,17 +51,17 @@
     </div>
   </dl>
   <div class="actions actions--end">
-    <form method="post" action="/scrape/scheduler/run">
+    <form class="table-action-form" method="post" action="/scrape/scheduler/run">
       {% include "_csrf.html" %}
       <button class="button" type="submit" data-busy-label="Menjalankan…">Jalankan sekarang</button>
     </form>
     {% if scheduler.enabled %}
-    <form method="post" action="/scrape/scheduler/stop">
+    <form class="table-action-form" method="post" action="/scrape/scheduler/stop">
       {% include "_csrf.html" %}
       <button class="button button--danger" type="submit" data-busy-label="Menghentikan…">Hentikan</button>
     </form>
     {% else %}
-    <form method="post" action="/scrape/scheduler/start">
+    <form class="table-action-form" method="post" action="/scrape/scheduler/start">
       {% include "_csrf.html" %}
       <button class="button button--secondary" type="submit" data-busy-label="Mengaktifkan…">Aktifkan</button>
     </form>
@@ -77,12 +76,7 @@
   </div>
   <p>
     Sumber aktif:
-    {% for item in adapters if item.allowed_for_plan and item.enabled %}
-      <span class="badge" data-status="approved">{{ item.name }}</span>
-    {% endfor %}
-    {% for item in adapters if not item.allowed_for_plan %}
-      <span class="badge" data-status="skipped">{{ item.name }} (Pro)</span>
-    {% endfor %}
+    {% for item in adapters if item.allowed_for_plan and item.enabled %}{{ item.name }}{% if not loop.last %}, {% endif %}{% endfor %}{% for item in adapters if not item.allowed_for_plan %}{% if loop.first %} · Terkunci (Pro): {% else %}, {% endif %}{{ item.name }} (Pro){% endfor %}
   </p>
   <form class="form" method="post" action="/scrape/adapters">
     {% include "_csrf.html" %}
@@ -100,23 +94,31 @@
   {% if rows %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Portal</th><th>Posisi</th><th>Perusahaan</th><th>Kecocokan</th><th>Status</th></tr></thead>
+      <thead>
+        <tr>
+          <th class="col-meta">Portal</th>
+          <th class="col-prose">Posisi</th>
+          <th class="col-meta">Perusahaan</th>
+          <th class="col-fit">Kecocokan</th>
+          <th class="col-status">Status</th>
+        </tr>
+      </thead>
       <tbody>
       {% for row in rows %}
         <tr>
-          <td>
+          <td class="col-meta">
             {{ row.portal }}
             {% if row.also_found_on %}
-              <div><small>+{{ row.also_found_on|length }} sumber lain</small></div>
+              <div class="table-subnote">+{{ row.also_found_on|length }} sumber lain</div>
             {% endif %}
           </td>
-          <td>{{ row.title }}</td>
-          <td>{{ row.company }}</td>
-          <td><span class="badge" data-status="{{ row.fit }}">{{ row.fit }}</span></td>
-          <td>
-            <span class="badge" data-status="{{ row.status }}">{{ row.status }}</span>
+          <td class="col-prose">{{ row.title }}</td>
+          <td class="col-meta">{{ row.company }}</td>
+          <td class="col-fit">{{ row.fit }}</td>
+          <td class="col-status">
+            {{ row.status }}
             {% if row.manual_reason %}
-              <div><small>{{ row.manual_reason }}</small></div>
+              <div class="table-subnote">{{ row.manual_reason }}</div>
             {% endif %}
           </td>
         </tr>
@@ -125,7 +127,7 @@
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada lowongan hasil pemindaian. Buka aksi cepat lalu pilih Cari lowongan untuk mulai.</p>
+  <p class="empty">Belum ada lowongan hasil pemindaian.</p>
   {% endif %}
 </section>
 {% endblock %}

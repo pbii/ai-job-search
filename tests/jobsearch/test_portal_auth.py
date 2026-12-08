@@ -44,15 +44,16 @@ class PortalAuthTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('name="password"', response.text)
         self.assertIn('action="/login"', response.text)
-        self.assertIn("auth-card--login", response.text)
-        self.assertIn("field--floating", response.text)
+        self.assertIn("auth-card--stitch", response.text)
+        self.assertIn("auth-logo-box", response.text)
+        self.assertIn("auth-input", response.text)
         self.assertIn("data-password-toggle", response.text)
         self.assertIn('name="remember_me"', response.text)
         self.assertIn("button--full", response.text)
-        self.assertIn(">Masuk</button>", response.text)
-        self.assertIn('Belum punya akun? <a href="/register">Buat akun</a>', response.text)
+        self.assertIn("Sign in", response.text)
+        self.assertIn('href="/register">Create an account</a>', response.text)
         self.assertIn('href="/forgot-password"', response.text)
-        self.assertIn("Lupa kata sandi?", response.text)
+        self.assertIn("Forgot password?", response.text)
 
     def test_wrong_password_shows_error_without_session(self):
         response = post_csrf(self.client, "/login", self.csrf,

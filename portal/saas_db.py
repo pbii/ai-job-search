@@ -1349,9 +1349,9 @@ def consume_password_reset_token(
     """Verify token, update user password with scrypt, and mark token single-use spent."""
     cleaned = str(raw_token or "").strip()
     if not cleaned:
-        raise ValueError("Tautan reset kata sandi tidak valid.")
+        raise ValueError("This reset link is invalid.")
     if not isinstance(new_password, str) or len(new_password.strip()) < 8:
-        raise ValueError("Kata sandi minimal 8 karakter.")
+        raise ValueError("Password must be at least 8 characters.")
 
     current_dt = now.astimezone(timezone.utc) if now is not None else datetime.now(timezone.utc)
     now_iso = _iso_from_dt(current_dt)
@@ -1369,16 +1369,14 @@ def consume_password_reset_token(
             (token_hash,),
         ).fetchone()
         if row is None:
-            raise ValueError("Tautan reset kata sandi tidak valid.")
+            raise ValueError("This reset link is invalid.")
         if row["used_at"] is not None:
-            raise ValueError("Tautan reset kata sandi sudah pernah digunakan.")
+            raise ValueError("This reset link has already been used.")
         if _dt_from_iso(str(row["expires_at"])) <= current_dt:
-            raise ValueError("Tautan reset kata sandi sudah kedaluwarsa.")
+            raise ValueError("This reset link has expired.")
         uid = str(row["id"])
         if bool(row["is_owner"]) or uid == OWNER_USER_ID:
-            raise ValueError(
-                "Kata sandi akun pemilik dikendalikan oleh variabel lingkungan JOBSEARCH_PORTAL_PASSWORD."
-            )
+            raise ValueError("Password reset is unavailable for this account.")
         conn.execute(
             "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
             (pwd_hash, now_iso, uid),

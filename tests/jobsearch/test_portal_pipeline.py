@@ -193,6 +193,15 @@ class PortalPipelineTest(unittest.TestCase):
 
         response = self.client.get("/dashboard")
         self.assertEqual(response.status_code, 200)
+        self.assertIn('data-count="new">1<', response.text)
+        self.assertIn('data-count="drafted">0<', response.text)
+        self.assertIn('data-count="active_applications">2<', response.text)
+        self.assertIn('data-count="positive_outcomes">2<', response.text)
+        self.assertNotIn('data-count="no_response"', response.text)
+        self.assertNotIn(new_key, response.text)
+
+        report_page = self.client.get("/report")
+        self.assertEqual(report_page.status_code, 200)
         for name, value in {
             "new": 1,
             "ranked": 1,
@@ -204,10 +213,9 @@ class PortalPipelineTest(unittest.TestCase):
             "rejected": 1,
             "no_response": 1,
         }.items():
-            self.assertIn(f'data-count="{name}">{value}<', response.text)
-        self.assertIn("Pipeline", response.text)
-        self.assertIn("Lamaran", response.text)
-        self.assertNotIn(new_key, response.text)
+            self.assertIn(f'data-count="{name}">{value}<', report_page.text)
+        self.assertIn("Pipeline", report_page.text)
+        self.assertIn("Lamaran", report_page.text)
 
     def test_pipeline_pages_render_when_logged_in(self):
         for path in ("/scrape", "/rank", "/apply"):

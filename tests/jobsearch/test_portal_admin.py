@@ -182,7 +182,8 @@ class PortalAdminTest(unittest.TestCase):
         response = self.client.get("/settings")
         self.assertEqual(response.status_code, 200)
         self.assertIn("Pemeriksaan sistem", response.text)
-        self.assertIn("Tidak ada masalah yang terdeteksi.", response.text)
+        self.assertIn("sehat", response.text)
+        self.assertNotIn("Tidak ada masalah yang terdeteksi.", response.text)
         self.assertNotIn("Python &gt;= 3.11", response.text)
 
     def test_settings_doctor_import_failure_shows_attention_state(self):

@@ -4,21 +4,24 @@
 {% block page_title %}Outcome{% endblock %}
 
 {% block content %}
-<section class="section">
+<section class="section card">
+  <div class="card-head">
+    <h2>Catat hasil lamaran</h2>
+  </div>
   {% if message %}<p class="alert alert--info" role="status">{{ message }}</p>{% endif %}
   <form class="form" method="post" action="/outcome">
     {% include "_csrf.html" %}
     <div class="field-grid">
       <div class="field">
-        <label for="company">Perusahaan <span class="field-flag">wajib</span></label>
+        <label for="company">Perusahaan<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
         <input id="company" name="company" required>
       </div>
       <div class="field">
-        <label for="role">Posisi <span class="field-flag">wajib</span></label>
+        <label for="role">Posisi<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
         <input id="role" name="role" required>
       </div>
       <div class="field">
-        <label for="status">Status lamaran <span class="field-flag">wajib</span></label>
+        <label for="status">Status lamaran<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
         <select id="status" name="status" required>
           <option value="applied">applied</option>
           <option value="interview">interview</option>
@@ -31,14 +34,13 @@
         </select>
       </div>
       <div class="field">
-        <label for="date">Tanggal perubahan status (opsional)</label>
+        <label for="date">Tanggal perubahan status</label>
         <input id="date" name="date" type="date">
       </div>
     </div>
     <div class="field field--wide">
-      <label for="notes">Catatan (opsional)</label>
+      <label for="notes">Catatan</label>
       <input id="notes" name="notes" placeholder="Catatan singkat hasil atau umpan balik">
-      <p class="field-help">Ringkas hasil atau umpan balik.</p>
     </div>
     <div class="form-actions">
       <button class="button" type="submit" data-busy-label="Menyimpan…">Simpan</button>
@@ -53,22 +55,30 @@
   {% if history %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Tanggal</th><th>Perusahaan</th><th>Posisi</th><th>Status</th><th>Catatan</th></tr></thead>
+      <thead>
+        <tr>
+          <th class="col-fit">Tanggal</th>
+          <th class="col-meta">Perusahaan</th>
+          <th class="col-meta">Posisi</th>
+          <th class="col-fit">Status</th>
+          <th class="col-prose">Catatan</th>
+        </tr>
+      </thead>
       <tbody>
       {% for row in history %}
         <tr>
-          <td>{{ row.date or '-' }}</td>
-          <td>{{ row.company or '-' }}</td>
-          <td>{{ row.role or '-' }}</td>
-          <td><span class="badge" data-status="{{ row.status or '-' }}">{{ row.status or '-' }}</span></td>
-          <td>{{ row.notes or '-' }}</td>
+          <td class="col-fit">{{ row.date or '-' }}</td>
+          <td class="col-meta">{{ row.company or '-' }}</td>
+          <td class="col-meta">{{ row.role or '-' }}</td>
+          <td class="col-fit">{{ row.status or '-' }}</td>
+          <td class="col-prose">{{ row.notes or '-' }}</td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada riwayat lamaran. Catat status lamaran Anda melalui formulir di atas.</p>
+  <p class="empty">Belum ada riwayat lamaran.</p>
   {% endif %}
 </section>
 {% endblock %}

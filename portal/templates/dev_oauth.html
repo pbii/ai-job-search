@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}Dev {{ provider_label }} sign-in — lamarin.ai{% endblock %}
+
+{% block public_nav %}{% endblock %}
+
+{% block content %}
+<div class="auth-stage auth-stage--stitch">
+  <div class="auth-backdrop auth-backdrop--stitch" aria-hidden="true"></div>
+  <div class="auth-shell">
+    <article class="auth-card auth-card--login auth-card--stitch">
+      <div class="auth-stitch-bar" aria-hidden="true"></div>
+
+      <div class="auth-card-body">
+        <header class="auth-head auth-head--stitch">
+          <div class="auth-logo-box" aria-hidden="true">
+            <span class="brand-mark auth-brand-mark"></span>
+          </div>
+          <h1>[DEV] {{ provider_label }} sign-in</h1>
+          <p class="auth-subtitle">Local development account simulation for lamarin.ai.</p>
+        </header>
+
+        {% if error %}
+        <p class="alert alert--error" role="alert">{{ error }}</p>
+        {% endif %}
+
+        <form class="form auth-form--stitch" method="post" action="/auth/{{ provider }}/dev">
+          {% include "_csrf.html" %}
+          <input type="hidden" name="state" value="{{ state }}">
+          <div class="field field--wide">
+            <label class="sr-only" for="email">Email address<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
+            <input class="auth-input" id="email" name="email" type="email" autocomplete="email" value="{{ email or '' }}" placeholder="Email address" required autofocus>
+          </div>
+          <div class="field field--wide">
+            <label class="sr-only" for="name">Display name</label>
+            <input class="auth-input" id="name" name="name" type="text" autocomplete="name" value="{{ name or '' }}" placeholder="Display name (optional)">
+          </div>
+          <div class="form-actions">
+            <button class="button button--full button--stitch" type="submit" data-busy-label="Continuing…">
+              <span class="btn-label">Continue with {{ provider_label }}</span>
+              <svg class="btn-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </button>
+          </div>
+        </form>
+      </div>
+    </article>
+
+    <div class="auth-below auth-below--stitch">
+      <p class="auth-register-link">
+        <a href="/login">Back to sign in</a>
+      </p>
+    </div>
+  </div>
+</div>
+{% endblock %}

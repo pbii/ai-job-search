@@ -60,11 +60,7 @@ class PortalNotFoundTest(unittest.TestCase):
         self.assertIn("lamarin.ai", response.text)
         self.assertNotIn("Job Search", response.text)
         self.assertIn("Halaman Tidak Ditemukan", response.text)
-        self.assertIn(
-            "Halaman yang Anda cari mungkin sudah dihapus, namanya diubah, "
-            "atau sementara tidak tersedia.",
-            response.text,
-        )
+        self.assertNotIn("notfound-copy", response.text)
         self.assertIn('href="/dashboard"', response.text)
         self.assertIn("Kembali ke Dashboard", response.text)
         self.assertNotIn('class="sidebar"', response.text)

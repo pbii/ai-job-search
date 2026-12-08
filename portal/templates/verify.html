@@ -4,19 +4,20 @@
 {% block page_title %}Verify PDF{% endblock %}
 
 {% block content %}
-<section class="section">
+<section class="section card">
+  <div class="card-head">
+    <h2>Pilih atau unggah PDF</h2>
+  </div>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/verify" enctype="multipart/form-data">
     {% include "_csrf.html" %}
-    <fieldset>
-      <legend>Sumber PDF</legend>
-      <p class="fieldset-copy">Gunakan salah satu: unggah file baru atau pilih PDF yang sudah ada.</p>
-      <div class="field field--wide">
+    <div class="field-grid">
+      <div class="field">
         <label for="upload">Unggah PDF</label>
         <input id="upload" name="upload" type="file" accept="application/pdf,.pdf" aria-describedby="upload-help">
         <p class="field-help" id="upload-help">Maksimal 10 MB, hanya file .pdf.</p>
       </div>
-      <div class="field field--wide">
+      <div class="field">
         <label for="existing">Pilih PDF yang sudah ada</label>
         <select id="existing" name="existing">
           <option value="">-- Pilih PDF --</option>
@@ -25,7 +26,7 @@
           {% endfor %}
         </select>
       </div>
-    </fieldset>
+    </div>
     <div class="form-actions">
       <button class="button" type="submit" data-busy-label="Memeriksa PDF…">Periksa PDF</button>
     </div>
@@ -33,7 +34,7 @@
 </section>
 
 {% if result %}
-<section class="card card--result">
+<section class="section card card--result">
   <div class="card-head">
     <h2>Hasil verifikasi</h2>
   </div>

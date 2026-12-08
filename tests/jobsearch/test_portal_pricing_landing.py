@@ -65,16 +65,28 @@ class PortalPricingAndLandingTest(unittest.TestCase):
             # Target audience + honest approve-first mode (no auto-apply claim)
             self.assertIn("Indonesia", html)
             self.assertIn("ASEAN", html)
-            self.assertIn("approve-first", html.lower())
+            self.assertIn("approve dulu", html.lower())
             self.assertIn("Tidak ada auto-apply tanpa persetujuan", html)
             # 5 workflow steps
             for step in ("setup", "scrape", "rank", "apply", "outcome"):
                 self.assertIn(step, html)
-            # Core features + privacy FAQ (§3.12)
-            self.assertIn("Scrape berkala", html)
-            self.assertIn("CV ATS", html)
-            self.assertIn("Antrean approve", html)
-            self.assertIn("tidak menjual", html.lower())
+            # Core features (Bento layout) + privacy FAQ (§3.12)
+            self.assertIn("bento-grid", html)
+            self.assertIn("Keunggulan Platform", html)
+            self.assertIn("Antrean Persetujuan Penuh", html)
+            self.assertIn("Penyesuaian CV ATS", html)
+            self.assertIn("Kurasi Lowongan Berkala", html)
+            self.assertIn("Skor Kecocokan Objektif", html)
+            self.assertIn("Pelacakan Terpusat", html)
+            self.assertNotIn("cdn.tailwindcss.com", html.lower())
+            self.assertNotIn('id="faq"', html)
+            self.assertNotIn("Pertanyaan yang sering diajukan", html)
+            # Plan summary section (Stitch Section 4)
+            self.assertIn("plan-summary-grid", html)
+            self.assertIn("Pilihan Paket", html)
+            self.assertIn("Mulai gratis, tingkatkan saat Anda siap", html)
+            self.assertIn("Mulai Gratis", html)
+            self.assertIn("Coba Pro", html)
             # Public nav includes /pricing, /register, /login
             self.assertIn('href="/pricing"', html)
             self.assertIn('href="/register"', html)
@@ -194,10 +206,8 @@ class PortalPricingAndLandingTest(unittest.TestCase):
             css = client.get("/static/style.css").text
             for selector in (
                 ".topbar-public-nav",
-                ".brand-corner",
                 ".pricing-card",
                 ".pricing-table",
-                ".cta-band",
                 "@media (max-width: 768px)",
                 "@media (max-width: 480px)",
                 ".pricing-actions .button",

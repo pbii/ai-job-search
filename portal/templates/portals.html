@@ -4,17 +4,21 @@
 {% block page_title %}Portals{% endblock %}
 
 {% block content %}
-<section class="section">
+<section class="section card">
+  <div class="card-head">
+    <h2>Tambah portal kustom</h2>
+  </div>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/portals">
     {% include "_csrf.html" %}
-    <div class="field field--wide">
-      <label for="url">URL halaman portal <span class="field-flag">wajib</span></label>
-      <input id="url" name="url" type="url" placeholder="https://portal.example/search" required aria-describedby="url-help">
-      <p class="field-help" id="url-help">Tempel URL halaman pencarian portal.</p>
-    </div>
-    <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Menambahkan portal…">Tambah portal</button>
+    <div class="form-row--inline">
+      <div class="field">
+        <label for="url">URL halaman portal<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
+        <input id="url" name="url" type="url" placeholder="https://portal.example/search" required>
+      </div>
+      <div class="form-actions">
+        <button class="button" type="submit" data-busy-label="Menambahkan portal…">Tambah portal</button>
+      </div>
     </div>
   </form>
 </section>
@@ -29,24 +33,31 @@
   {% if adapters %}
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Adapter</th><th>Tingkat</th><th>Status paket</th><th>Catatan ToS</th></tr></thead>
+      <thead>
+        <tr>
+          <th class="col-meta">Adapter</th>
+          <th class="col-meta">Tingkat</th>
+          <th class="col-status">Status paket</th>
+          <th class="col-prose">Catatan ToS</th>
+        </tr>
+      </thead>
       <tbody>
       {% for item in adapters %}
         <tr>
-          <td><strong>{{ item.display_name }}</strong><br><small>{{ item.name }}</small></td>
-          <td>Adapter {{ item.tier }} ({{ item.source_type }})</td>
-          <td>
+          <td class="col-meta"><strong>{{ item.display_name }}</strong><div class="table-subnote">{{ item.name }}</div></td>
+          <td class="col-meta">Adapter {{ item.tier }} ({{ item.source_type }})</td>
+          <td class="col-status">
             {% if not item.allowed_for_plan %}
-              <span class="badge" data-status="skipped">Terkunci (Pro)</span>
-              <div><small>{{ item.plan_lock_reason }}</small></div>
+              Terkunci (Pro)
+              <div class="table-subnote">{{ item.plan_lock_reason }}</div>
             {% elif not item.enabled %}
-              <span class="badge" data-status="rejected">Nonaktif</span>
-              <div><small>{{ item.disabled_reason }}</small></div>
+              Nonaktif
+              <div class="table-subnote">{{ item.disabled_reason }}</div>
             {% else %}
-              <span class="badge" data-status="approved">Aktif</span>
+              Aktif
             {% endif %}
           </td>
-          <td><small>{{ item.tos_notice }}</small></td>
+          <td class="col-prose"><small>{{ item.tos_notice }}</small></td>
         </tr>
       {% endfor %}
       </tbody>
@@ -61,20 +72,20 @@
   </div>
   {% if skills %}
   <div class="table-wrap">
-    <table>
-      <thead><tr><th>Nama</th><th>Deskripsi</th></tr></thead>
+    <table class="table--compact">
+      <thead><tr><th class="col-meta">Nama</th><th class="col-prose">Deskripsi</th></tr></thead>
       <tbody>
       {% for skill in skills %}
         <tr>
-          <td>{{ skill.name }}</td>
-          <td>{{ skill.description or '-' }}</td>
+          <td class="col-meta">{{ skill.name }}</td>
+          <td class="col-prose">{{ skill.description or '-' }}</td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada portal terpasang. Tambahkan URL halaman pencarian portal melalui formulir di atas.</p>
+  <p class="empty">Belum ada portal terpasang.</p>
   {% endif %}
 </section>
 {% endblock %}

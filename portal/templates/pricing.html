@@ -6,34 +6,15 @@
 {% block content %}
 {# TODO(pricing): Isi monthly_price_idr paket Pro di portal/plans.json setelah hitungan HPP LLM + SERP per lamaran final (rencana §3.11/§5). #}
 <section class="hero hero--compact">
-  <p class="eyebrow">Paket &amp; Harga</p>
-  <h1>Pilih paket yang sesuai dengan ritme pencarian kerja remote Anda.</h1>
-  <p class="lede">
-    Mulai gratis atau coba Pro {{ pricing.pro.trial_days }} hari tanpa kartu kredit.
-    Semua paket memakai mode <strong>approve-first</strong>: setiap lamaran wajib Anda periksa dan setujui sebelum dikirim.
-  </p>
+  <h1>Pilih paket</h1>
 </section>
-
-{% if current_billing %}
-<p class="alert alert--info">
-  Paket Anda saat ini: <strong>{{ current_billing.plan.name }}</strong>
-  {% if current_billing.subscription.status == 'trialing' %}
-    (Trial Pro {{ current_billing.subscription.trial_days_left }} hari tersisa)
-  {% endif %}
-  · <a href="/billing">Kelola paket, kuota &amp; invoice</a>.
-</p>
-{% endif %}
 
 <section class="section grid grid--2 pricing-grid" aria-label="Pilihan paket">
   <article class="card pricing-card" data-plan="free">
     <div class="card-head">
       <h2>Paket {{ pricing.free.name }}</h2>
-      <span class="badge" data-status="{% if current_billing and current_billing.plan.id == 'free' %}active{% else %}idle{% endif %}">
-        {{ pricing.free.price.display }}
-      </span>
     </div>
     <p class="pricing-price">{{ pricing.free.price.display }}</p>
-    <p class="section-copy">{{ pricing.free.price.note }}</p>
     <ul class="pricing-features">
       <li><strong>{{ pricing.free.monthly_applications_limit }}</strong> lamaran / bulan</li>
       <li><strong>{{ pricing.free.sources_label }}</strong></li>
@@ -44,7 +25,7 @@
       {% if not current_billing %}
         <a class="button button--secondary" href="/register">Daftar Gratis</a>
       {% elif current_billing.plan.id == 'free' %}
-        <span class="badge" data-status="active">Paket aktif Anda</span>
+        <span class="card-meta">Paket aktif Anda</span>
         <a class="button button--secondary" href="/dashboard">Ke Dashboard</a>
       {% else %}
         <a class="button button--secondary" href="/billing">Atur di Paket &amp; Kuota</a>
@@ -55,23 +36,13 @@
   <article class="card pricing-card pricing-card--featured" data-plan="pro">
     <div class="card-head">
       <h2>Paket {{ pricing.pro.name }}</h2>
-      <span class="badge" data-status="{% if current_billing and current_billing.plan.id == 'pro' %}active{% else %}drafted{% endif %}">
-        {% if pricing.pro.trial_days > 0 %}Trial {{ pricing.pro.trial_days }} hari gratis{% else %}{{ pricing.pro.name }}{% endif %}
-      </span>
     </div>
     <p class="pricing-price">
       {{ pricing.pro.price.display }}
     </p>
-    <p class="section-copy">
-      {% if pricing.pro.price.is_tbd %}
-        {{ pricing.pro.price.note }}
-      {% else %}
-        {{ pricing.pro.price.note }}
-      {% endif %}
-      {% if pricing.pro.trial_days > 0 %}
-        Uji coba {{ pricing.pro.trial_days }} hari tanpa kartu kredit; otomatis turun ke {{ pricing.free.name }} jika tidak dilanjutkan.
-      {% endif %}
-    </p>
+    {% if pricing.pro.price.is_tbd and pricing.pro.price.note %}
+    <p class="card-meta">{{ pricing.pro.price.note }}</p>
+    {% endif %}
     <ul class="pricing-features">
       <li><strong>{{ pricing.pro.monthly_applications_limit }}</strong> lamaran / bulan</li>
       <li><strong>{{ pricing.pro.sources_label }}</strong> (termasuk multi-portal &amp; dedup)</li>
@@ -83,12 +54,11 @@
         <a class="button" href="/register?plan=pro">
           {% if pricing.pro.trial_days > 0 %}Mulai Trial {{ pricing.pro.trial_days }} Hari{% else %}Daftar Paket Pro{% endif %}
         </a>
-        <span class="card-meta">Tanpa kartu kredit</span>
       {% elif current_billing.plan.id == 'pro' %}
         {% if current_billing.subscription.status == 'trialing' %}
-          <span class="badge" data-status="drafted">Paket aktif: Pro (Trial {{ current_billing.subscription.trial_days_left }} hari tersisa)</span>
+          <span class="card-meta">Paket aktif: Pro (Trial {{ current_billing.subscription.trial_days_left }} hari tersisa)</span>
         {% else %}
-          <span class="badge" data-status="active">Paket aktif Anda</span>
+          <span class="card-meta">Paket aktif Anda</span>
         {% endif %}
         <a class="button button--secondary" href="/billing">Kelola Paket &amp; Kuota</a>
       {% else %}
@@ -104,7 +74,6 @@
 <section class="section card">
   <div class="card-head">
     <h2>Perbandingan paket</h2>
-    <span class="card-meta">Dibaca langsung dari konfigurasi paket</span>
   </div>
   <div class="table-wrap">
     <table class="pricing-table">
@@ -126,14 +95,5 @@
       </tbody>
     </table>
   </div>
-</section>
-
-<section class="section section-note">
-  <p>
-    Catatan billing: pembayaran saat ini berjalan pada gateway dummy lokal untuk pengujian.
-    {% if pricing.pro.price.is_tbd %}
-    Harga rupiah Pro belum ditetapkan dan akan diumumkan setelah perhitungan HPP selesai.
-    {% endif %}
-  </p>
 </section>
 {% endblock %}

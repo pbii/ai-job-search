@@ -17,3 +17,5 @@ To prevent duplication and configuration drift across different AI agent framewo
    - Do not duplicate these rules or specifications. Treat `.claude/` files as the single source of truth.
 3. **Portal Search Skills:**
    - Job-portal search CLIs are installed under `.agents/skills/` in the portable Agent Skills format (with a `SKILL.md` per portal). None ship with this repo: copy them in from [community-portals](https://github.com/ai-job-search-dev/community-portals). Codex and Antigravity discover these automatically; the `/scrape` workflow in [.claude/skills/job-scraper/](.claude/skills/job-scraper/) orchestrates them.
+4. **Portal UI, Layout & Microcopy Standard:**
+   - All web portal templates ([portal/templates/](portal/templates/)) and CSS utilities ([portal/static/style.css](portal/static/style.css)) follow the canonical rules in [portal/MICROCOPY.md](portal/MICROCOPY.md) — covering language/terminology, typography scale, section/card spacing, card-first form symmetry, and proportional table layout rules.

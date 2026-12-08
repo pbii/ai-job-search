@@ -299,6 +299,48 @@ def _recent_activity(
     return deduped
 
 
+def pipeline_counts(
+    root: Path,
+    *,
+    seen: dict | None = None,
+    rows: list[dict] | None = None,
+    approval_items: list[dict] | None = None,
+    user_id: str = saas_db.OWNER_USER_ID,
+    db_root: Path | None = None,
+) -> dict[str, int]:
+    """Compute canonical 12-status pipeline and application counts for a workspace."""
+    seen_data = seen if seen is not None else load_seen(root)
+    tracker_rows = rows if rows is not None else load_tracker_rows(root)
+    store_root = Path(db_root or root)
+    items = (
+        approval_items
+        if approval_items is not None
+        else approvals.list_applications(root, user_id=user_id, db_root=store_root)
+    )
+    counts = {key: 0 for key in PIPELINE_KEYS + APPROVAL_KEYS + APPLICATION_KEYS}
+
+    for entry in seen_data.values():
+        if not isinstance(entry, dict):
+            continue
+        status = entry.get("status")
+        if status in ("new", "ranked"):
+            counts[status] += 1
+        if status == "ranked" and entry.get("score_shortlisted") is True:
+            counts["shortlisted"] += 1
+
+    for item in items:
+        status = item.get("status")
+        if status in APPROVAL_KEYS:
+            counts[status] += 1
+
+    for row in tracker_rows:
+        status = _tracker_status(row)
+        if status in APPLICATION_KEYS:
+            counts[status] += 1
+
+    return counts
+
+
 def dashboard(
     root: Path,
     *,
@@ -311,33 +353,30 @@ def dashboard(
     rows = load_tracker_rows(root)
     current_day = today or date.today()
     store_root = Path(db_root or root)
-    counts = {key: 0 for key in PIPELINE_KEYS + APPROVAL_KEYS + APPLICATION_KEYS}
-
-    for entry in seen.values():
-        if not isinstance(entry, dict):
-            continue
-        status = entry.get("status")
-        if status in ("new", "ranked"):
-            counts[status] += 1
-        if status == "ranked" and entry.get("score_shortlisted") is True:
-            counts["shortlisted"] += 1
-
     approval_items = approvals.list_applications(
         root, user_id=user_id, db_root=store_root
     )
-    for item in approval_items:
-        status = item.get("status")
-        if status in APPROVAL_KEYS:
-            counts[status] += 1
+    counts = pipeline_counts(
+        root,
+        seen=seen,
+        rows=rows,
+        approval_items=approval_items,
+        user_id=user_id,
+        db_root=store_root,
+    )
 
     tracker_pairs: set[tuple[str, str]] = set()
     for row in rows:
         pair = _norm_pair(row.get("company"), row.get("role"))
         if pair != ("", ""):
             tracker_pairs.add(pair)
-        status = _tracker_status(row)
-        if status in APPLICATION_KEYS:
-            counts[status] += 1
+
+    summary_kpi = {
+        "new_jobs": counts["new"],
+        "pending_review": counts["drafted"],
+        "active_applications": counts["applied"] + counts["interview"],
+        "positive_outcomes": counts["offer"] + counts["hired"],
+    }
 
     by_url, by_pair = _approval_index(root)
     latest_raw = sorted(
@@ -399,14 +438,8 @@ def dashboard(
     recent_activity = _recent_activity(scrape_status, approval_items, rows)
 
     billing_summary = None
-    profile_done = False
-    criteria_done = False
     if saas_db.db_path(store_root).is_file() and saas_db.get_user(store_root, user_id) is not None:
         billing_summary = billing.get_billing_summary(store_root, user_id)
-        prof = saas_db.get_profile(store_root, user_id)
-        crit = saas_db.get_criteria(store_root, user_id)
-        profile_done = bool(str(prof.get("name") or "").strip() and (prof.get("skills") or []))
-        criteria_done = bool(crit.get("roles") or crit.get("skills") or crit.get("locations"))
         if billing_summary["quota"]["quota_exhausted"]:
             attention_items.insert(
                 0,
@@ -421,58 +454,34 @@ def dashboard(
                 },
             )
 
-    scrape_done = bool(scrape_status.get("last_run_at")) or len(seen) > 0
     if len(approval_queue) > 0:
         next_action = {
             "label": "Tinjau antrean persetujuan",
             "href": "/apply?status=drafted",
-            "description": "Ada draf lamaran yang siap Anda periksa dan setujui sebelum dikirim manual.",
             "badge": f"{len(approval_queue)} menunggu",
         }
     elif not scrape_status.get("last_run_at") and len(seen) == 0:
         next_action = {
             "label": "Cari lowongan",
             "href": "/scrape",
-            "description": "Jalankan pencarian lowongan pertama untuk mengumpulkan kandidat yang cocok.",
             "badge": "Belum scrape",
         }
     elif counts["new"] > 0 and counts["ranked"] == 0:
         next_action = {
             "label": "Nilai lowongan",
             "href": "/rank",
-            "description": "Hitung skor kecocokan lowongan hasil pemindaian dengan profil Anda.",
             "badge": f"{counts['new']} baru",
         }
     else:
         next_action = {
             "label": "Siapkan lamaran",
             "href": "/apply",
-            "description": "Pilih lowongan yang sudah dinilai untuk menyusun draf CV dan cover letter.",
             "badge": "Siap dilamar",
         }
 
-    is_new_account = (
-        not scrape_done
-        and len(recent_activity) == 0
-        and len(approval_items) == 0
-        and len(rows) == 0
-    )
-    setup_checklist = {
-        "visible": is_new_account,
-        "steps": [
-            {"label": "Lengkapi profil", "href": "/profile", "done": profile_done},
-            {"label": "Atur kriteria", "href": "/profile#kriteria", "done": criteria_done},
-            {"label": "Cari lowongan", "href": "/scrape", "done": scrape_done},
-            {
-                "label": "Tinjau & setujui",
-                "href": "/apply",
-                "done": counts["approved"] > 0 or counts["applied"] > 0,
-            },
-        ],
-    }
-
     return {
         "counts": counts,
+        "summary_kpi": summary_kpi,
         "latest": latest,
         "scrape_status": scrape_status,
         "approval_queue": approval_queue,
@@ -482,7 +491,6 @@ def dashboard(
         "gmail_conflicts_count": gmail_conflicts,
         "billing": billing_summary,
         "next_action": next_action,
-        "setup_checklist": setup_checklist,
     }
 
 

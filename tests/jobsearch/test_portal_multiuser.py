@@ -266,11 +266,20 @@ class PortalMultiUserIsolationTest(unittest.TestCase):
         self.assertEqual(dup_res.status_code, 400)
         self.assertIn("sudah terdaftar", dup_res.text)
 
-        # Register page must not advertise or apply default criteria presets.
+        # Register page must not advertise or apply default criteria presets,
+        # and uses the unified Stitch auth card without public nav or social buttons.
         reg_html = self._new_client().get("/register").text
         self.assertNotIn("preset kriteria", reg_html.casefold())
         self.assertNotIn("Remote ASEAN", reg_html)
-        self.assertIn("kriteria pencarian kosong", reg_html.casefold())
+        self.assertNotIn('class="section-copy"', reg_html)
+        self.assertIn("auth-card--stitch", reg_html)
+        self.assertIn("auth-logo-box", reg_html)
+        self.assertIn("auth-input", reg_html)
+        self.assertIn("data-password-toggle", reg_html)
+        self.assertIn("Create an account", reg_html)
+        self.assertNotIn("topbar-public-nav", reg_html)
+        self.assertNotIn("auth-social", reg_html)
+        self.assertIn('href="/terms">Terms</a>', reg_html)
 
         # New user gets an EMPTY profile (no Budi Santoso) AND EMPTY criteria (no preset).
         siti_me = siti_client.get("/api/me").json()
@@ -354,10 +363,10 @@ class PortalMultiUserIsolationTest(unittest.TestCase):
         siti_dash = siti_client.get("/dashboard").text
         self.assertNotIn("Acme Owner Corp", siti_dash)
         self.assertNotIn("Budi Santoso", siti_dash)
-        self.assertIn("Belum ada draf lamaran yang menunggu persetujuan.", siti_dash)
-        self.assertIn('href="/rank">Buka Rank</a>', siti_dash)
-        self.assertIn('href="/apply">Buka Apply</a>', siti_dash)
-        self.assertIn("Proposal Gmail Sync menunggu: <strong>0</strong>", siti_dash)
+        self.assertIn("Belum ada draf menunggu persetujuan.", siti_dash)
+        self.assertNotIn("Buka Rank", siti_dash)
+        self.assertNotIn("Buka Apply", siti_dash)
+        self.assertNotIn("Proposal Gmail Sync menunggu", siti_dash)
 
         self.assertEqual(siti_client.get("/api/applications").json()["applications"], [])
         self.assertEqual(siti_client.get("/api/jobs/scraped").json()["jobs"], [])
