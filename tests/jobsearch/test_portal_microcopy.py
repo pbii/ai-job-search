@@ -32,7 +32,7 @@ class MicrocopyStaticAuditTest(unittest.TestCase):
         templates = sorted(
             p.name for p in (REPO_ROOT / "portal" / "templates").glob("*.html")
         )
-        self.assertEqual(len(templates), 29)
+        self.assertEqual(len(templates), 30)
 
         guide_path = REPO_ROOT / "portal" / "MICROCOPY.md"
         self.assertTrue(guide_path.is_file())

@@ -101,10 +101,10 @@ class PortalLoginRedesignAndOAuthTest(unittest.TestCase):
                 self.assertIn('class="button button--full"', html)
                 self.assertIn('href="/register">Buat akun</a>', html)
                 self.assertIn('href="/forgot-password">Lupa kata sandi?</a>', html)
+                self.assertIn('href="/terms">Terms</a>', html)
                 self.assertIn("auth-reassurance", html)
-                # Forbidden reference elements: no terms/privacy, no Lumen nav.
+                # Forbidden reference elements: no privacy page link, no Lumen nav.
                 lowered = html.lower()
-                self.assertNotIn("terms", lowered)
                 self.assertNotIn("privacy", lowered)
                 self.assertNotIn("start free", lowered)
                 self.assertNotIn("need help", lowered)

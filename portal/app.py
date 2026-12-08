@@ -71,6 +71,7 @@ BASE_DIR = Path(__file__).resolve().parent
 PUBLIC_PATHS = {
     "/",
     "/pricing",
+    "/terms",
     "/health",
     "/login",
     "/register",
@@ -433,6 +434,10 @@ def create_app(
                 "current_billing": current_billing,
             },
         )
+
+    @app.get("/terms", response_class=HTMLResponse)
+    def terms_page(request: Request) -> HTMLResponse:
+        return render(request, "terms.html")
 
     @app.get("/health")
     def health() -> dict[str, str]:

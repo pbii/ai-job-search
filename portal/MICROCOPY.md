@@ -136,6 +136,7 @@ Daftar inventarisasi per berkas untuk audit menyeluruh:
 | 27 | `portal/templates/settings.html` | Koneksi model, pencarian, penjadwal, notifikasi, profil, token, Notion, reset | 3 (empty state `.empty` token, sentence case heading & tombol Notion) |
 | 28 | `portal/templates/forgot_password.html` | Permintaan tautan reset kata sandi via email SMTP | 0 (baru di Prompt 66, sesuai panduan microcopy) |
 | 29 | `portal/templates/reset_password.html` | Pembuatan kata sandi baru melalui token reset sekali pakai | 0 (baru di Prompt 66, sesuai panduan microcopy) |
+| 30 | `portal/templates/terms.html` | Halaman ketentuan layanan publik (`/terms`) | 0 (baru di Prompt 67, sesuai panduan microcopy) |
 
 ### Modul Python yang Merender Teks Pengguna
 - `portal/app.py`: 9 pesan error/status (menambahkan konteks tindakan pada pesan validasi `/portals`, `/templates`, `/integrations`, `/interview`, `/skill-gaps`, `/outcome`, `/report`, `/apply`).
