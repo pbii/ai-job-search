@@ -65,8 +65,8 @@ class PortalPricingAndLandingTest(unittest.TestCase):
             # Target audience + honest approve-first mode (no auto-apply claim)
             self.assertIn("Indonesia", html)
             self.assertIn("ASEAN", html)
-            self.assertIn("approve dulu", html.lower())
-            self.assertIn("Tidak ada auto-apply tanpa persetujuan", html)
+            self.assertIn("kirim setelah Anda setujui", html)
+            self.assertIn("tanpa kirim otomatis sebelum persetujuan Anda", html)
             # 5 workflow steps
             for step in ("setup", "scrape", "rank", "apply", "outcome"):
                 self.assertIn(step, html)
@@ -87,7 +87,18 @@ class PortalPricingAndLandingTest(unittest.TestCase):
             self.assertIn("Mulai gratis, tingkatkan saat Anda siap", html)
             self.assertIn("Mulai Gratis", html)
             self.assertIn("Coba Pro", html)
-            # Public nav includes /pricing, /register, /login
+            self.assertNotIn("plan-btn", html)
+            self.assertNotIn("<button", re.search(r'id="paket".*?</section>', html, re.S).group(0))
+            # Hero omits action buttons; public topbar keeps only Masuk
+            hero_html = re.search(r'<section class="hero">(.*?)</section>', html, re.S).group(1)
+            self.assertNotIn('class="actions"', hero_html)
+            self.assertNotIn("Mulai Trial Pro", hero_html)
+            self.assertNotIn("Lihat Paket &amp; Pricing", hero_html)
+            nav_html = re.search(r'<nav class="topbar-public-nav"[^>]*>(.*?)</nav>', html, re.S).group(1)
+            self.assertIn('href="/login"', nav_html)
+            self.assertNotIn('href="/pricing"', nav_html)
+            self.assertNotIn('href="/register"', nav_html)
+            # Public links across / include /pricing, /register, /login
             self.assertIn('href="/pricing"', html)
             self.assertIn('href="/register"', html)
             self.assertIn('href="/login"', html)
@@ -183,7 +194,7 @@ class PortalPricingAndLandingTest(unittest.TestCase):
             self.assertIn('href="/billing"', trial_html)
             self.assertNotIn('action="/billing/upgrade"', trial_html)
 
-            # Expire trial -> user is on Gratis -> Pro card shows Upgrade ke Pro form
+            # Expire trial -> user is on Gratis -> Pro card triggers Upgrade ke Pro on card click
             billing.resolve_subscription(
                 self.root, uid, now=datetime.now(timezone.utc) + timedelta(days=9)
             )
@@ -191,6 +202,10 @@ class PortalPricingAndLandingTest(unittest.TestCase):
             self.assertIn("Paket aktif Anda", free_html)
             self.assertIn('action="/billing/upgrade"', free_html)
             self.assertIn("Upgrade ke Pro", free_html)
+            self.assertIn('data-card-submit="1"', free_html)
+            self.assertNotIn("pricing-actions", free_html)
+            pricing_grid = re.search(r'class="section grid grid--2 pricing-grid".*?</section>', free_html, re.S).group(0)
+            self.assertNotIn("<button", pricing_grid)
 
             # Upgrade to active Pro -> shows active Pro status, no repeat buy/upgrade prompt
             csrf = csrf_token(client, "/pricing")
@@ -210,7 +225,7 @@ class PortalPricingAndLandingTest(unittest.TestCase):
                 ".pricing-table",
                 "@media (max-width: 768px)",
                 "@media (max-width: 480px)",
-                ".pricing-actions .button",
+                ".card--clickable",
             ):
                 self.assertIn(selector, css)
 

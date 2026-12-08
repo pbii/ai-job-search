@@ -1,4 +1,5 @@
 import json
+import re
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -120,6 +121,12 @@ class PortalBillingQuotaTest(unittest.TestCase):
         billing_trial = client.get("/billing").text
         self.assertIn("Langganan saat ini: Pro", billing_trial)
         self.assertIn("0/50", billing_trial)
+        self.assertIn('data-card-submit="1"', billing_trial)
+        plan_grid = re.search(
+            r'<section class="section grid grid--2">(.*?)</section>', billing_trial, re.S
+        )
+        self.assertIsNotNone(plan_grid)
+        self.assertNotIn("<button", plan_grid.group(1))
 
         # Advance clock past 7 days -> automatically drops to Gratis (free).
         future = datetime.now(timezone.utc) + timedelta(days=8)

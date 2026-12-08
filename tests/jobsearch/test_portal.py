@@ -67,7 +67,7 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/html", response.headers["content-type"])
         body = response.text
-        self.assertIn("lamarin.ai membantu pencari kerja remote", body)
+        self.assertIn("Kurasi lowongan remote, siapkan CV ATS, kirim setelah Anda setujui.", body)
         self.assertNotIn("Copilot", body)
         self.assertIn('href="/login"', body)
         for step in ("setup", "scrape", "rank", "apply", "outcome"):

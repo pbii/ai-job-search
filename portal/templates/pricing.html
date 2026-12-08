@@ -10,7 +10,17 @@
 </section>
 
 <section class="section grid grid--2 pricing-grid" aria-label="Pilihan paket">
-  <article class="card pricing-card" data-plan="free">
+  {% if not current_billing %}
+    {% set free_href = '/register' %}
+    {% set free_label = 'Daftar Gratis' %}
+  {% elif current_billing.plan.id == 'free' %}
+    {% set free_href = '/dashboard' %}
+    {% set free_label = 'Paket aktif Anda — Ke Dashboard' %}
+  {% else %}
+    {% set free_href = '/billing' %}
+    {% set free_label = 'Atur di Paket & Kuota' %}
+  {% endif %}
+  <a class="card pricing-card card--clickable" data-plan="free" href="{{ free_href }}" aria-label="{{ free_label }}">
     <div class="card-head">
       <h2>Paket {{ pricing.free.name }}</h2>
     </div>
@@ -21,19 +31,18 @@
       <li>Refresh scrape otomatis setiap <strong>{{ pricing.free.scrape_interval_hours }} jam</strong></li>
       <li>Mode kirim: <strong>Approve-first</strong> (review &amp; setujui dulu)</li>
     </ul>
-    <div class="pricing-actions">
-      {% if not current_billing %}
-        <a class="button button--secondary" href="/register">Daftar Gratis</a>
-      {% elif current_billing.plan.id == 'free' %}
-        <span class="card-meta">Paket aktif Anda</span>
-        <a class="button button--secondary" href="/dashboard">Ke Dashboard</a>
-      {% else %}
-        <a class="button button--secondary" href="/billing">Atur di Paket &amp; Kuota</a>
-      {% endif %}
-    </div>
-  </article>
+    {% if current_billing and current_billing.plan.id == 'free' %}
+    <p class="card-meta">Paket aktif Anda</p>
+    {% endif %}
+  </a>
 
-  <article class="card pricing-card pricing-card--featured" data-plan="pro">
+  {% if not current_billing %}
+  <a class="card pricing-card pricing-card--featured card--clickable" data-plan="pro" href="/register?plan=pro" aria-label="{% if pricing.pro.trial_days > 0 %}Mulai Trial {{ pricing.pro.trial_days }} Hari{% else %}Daftar Paket Pro{% endif %}">
+  {% elif current_billing.plan.id == 'pro' %}
+  <a class="card pricing-card pricing-card--featured card--clickable" data-plan="pro" href="/billing" aria-label="Kelola Paket &amp; Kuota">
+  {% else %}
+  <article class="card pricing-card pricing-card--featured card--clickable" data-plan="pro" data-card-submit="1" role="button" tabindex="0" aria-label="Upgrade ke Pro">
+  {% endif %}
     <div class="card-head">
       <h2>Paket {{ pricing.pro.name }}</h2>
     </div>
@@ -49,26 +58,22 @@
       <li>Refresh scrape otomatis setiap <strong>{{ pricing.pro.scrape_interval_hours }} jam</strong></li>
       <li>Mode kirim: <strong>Approve-first</strong> (review &amp; setujui dulu)</li>
     </ul>
-    <div class="pricing-actions">
-      {% if not current_billing %}
-        <a class="button" href="/register?plan=pro">
-          {% if pricing.pro.trial_days > 0 %}Mulai Trial {{ pricing.pro.trial_days }} Hari{% else %}Daftar Paket Pro{% endif %}
-        </a>
-      {% elif current_billing.plan.id == 'pro' %}
-        {% if current_billing.subscription.status == 'trialing' %}
-          <span class="card-meta">Paket aktif: Pro (Trial {{ current_billing.subscription.trial_days_left }} hari tersisa)</span>
-        {% else %}
-          <span class="card-meta">Paket aktif Anda</span>
-        {% endif %}
-        <a class="button button--secondary" href="/billing">Kelola Paket &amp; Kuota</a>
+    {% if current_billing and current_billing.plan.id == 'pro' %}
+      {% if current_billing.subscription.status == 'trialing' %}
+        <p class="card-meta">Paket aktif: Pro (Trial {{ current_billing.subscription.trial_days_left }} hari tersisa)</p>
       {% else %}
-        <form class="table-action-form" method="post" action="/billing/upgrade">
-          {% include "_csrf.html" %}
-          <button class="button" type="submit" data-busy-label="Memproses…">Upgrade ke Pro</button>
-        </form>
+        <p class="card-meta">Paket aktif Anda</p>
       {% endif %}
-    </div>
+    {% elif current_billing %}
+      <form class="card-hidden-form" method="post" action="/billing/upgrade" hidden>
+        {% include "_csrf.html" %}
+      </form>
+    {% endif %}
+  {% if not current_billing or current_billing.plan.id == 'pro' %}
+  </a>
+  {% else %}
   </article>
+  {% endif %}
 </section>
 
 <section class="section card">

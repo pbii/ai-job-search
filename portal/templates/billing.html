@@ -48,7 +48,8 @@
 </section>
 
 <section class="section grid grid--2">
-  <article class="card card--plan">
+  {% set can_downgrade = billing.plan.id == 'pro' and billing.subscription.pending_plan_id != 'free' %}
+  <article class="card card--plan{% if can_downgrade %} card--clickable{% endif %}"{% if can_downgrade %} data-card-submit="1" role="button" tabindex="0" aria-label="Downgrade ke Gratis"{% endif %}>
     <div class="card-head">
       <h3>Paket {{ billing.plans.free.name }}</h3>
       <span class="card-meta">{{ billing.price_info.free.display }}</span>
@@ -58,17 +59,15 @@
       <li>{{ 'Semua sumber lowongan' if billing.plans.free.portal_sources_limit is none else (billing.plans.free.portal_sources_limit ~ ' sumber lowongan') }}</li>
       <li>Refresh scrape {{ billing.plans.free.scrape_interval_hours }} jam sekali</li>
     </ul>
-    {% if billing.plan.id == 'pro' and billing.subscription.pending_plan_id != 'free' %}
-    <form class="form" method="post" action="/billing/downgrade">
+    {% if can_downgrade %}
+    <form class="card-hidden-form" method="post" action="/billing/downgrade" hidden>
       {% include "_csrf.html" %}
-      <div class="form-actions">
-        <button class="button button--secondary" type="submit" data-busy-label="Menjadwalkan…">Downgrade ke Gratis</button>
-      </div>
     </form>
     {% endif %}
   </article>
 
-  <article class="card card--plan">
+  {% set can_upgrade = billing.plan.id != 'pro' or billing.subscription.status == 'trialing' or billing.subscription.pending_plan_id %}
+  <article class="card card--plan{% if can_upgrade %} card--clickable{% endif %}"{% if can_upgrade %} data-card-submit="1" role="button" tabindex="0" aria-label="Upgrade ke Pro"{% endif %}>
     <div class="card-head">
       <h3>Paket {{ billing.plans.pro.name }}</h3>
       <span class="card-meta">{{ billing.price_info.pro.display }}</span>
@@ -78,12 +77,9 @@
       <li>{{ 'Semua sumber lowongan' if billing.plans.pro.portal_sources_limit is none else (billing.plans.pro.portal_sources_limit ~ ' sumber lowongan') }}</li>
       <li>Refresh scrape {{ billing.plans.pro.scrape_interval_hours }} jam sekali</li>
     </ul>
-    {% if billing.plan.id != 'pro' or billing.subscription.status == 'trialing' or billing.subscription.pending_plan_id %}
-    <form class="form" method="post" action="/billing/upgrade">
+    {% if can_upgrade %}
+    <form class="card-hidden-form" method="post" action="/billing/upgrade" hidden>
       {% include "_csrf.html" %}
-      <div class="form-actions">
-        <button class="button" type="submit" data-busy-label="Memproses…">Upgrade ke Pro</button>
-      </div>
     </form>
     {% endif %}
   </article>

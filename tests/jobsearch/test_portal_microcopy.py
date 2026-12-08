@@ -244,7 +244,18 @@ class PortalMicrocopyRenderTest(unittest.TestCase):
                     self.assertNotIn("topbar-public-nav", res.text, path)
                     self.assertNotIn('href="/pricing"', res.text, path)
                 else:
-                    self.assertIn('href="/pricing"', res.text, path)
+                    nav_match = re.search(
+                        r'<nav class="topbar-public-nav"[^>]*>(.*?)</nav>',
+                        res.text,
+                        re.S,
+                    )
+                    self.assertIsNotNone(nav_match, path)
+                    nav_html = nav_match.group(1)
+                    self.assertIn('href="/login"', nav_html, path)
+                    self.assertNotIn('href="/pricing"', nav_html, path)
+                    self.assertNotIn('href="/register"', nav_html, path)
+                    if path == "/":
+                        self.assertIn('href="/pricing"', res.text, path)
 
         # Authenticated surfaces: sidebar, topbar, bottom-right corner brand, page titles
         csrf = csrf_token(self.client, "/login")

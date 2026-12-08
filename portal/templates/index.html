@@ -4,18 +4,12 @@
 
 {% block content %}
 <section class="hero">
-  <h1>Cari lowongan remote yang tepat, siapkan CV, lalu approve dulu sebelum melamar.</h1>
+  <h1>Kurasi lowongan remote, siapkan CV ATS, kirim setelah Anda setujui.</h1>
   <p class="lede">
-    lamarin.ai membantu pencari kerja remote di Indonesia dan ASEAN mencari lowongan
-    lintas portal, menilai kecocokan profil, lalu menyusun draf CV ATS dan cover letter.
-    <strong>Tidak ada auto-apply tanpa persetujuan</strong>: Anda selalu memeriksa
-    dan menyetujui setiap lamaran sebelum dikirim.
+    Dirancang untuk pencari kerja remote di Indonesia dan ASEAN. lamarin.ai menyaring
+    lowongan lintas portal, memetakan kecocokan profil, dan menyusun draf CV ATS serta
+    cover letter—<strong>tanpa kirim otomatis sebelum persetujuan Anda</strong>.
   </p>
-  <div class="actions">
-    <a class="button" href="/register?plan=pro">Mulai Trial Pro {{ pricing.pro.trial_days }} Hari</a>
-    <a class="button button--secondary" href="/pricing">Lihat Paket &amp; Pricing</a>
-    <a class="button button--secondary" href="/login">Masuk</a>
-  </div>
 </section>
 
 <section class="section" id="cara-kerja">
@@ -140,7 +134,7 @@
   </div>
 
   <div class="plan-summary-grid">
-    <article class="plan-card">
+    <a class="plan-card card--clickable" href="/register" aria-label="Mulai Gratis">
       <div class="plan-card-body">
         <div class="plan-card-head">
           <h3>Paket {{ pricing.free.name }}</h3>
@@ -153,10 +147,9 @@
           <li>{{ check_icon() }}<span>Pembaruan lowongan setiap {{ pricing.free.scrape_interval_hours }} jam</span></li>
         </ul>
       </div>
-      <a class="plan-btn plan-btn--outline" href="/register">Mulai Gratis</a>
-    </article>
+    </a>
 
-    <article class="plan-card plan-card--pro">
+    <a class="plan-card plan-card--pro card--clickable" href="/register?plan=pro" aria-label="Coba {{ pricing.pro.name }} {{ pricing.pro.trial_days }} Hari Gratis">
       <div class="plan-card-body">
         <div class="plan-card-head">
           <h3>Paket {{ pricing.pro.name }}</h3>
@@ -169,11 +162,7 @@
           <li>{{ check_icon() }}<span>Pembaruan prioritas setiap {{ pricing.pro.scrape_interval_hours }} jam{% if pricing.pro.trial_days > 0 %} · Tanpa kartu kredit{% endif %}</span></li>
         </ul>
       </div>
-      <a class="plan-btn plan-btn--pro" href="/register?plan=pro">
-        <span>Coba {{ pricing.pro.name }} {{ pricing.pro.trial_days }} Hari Gratis</span>
-        <svg class="plan-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-      </a>
-    </article>
+    </a>
   </div>
 </section>
 {% endblock %}

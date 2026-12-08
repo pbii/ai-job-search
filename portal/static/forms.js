@@ -332,3 +332,33 @@ document.addEventListener("click", (event) => {
       : (target.dataset.showLabel || "Tampilkan kata sandi")
   );
 });
+
+(function () {
+  function submitCardForm(card) {
+    const form = card.querySelector("form");
+    if (!(form instanceof HTMLFormElement) || form.dataset.submitting === "1") return;
+    form.dataset.submitting = "1";
+    card.setAttribute("aria-busy", "true");
+    form.submit();
+  }
+
+  document.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    const card = target.closest("[data-card-submit]");
+    if (!(card instanceof HTMLElement)) return;
+    if (target.closest("a, button, input, select, textarea")) return;
+    if (window.getSelection && window.getSelection().toString().trim()) return;
+    submitCardForm(card);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    const card = target.closest("[data-card-submit]");
+    if (!(card instanceof HTMLElement) || target !== card) return;
+    event.preventDefault();
+    submitCardForm(card);
+  });
+})();

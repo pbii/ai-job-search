@@ -89,15 +89,11 @@
         </div>
         {% else %}
         {% block public_nav %}
+        {% if request.url.path != '/login' %}
         <nav class="topbar-public-nav" aria-label="Navigasi publik">
-          <a class="topbar-nav-link{% if request.url.path == '/pricing' %} is-active{% endif %}" href="/pricing"{% if request.url.path == '/pricing' %} aria-current="page"{% endif %}>Pricing</a>
-          {% if request.url.path != '/register' %}
-          <a class="topbar-nav-link" href="/register">Daftar</a>
-          {% endif %}
-          {% if request.url.path != '/login' %}
           <a class="topbar-login" href="/login">Masuk</a>
-          {% endif %}
         </nav>
+        {% endif %}
         {% endblock %}
         {% endif %}
       </div>
