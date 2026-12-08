@@ -51,8 +51,8 @@ class PortalAuthTest(unittest.TestCase):
         self.assertIn("button--full", response.text)
         self.assertIn(">Masuk</button>", response.text)
         self.assertIn('Belum punya akun? <a href="/register">Buat akun</a>', response.text)
-        self.assertNotIn("lupa", response.text.lower())
-        self.assertNotIn("forgot", response.text.lower())
+        self.assertIn('href="/forgot-password"', response.text)
+        self.assertIn("Lupa kata sandi?", response.text)
 
     def test_wrong_password_shows_error_without_session(self):
         response = post_csrf(self.client, "/login", self.csrf,

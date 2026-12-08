@@ -134,6 +134,8 @@ Daftar inventarisasi per berkas untuk audit menyeluruh:
 | 25 | `portal/templates/integrations.html` | Sinkronisasi Gmail/Notion & tinjau proposal Gmail Sync | 2 (`Perlu tinjauan manual`, empty state 2 bagian) |
 | 26 | `portal/templates/billing.html` | Detail paket, kuota bulanan, upgrade/downgrade/cancel, invoice | 1 (empty state 2 bagian) |
 | 27 | `portal/templates/settings.html` | Koneksi model, pencarian, penjadwal, notifikasi, profil, token, Notion, reset | 3 (empty state `.empty` token, sentence case heading & tombol Notion) |
+| 28 | `portal/templates/forgot_password.html` | Permintaan tautan reset kata sandi via email SMTP | 0 (baru di Prompt 66, sesuai panduan microcopy) |
+| 29 | `portal/templates/reset_password.html` | Pembuatan kata sandi baru melalui token reset sekali pakai | 0 (baru di Prompt 66, sesuai panduan microcopy) |
 
 ### Modul Python yang Merender Teks Pengguna
 - `portal/app.py`: 9 pesan error/status (menambahkan konteks tindakan pada pesan validasi `/portals`, `/templates`, `/integrations`, `/interview`, `/skill-gaps`, `/outcome`, `/report`, `/apply`).

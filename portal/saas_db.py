@@ -544,6 +544,16 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_oauth_accounts_user
             ON oauth_accounts(user_id);
+
+        CREATE TABLE IF NOT EXISTS password_reset_tokens (
+            token_hash TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            expires_at TEXT NOT NULL,
+            used_at TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_password_reset_user
+            ON password_reset_tokens(user_id);
         """
     )
     app_cols = {
@@ -1225,6 +1235,163 @@ def find_or_create_oauth_user(
     created_user = _row_to_user(created_row)
     assert created_user is not None
     return created_user, True
+
+
+RESET_TOKEN_TTL_SECONDS = 3600
+
+
+def _hash_reset_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def _iso_from_dt(dt: datetime | None) -> str:
+    current = dt.astimezone(timezone.utc) if dt is not None else datetime.now(timezone.utc)
+    return current.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _dt_from_iso(value: str) -> datetime:
+    return datetime.strptime(str(value), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+
+def create_password_reset_token(
+    root: Path,
+    *,
+    email: str,
+    ttl_seconds: int = RESET_TOKEN_TTL_SECONDS,
+    now: datetime | None = None,
+) -> dict[str, Any] | None:
+    """Create a 1-hour single-use reset token for a registered non-owner account.
+
+    Owner password is controlled by JOBSEARCH_PORTAL_PASSWORD and overwritten on
+    every server startup (ensure_owner), so email reset applies only to regular
+    registered user accounts. Returns None for unknown or owner emails so
+    callers never leak account existence.
+    """
+    try:
+        cleaned_email = validate_email(email)
+    except ValueError:
+        return None
+
+    current_dt = now.astimezone(timezone.utc) if now is not None else datetime.now(timezone.utc)
+    now_iso = _iso_from_dt(current_dt)
+    expires_iso = _iso_from_dt(current_dt + timedelta(seconds=max(1, int(ttl_seconds))))
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = _hash_reset_token(raw_token)
+
+    with _connect(root) as conn:
+        row = conn.execute(
+            "SELECT * FROM users WHERE email = ? COLLATE NOCASE", (cleaned_email,)
+        ).fetchone()
+        if row is None:
+            return None
+        uid = str(row["id"])
+        # Owner password is controlled by JOBSEARCH_PORTAL_PASSWORD on startup.
+        if bool(row["is_owner"]) or uid == OWNER_USER_ID:
+            return None
+        conn.execute(
+            "DELETE FROM password_reset_tokens WHERE user_id = ? AND used_at IS NULL",
+            (uid,),
+        )
+        conn.execute(
+            """
+            INSERT INTO password_reset_tokens (token_hash, user_id, expires_at, used_at, created_at)
+            VALUES (?, ?, ?, NULL, ?)
+            """,
+            (token_hash, uid, expires_iso, now_iso),
+        )
+        user = _row_to_user(row)
+
+    assert user is not None
+    return {"token": raw_token, "user": user, "expires_at": expires_iso}
+
+
+def verify_password_reset_token(
+    root: Path,
+    raw_token: str,
+    *,
+    now: datetime | None = None,
+) -> dict[str, Any] | None:
+    """Validate an unused, unexpired password reset token without consuming it."""
+    cleaned = str(raw_token or "").strip()
+    if not cleaned:
+        return None
+    current_dt = now.astimezone(timezone.utc) if now is not None else datetime.now(timezone.utc)
+    token_hash = _hash_reset_token(cleaned)
+
+    with _connect(root) as conn:
+        row = conn.execute(
+            """
+            SELECT t.expires_at, t.used_at, u.*
+            FROM password_reset_tokens t
+            JOIN users u ON u.id = t.user_id
+            WHERE t.token_hash = ?
+            """,
+            (token_hash,),
+        ).fetchone()
+    if row is None:
+        return None
+    if row["used_at"] is not None:
+        return None
+    if bool(row["is_owner"]) or str(row["id"]) == OWNER_USER_ID:
+        return None
+    if _dt_from_iso(str(row["expires_at"])) <= current_dt:
+        return None
+    return _row_to_user(row)
+
+
+def consume_password_reset_token(
+    root: Path,
+    raw_token: str,
+    *,
+    new_password: str,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Verify token, update user password with scrypt, and mark token single-use spent."""
+    cleaned = str(raw_token or "").strip()
+    if not cleaned:
+        raise ValueError("Tautan reset kata sandi tidak valid.")
+    if not isinstance(new_password, str) or len(new_password.strip()) < 8:
+        raise ValueError("Kata sandi minimal 8 karakter.")
+
+    current_dt = now.astimezone(timezone.utc) if now is not None else datetime.now(timezone.utc)
+    now_iso = _iso_from_dt(current_dt)
+    token_hash = _hash_reset_token(cleaned)
+    pwd_hash = hash_password_scrypt(new_password)
+
+    with _connect(root) as conn:
+        row = conn.execute(
+            """
+            SELECT t.expires_at, t.used_at, u.*
+            FROM password_reset_tokens t
+            JOIN users u ON u.id = t.user_id
+            WHERE t.token_hash = ?
+            """,
+            (token_hash,),
+        ).fetchone()
+        if row is None:
+            raise ValueError("Tautan reset kata sandi tidak valid.")
+        if row["used_at"] is not None:
+            raise ValueError("Tautan reset kata sandi sudah pernah digunakan.")
+        if _dt_from_iso(str(row["expires_at"])) <= current_dt:
+            raise ValueError("Tautan reset kata sandi sudah kedaluwarsa.")
+        uid = str(row["id"])
+        if bool(row["is_owner"]) or uid == OWNER_USER_ID:
+            raise ValueError(
+                "Kata sandi akun pemilik dikendalikan oleh variabel lingkungan JOBSEARCH_PORTAL_PASSWORD."
+            )
+        conn.execute(
+            "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
+            (pwd_hash, now_iso, uid),
+        )
+        conn.execute(
+            "UPDATE password_reset_tokens SET used_at = ? WHERE user_id = ? AND used_at IS NULL",
+            (now_iso, uid),
+        )
+        updated_row = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+
+    user = _row_to_user(updated_row)
+    assert user is not None
+    return user
 
 
 def authenticate_user(

@@ -146,6 +146,22 @@ def _send_via_smtp(
         client.send_message(msg)
 
 
+def _smtp_credentials(config_path: str | Path | None) -> tuple[str, str]:
+    """Load Gmail SMTP (username, app_password) from config/env without raising."""
+    try:
+        cfg = config_module.load(config_path)
+    except ConfigError as exc:
+        logger.warning("Konfigurasi SMTP tidak dapat dimuat: %s", _clean_text(exc))
+        return "", ""
+    return _clean_header(cfg.gmail.username), cfg.gmail_password().strip()
+
+
+def smtp_configured(config_path: str | Path | None) -> bool:
+    """Return True when Gmail SMTP username and app password are configured."""
+    sender, password = _smtp_credentials(config_path)
+    return bool(sender and password)
+
+
 def _dispatch(
     root: Path,
     config_path: str | Path | None,
@@ -418,3 +434,45 @@ def notify_gmail_proposals(
         user_id=user_id,
         db_root=db_root,
     )
+
+
+def send_password_reset_email(
+    config_path: str | Path | None,
+    *,
+    recipient: str,
+    reset_url: str,
+) -> dict[str, Any]:
+    """Send a single-use password reset link using the configured Gmail SMTP sender."""
+    cleaned_recipient = _clean_header(recipient)
+    if not cleaned_recipient or not _EMAIL_RE.fullmatch(cleaned_recipient):
+        return {"sent": False, "reason": "invalid_recipient"}
+
+    sender, password = _smtp_credentials(config_path)
+    if not sender or not password:
+        logger.warning("Permintaan reset kata sandi dilewati: kredensial Gmail SMTP belum lengkap.")
+        return {"sent": False, "reason": "missing_smtp_credentials"}
+
+    subject = "[lamarin.ai] Reset kata sandi akun Anda"
+    body = "\n".join(
+        [
+            "Anda menerima email ini karena ada permintaan reset kata sandi untuk akun lamarin.ai Anda.",
+            "",
+            f"Gunakan tautan berikut untuk membuat kata sandi baru (berlaku 1 jam dan hanya sekali pakai):",
+            reset_url,
+            "",
+            "Abaikan email ini bila Anda tidak mengajukan permintaan reset kata sandi.",
+        ]
+    )
+    try:
+        _send_via_smtp(
+            sender=sender,
+            password=password,
+            recipient=cleaned_recipient,
+            subject=subject,
+            body=body,
+        )
+    except Exception as exc:  # noqa: BLE001 - SMTP error must never crash the request
+        sanitized = _clean_text(exc)
+        logger.warning("Gagal mengirim email reset kata sandi: %s", sanitized)
+        return {"sent": False, "reason": "smtp_error", "error": sanitized}
+    return {"sent": True}

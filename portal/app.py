@@ -43,6 +43,7 @@ from . import (
     gmail_proposals,
     interview_practice,
     interview_prep,
+    notifier,
     notion_sync,
     oauth,
     offline_report,
@@ -73,6 +74,8 @@ PUBLIC_PATHS = {
     "/health",
     "/login",
     "/register",
+    "/forgot-password",
+    "/reset-password",
     "/api/auth/login",
     "/api/auth/register",
     "/auth/google",
@@ -302,6 +305,7 @@ def create_app(
         interval_hours=initial_gmail_interval,
     )
     app.state.login_limiter = auth.LoginRateLimiter()
+    app.state.reset_limiter = auth.LoginRateLimiter()
 
     def _ctx(request: Request):
         return tenants.context_for_user(app.state, _current_user_id(request))
@@ -569,6 +573,164 @@ def create_app(
             return _render_login(request, error=str(exc), status_code=400)
         _set_authenticated_session(request, user, remember_me=True)
         return RedirectResponse("/dashboard", status_code=303)
+
+    def _render_forgot_password(
+        request: Request,
+        *,
+        email: str = "",
+        submitted: bool = False,
+        error: str | None = None,
+        status_code: int = 200,
+    ) -> HTMLResponse:
+        return render(
+            request,
+            "forgot_password.html",
+            {
+                "smtp_available": notifier.smtp_configured(app.state.config_path),
+                "email": email,
+                "submitted": submitted,
+                "error": error,
+            },
+            status_code=status_code,
+        )
+
+    @app.get("/forgot-password", response_class=HTMLResponse)
+    def forgot_password_page(request: Request):
+        if request.session.get("authenticated"):
+            return RedirectResponse("/dashboard", status_code=303)
+        return _render_forgot_password(request)
+
+    @app.post("/forgot-password", response_class=HTMLResponse)
+    def forgot_password_submit(
+        request: Request,
+        email: str = Form(""),
+    ):
+        limiter = app.state.reset_limiter
+        ip = request.client.host if request.client else "unknown"
+        if limiter.is_blocked(ip):
+            return PlainTextResponse(
+                "Terlalu banyak permintaan reset kata sandi. Coba lagi nanti.",
+                status_code=429,
+                headers={"Retry-After": str(limiter.retry_after(ip))},
+            )
+        limiter.record_failure(ip)
+
+        cleaned_email = email.strip()
+        if not notifier.smtp_configured(app.state.config_path):
+            return _render_forgot_password(
+                request,
+                email=cleaned_email,
+                error="Reset kata sandi melalui email belum tersedia karena konfigurasi SMTP belum diatur.",
+            )
+
+        token_info = saas_db.create_password_reset_token(
+            app.state.root, email=cleaned_email
+        )
+        if token_info is not None:
+            public_base = (
+                os.environ.get("JOBSEARCH_PORTAL_PUBLIC_URL")
+                or os.environ.get("JOBSEARCH_PORTAL_URL")
+                or str(request.base_url)
+            ).strip().rstrip("/")
+            reset_url = f"{public_base}/reset-password?{urlencode({'token': token_info['token']})}"
+            notifier.send_password_reset_email(
+                app.state.config_path,
+                recipient=token_info["user"]["email"],
+                reset_url=reset_url,
+            )
+
+        # Identical response regardless of whether the email exists or belongs to owner.
+        return _render_forgot_password(request, email="", submitted=True)
+
+    @app.get("/reset-password", response_class=HTMLResponse)
+    def reset_password_page(
+        request: Request,
+        token: str = Query(""),
+    ):
+        if request.session.get("authenticated"):
+            return RedirectResponse("/dashboard", status_code=303)
+        user = saas_db.verify_password_reset_token(app.state.root, token)
+        if user is None:
+            return render(
+                request,
+                "reset_password.html",
+                {
+                    "token": "",
+                    "token_valid": False,
+                    "success": False,
+                    "error": "Tautan reset kata sandi tidak valid atau sudah kedaluwarsa.",
+                },
+                status_code=400,
+            )
+        return render(
+            request,
+            "reset_password.html",
+            {
+                "token": token,
+                "token_valid": True,
+                "success": False,
+                "error": None,
+            },
+        )
+
+    @app.post("/reset-password", response_class=HTMLResponse)
+    def reset_password_submit(
+        request: Request,
+        token: str = Form(""),
+        password: str = Form(""),
+        password_confirm: str = Form(""),
+    ):
+        if saas_db.verify_password_reset_token(app.state.root, token) is None:
+            return render(
+                request,
+                "reset_password.html",
+                {
+                    "token": "",
+                    "token_valid": False,
+                    "success": False,
+                    "error": "Tautan reset kata sandi tidak valid atau sudah kedaluwarsa.",
+                },
+                status_code=400,
+            )
+        if password != password_confirm:
+            return render(
+                request,
+                "reset_password.html",
+                {
+                    "token": token,
+                    "token_valid": True,
+                    "success": False,
+                    "error": "Konfirmasi kata sandi tidak cocok.",
+                },
+                status_code=400,
+            )
+        try:
+            saas_db.consume_password_reset_token(
+                app.state.root, token, new_password=password
+            )
+        except ValueError as exc:
+            still_valid = saas_db.verify_password_reset_token(app.state.root, token) is not None
+            return render(
+                request,
+                "reset_password.html",
+                {
+                    "token": token if still_valid else "",
+                    "token_valid": still_valid,
+                    "success": False,
+                    "error": str(exc),
+                },
+                status_code=400,
+            )
+        return render(
+            request,
+            "reset_password.html",
+            {
+                "token": "",
+                "token_valid": False,
+                "success": True,
+                "error": None,
+            },
+        )
 
     @app.get("/register", response_class=HTMLResponse)
     def register_page(request: Request):
