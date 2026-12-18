@@ -89,6 +89,11 @@ def build_parser() -> argparse.ArgumentParser:
     _add_repo_options(verify)
     verify.add_argument("pdf", nargs="?", help="file PDF yang diverifikasi")
 
+    ingest_cmd = sub.add_parser("ingest-html", help="impor halaman HTML lowongan lokal (tanpa LLM)")
+    _add_repo_options(ingest_cmd)
+    ingest_cmd.add_argument("html_file", help="path ke file HTML lowongan")
+    ingest_cmd.add_argument("--url", help="URL lowongan (opsional jika HTML memuat canonical/og:url)")
+
     init = sub.add_parser("init", help="buat file konfigurasi")
     _add_repo_options(init)
     _add_agent_options(init)
@@ -224,6 +229,7 @@ def execute_agent_command(
             interactive=effective_interactive,
             auto_approve=bool(getattr(args, "yes", False)),
             verbose=verbose,
+            log=log,
         )
         emit(f"/{name} mulai; model={cfg.llm.model}")
         result = agent.run(system, user)
@@ -308,6 +314,18 @@ def main(argv: list[str] | None = None) -> int:
             return deterministic.verify(root, args.pdf, extra)
         if args.command == "salary":
             return deterministic.salary(root, extra)
+        if args.command == "ingest-html":
+            result = deterministic.ingest_html(root, args.html_file, url=args.url)
+            if result.added:
+                ui.success(
+                    f"ingest-html: tersimpan {result.key} ({result.title}) "
+                    f"[{result.guard_verdict}]"
+                )
+            elif result.already_applied:
+                ui.info(f"ingest-html: dilewati (sudah ada di tracker): {result.key}")
+            else:
+                ui.info(f"ingest-html: dilewati (duplikat di seen_jobs.json): {result.key}")
+            return 0
 
         ui.error(f"command tidak dikenal: {args.command}")
         return 2

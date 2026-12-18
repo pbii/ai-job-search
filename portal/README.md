@@ -64,11 +64,40 @@ jobsearch portal --host 127.0.0.1 --port 8000
 | `JOBSEARCH_GOOGLE_CLIENT_SECRET` | `""` | Google OAuth 2.0 client secret (`GOOGLE_CLIENT_SECRET` alias supported). |
 | `JOBSEARCH_GITHUB_CLIENT_ID` | `""` | GitHub OAuth client ID (`GITHUB_CLIENT_ID` alias supported; callback `http://127.0.0.1:8000/auth/github/callback`). |
 | `JOBSEARCH_GITHUB_CLIENT_SECRET` | `""` | GitHub OAuth client secret (`GITHUB_CLIENT_SECRET` alias supported). |
+| `JOBSEARCH_PORTAL_ADMIN_EMAILS` | `""` | Comma-separated emails that also get owner/admin access (in addition to `users.is_owner`). |
 | `JOBSEARCH_PORTAL_DEV_MODE` | `false` | Local-development-only auth simulator (`true` enables clickable local password reset link preview without SMTP and local Google/GitHub sign-in simulation on loopback hosts when `JOBSEARCH_PORTAL_SECURE_COOKIES=false`). |
 
 Secrets and API keys used by the underlying workflows are read from the same
-environment variables as `jobsearch` (for example `OPENAI_API_KEY`); they are
-not stored in the portal.
+environment variables as `jobsearch` (for example `OPENAI_API_KEY`). By
+default they come from the environment; the owner/admin can also set them from
+`/admin` (see below). Values saved from the web are stored in
+`admin_secrets.json` next to the config file (default
+`~/.config/jobsearch/admin_secrets.json`, mode `0600`) and take precedence over
+environment variables for the portal process. The standalone `jobsearch` CLI
+still reads only the environment.
+
+## Admin secrets (web)
+
+Accounts with `users.is_owner` (the owner/admin) see an **Admin** link and can
+manage these global secrets at `/admin`:
+
+| Logical name | Config environment variable |
+|---|---|
+| `llm_api_key` | `llm.api_key_env` (`OPENAI_API_KEY` by default) |
+| `brave_api_key` | `search.brave_api_key_env` (`BRAVE_API_KEY`) |
+| `tavily_api_key` | `search.tavily_api_key_env` (`TAVILY_API_KEY`) |
+| `gmail_app_password` | `gmail.password_env` (`GMAIL_APP_PASSWORD`) |
+| `notion_token` | `notion.token_env` (`NOTION_TOKEN`) |
+
+Values are written atomically to `admin_secrets.json` (mode `0600`) and applied
+to the running process immediately, so background jobs and schedulers pick
+them up without a restart. Blank fields keep the existing value; each saved
+secret can be removed with its **Hapus** button. `JOBSEARCH_ADMIN_SECRETS_FILE`
+overrides the file location.
+
+Non-owner accounts get `404` for `/admin`. The page never renders a saved
+secret in full; it only shows a masked suffix and whether the value comes from
+the admin file or the environment.
 
 ## Architecture
 

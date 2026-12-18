@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import fnmatch
-import json
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from . import agent_tools, ui
 from .config import Config
@@ -50,6 +49,7 @@ class Agent:
         interactive: bool = True,
         auto_approve: bool = False,
         verbose: bool = False,
+        log: Callable[[str], None] | None = None,
     ) -> None:
         self.root = root.resolve()
         self.config = config
@@ -67,8 +67,17 @@ class Agent:
         self.interactive = interactive
         self.auto_approve = auto_approve
         self.verbose = verbose
+        self.log = log
         self.fatal_error: str | None = None
         self.tool_history: list[ToolRecord] = []
+
+    def _trace(self, message: str) -> None:
+        if not self.verbose:
+            return
+        if self.log is not None:
+            self.log(message)
+        else:
+            ui.warn(message)
 
     def execute(self, name: str, arguments: dict[str, Any]) -> str:
         if self.allowed_tools is not None and name not in self.allowed_tools:
@@ -96,9 +105,7 @@ class Agent:
                     f"ERROR: {name} membutuhkan persetujuan pengguna ({reason}). "
                     "Jalankan secara interaktif atau pakai --yes."
                 )
-        if self.verbose:
-            preview = json.dumps(arguments, ensure_ascii=False)
-            ui.warn(f"[tool] {name} {preview[:300]}")
+        self._trace(f"[tool] {name}")
         try:
             output = agent_tools.execute(self, name, arguments)
         except CriticalToolError as exc:
@@ -126,8 +133,7 @@ class Agent:
         last_text = ""
         tools = agent_tools.schemas(self.allowed_tools)
         for step in range(1, self.max_steps + 1):
-            if self.verbose:
-                ui.warn(f"[agent] langkah {step}/{self.max_steps}: memanggil LLM")
+            self._trace(f"[agent] langkah {step}/{self.max_steps}: memanggil LLM")
             try:
                 message = self.provider.chat(messages, tools=tools)
             except JobSearchError as exc:
@@ -139,8 +145,6 @@ class Agent:
             if not calls:
                 return AgentRun(text=last_text, ok=bool(last_text), steps=step)
             for call in calls:
-                if self.verbose:
-                    ui.warn(f"[agent] {call.name}")
                 result = self.execute(call.name, call.arguments)
                 messages.append(
                     {

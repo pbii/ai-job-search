@@ -122,10 +122,14 @@ looks identical to a job never seen, and the recorded status is what makes a lat
 ghost report self-triaging. `isActive: true` is only the absence of that banner, not
 proof the posting is open; deadlines and dead URLs remain `/rank`'s job.
 
-**From WebSearch results:** Use `WebFetch` on the posting URL and extract the same
-fields manually. If it returns HTTP 403, retry with browser headers via `python3 tools/fetch_page.py` per
-`.claude/skills/job-application-assistant/09-web-research.md` before giving up — most
-bank and corporate sites reject WebFetch's user agent while serving browsers normally.
+**From WebSearch results (and escalation order):** Follow the escalation order in `.claude/skills/job-application-assistant/09-web-research.md` strictly:
+1. **Installed portal CLI `detail`** when the URL belongs to an installed portal in `.agents/skills/`.
+2. **Public ATS API adapter** (`tools/ats_api.py`, tried automatically by `WebFetch` in the Python CLI for Greenhouse, Lever, Ashby, Workable; respects `robots.txt`, maps only documented fields, passes description through `posting_guard`, tags `source: "ats_api"`).
+3. **`WebFetch`** on the posting URL (runs `posting_guard`; rejects Cloudflare/anti-bot challenge pages, empty pages, and title-only stubs).
+4. **`fetch_page.py` (JSON-LD)** (`python3 tools/fetch_page.py` — parses `<script type="application/ld+json">` `JobPosting` before stripping `<script>`, with bounded `__NEXT_DATA__` fallback; honors `robots.txt` on every hop; never bypasses sites that refuse access, and never uses CAPTCHA solvers, challenge bypasses, or rotating proxies).
+5. **`WebSearch`** for the canonical employer posting URL.
+6. **Manual HTML ingest** (`jobsearch ingest-html <file.html> [--url <URL>]` or Portal `/scrape#manual-html`, `source: "manual_html"`).
+7. **Mark `unreachable`** if every step above fails, or if `WebFetch`/`posting_guard` rejects a challenge, empty, or title-only page: store `"status": "unreachable"`, `"fit": null`, and `"last_fetch_error": "<short reason>"` (never `"expired"`, which is only for postings proven closed). **Never perform a fit assessment, rank, or draft from failed, challenge, or title-only content** — `unreachable` entries stay eligible for retry on the next run.
 
 **Store a URL that actually resolves to the posting.** A listing-page URL with a
 `#fragment` appended (`.../jobs/ciso/#ikerian`) is not a posting: it fetches fine and
@@ -181,10 +185,10 @@ It prints one line: the canonical key for that posting. The key must be a pure f
       "posted_date": "YYYY-MM-DD" | null,
       "deadline": "YYYY-MM-DD" | null,
       "employment_type": "full_time" | "part_time" | "contract" | "freelance" | null,
-      "fit": "high/medium/low",
+      "fit": "high/medium/low" | null,
       "status": "new/skipped/ranked/expired/unreachable",
       "portal": "<source portal skill, its folder name under .agents/skills/>",
-      "source": "cli/websearch"
+      "source": "cli/websearch" // or "ats_api" / "manual_html"
     }
   }
 }
@@ -200,7 +204,7 @@ The tool rechecks deduplication against the current state and tracker, computes 
 
 The `portal` field records which CLI skill produced the job (results are already tagged per portal in Step 1b - persist that tag here). Entries written before this field existed lack it; the health check (Step 4.75) attributes those by matching the URL's domain against each portal's base URL, so do not backfill.
 
-The `source` field records which mechanism produced the entry: `cli` for Step 1b portal-CLI output, `websearch` for the Step 1c fallback. This is what keeps a ghost-job report diagnosable after the run's summary is gone: a stored entry whose URL later resolves to nothing (or to a different job) reads very differently depending on whether it came from live CLI output or from a search index that can be weeks stale - and a presented job with no entry here at all points at fabrication, which Rule 1 forbids. Entries written before this field existed lack it; never backfill it - the mechanism was not recorded.
+The `source` field records which mechanism produced the entry: `cli` for Step 1b portal-CLI output, `websearch` for the Step 1c fallback, `ats_api` for official public ATS API adapters (Greenhouse, Lever, Ashby, Workable), and `manual_html` for user-supplied HTML ingested via `jobsearch ingest-html` or the portal form. This is what keeps a ghost-job report diagnosable after the run's summary is gone: a stored entry whose URL later resolves to nothing (or to a different job) reads very differently depending on whether it came from live CLI output or from a search index that can be weeks stale - and a presented job with no entry here at all points at fabrication, which Rule 1 forbids. Entries written before this field existed lack it; never backfill it - the mechanism was not recorded.
 
 `/rank` extends this schema additively: ranked entries also carry `rank_score` (0–100 overall score), `rank_verdict` (fit band, e.g. "strong fit"), `rank_date` (ISO date of ranking), the veto fields `location_verdict` and `language_gate` (both PASS/FAIL/FLAG) with `language_note` (the quoted requirement explaining a non-PASS), and `strengths`/`gaps` (1-3 verbatim bullets each, copied from the scoring agent's findings). The `status` field is set to `"ranked"`. Do not drop any of these fields when re-writing entries. Entries ranked before `strengths`/`gaps` existed simply lack them; readers tolerate their absence and never backfill by guessing. Entries ranked before the verdict rename may carry a legacy PASS/FAIL/FLAG string in `location` - read that as the verdict when `location_verdict` is absent; in fresh entries `location` is always a place, never a verdict.
 

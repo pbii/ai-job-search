@@ -57,6 +57,36 @@ class AgentTest(unittest.TestCase):
             self.assertEqual(tool_messages[0]["name"], "Write")
             self.assertIn("Wrote", tool_messages[0]["content"])
 
+    def test_verbose_traces_go_to_log_callback_without_tool_arguments(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_repo(tmp)
+            provider = ScriptedProvider(
+                [
+                    {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            tool_call(
+                                "call-1",
+                                "Write",
+                                {"file_path": "notes.txt", "content": "hello"},
+                            )
+                        ],
+                    },
+                    {"role": "assistant", "content": "berkas dibuat"},
+                ]
+            )
+            lines: list[str] = []
+            agent = make_agent(root, provider, verbose=True, log=lines.append)
+            result = agent.run("system", "user")
+
+        self.assertTrue(result.ok)
+        self.assertTrue(any("[agent] langkah 1/" in line for line in lines))
+        self.assertIn("[tool] Write", lines)
+        self.assertFalse(any("hello" in line for line in lines))
+
     def test_denied_tool_returns_error_and_model_can_continue(self):
         import tempfile
 

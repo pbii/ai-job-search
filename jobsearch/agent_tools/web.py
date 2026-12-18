@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import importlib.util
 import json
 import re
 import subprocess
@@ -16,7 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.request import Request, urlopen
 
-from .. import guard
+from .. import guard, workflow_state
 from ..errors import CriticalToolError
 
 if TYPE_CHECKING:
@@ -282,6 +283,162 @@ def search(agent: "Agent", args: dict[str, Any]) -> str:
     return _search_error(query, failures, skipped)
 
 
+def _load_tool(root: Path, name: str):
+    """Load a module from <root>/tools/<name>.py (or repo tools/ fallback)."""
+    repo_tools = Path(__file__).resolve().parents[2] / "tools"
+    candidate = root / "tools" / f"{name}.py"
+    if not candidate.is_file():
+        candidate = repo_tools / f"{name}.py"
+    if not candidate.is_file():
+        return None
+    tools_dir = str(candidate.parent)
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    mod_name = f"_jobsearch_tool_{name}"
+    existing = sys.modules.get(mod_name)
+    if existing is not None and getattr(existing, "__file__", None) == str(candidate):
+        return existing
+    spec = importlib.util.spec_from_file_location(mod_name, candidate)
+    if spec is None or spec.loader is None:
+        return None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = module
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        sys.modules.pop(mod_name, None)
+        raise
+    return module
+
+
+def _sanitize_meta(posting_guard_mod: Any, metadata: dict[str, Any]) -> dict[str, Any]:
+    if posting_guard_mod is None:
+        return dict(metadata)
+    cleaned: dict[str, Any] = {}
+    for k, v in metadata.items():
+        if isinstance(v, str) and v.strip():
+            cleaned[k] = posting_guard_mod.clean_text(v)[0]
+        else:
+            cleaned[k] = v
+    return cleaned
+
+
+def _format_structured_header(
+    source_label: str,
+    metadata: dict[str, Any],
+    posting_guard_mod: Any = None,
+) -> str:
+    safe = _sanitize_meta(posting_guard_mod, metadata)
+    lines = [f"Fetched: {source_label}"]
+    meta_lines = []
+    for key in ("source", "platform", "title", "company", "location", "posted_date", "deadline", "employment_type", "canonical_url"):
+        val = safe.get(key)
+        if val:
+            meta_lines.append(f"- {key}: {val}")
+    if meta_lines:
+        lines.append("Structured metadata:")
+        lines.extend(meta_lines)
+    return "\n".join(lines)
+
+
+def _guard_text_or_html(
+    agent: "Agent",
+    content: str,
+    *,
+    require_posting: bool = True,
+) -> guard.GuardResult:
+    temp_path = agent.scratchpad / f"extract-{uuid.uuid4().hex}.html"
+    temp_path.write_text(content, encoding="utf-8")
+    try:
+        return guard.guard_auto_file(
+            agent.root,
+            temp_path,
+            agent.scratchpad,
+            require_posting=require_posting,
+        )
+    finally:
+        temp_path.unlink(missing_ok=True)
+
+
+def _try_manual_html_cache(agent: "Agent", url: str, max_chars: int) -> str | None:
+    seen_path = agent.root / "job_scraper" / "seen_jobs.json"
+    if not seen_path.is_file():
+        return None
+    try:
+        _, seen = workflow_state.load_state(agent.root)
+    except Exception:  # noqa: BLE001
+        return None
+    target = url.strip().rstrip("/")
+    for entry in seen.values():
+        if not isinstance(entry, dict) or entry.get("source") != "manual_html":
+            continue
+        entry_url = str(entry.get("url") or "").strip().rstrip("/")
+        if entry_url != target:
+            continue
+        rel = entry.get("posting_path") or entry.get("raw_capture_path")
+        if not isinstance(rel, str) or not rel.strip():
+            continue
+        cached = (agent.root / rel).resolve()
+        if not cached.is_file():
+            continue
+        if cached.suffix.lower() == ".json":
+            try:
+                payload = json.loads(cached.read_text(encoding="utf-8"))
+                text = str(payload.get("raw_text") or "")
+            except Exception:  # noqa: BLE001
+                continue
+        else:
+            text = cached.read_text(encoding="utf-8", errors="replace")
+        if not text.strip():
+            continue
+        guarded = guard.guard_text(agent.root, text, agent.scratchpad, require_posting=True)
+        if guarded.no_text:
+            return None
+        header = _format_structured_header(
+            url,
+            {
+                "source": "manual_html",
+                "title": entry.get("title"),
+                "company": entry.get("company"),
+                "location": entry.get("location"),
+                "posted_date": entry.get("posted_date"),
+                "deadline": entry.get("deadline"),
+                "employment_type": entry.get("employment_type"),
+                "canonical_url": entry.get("url"),
+            },
+        )
+        return guard.format_for_llm(header, guarded, max_chars=max_chars)
+    return None
+
+
+def _try_ats_api(agent: "Agent", url: str, max_chars: int) -> str | None:
+    ats_mod = _load_tool(agent.root, "ats_api")
+    if ats_mod is None:
+        return None
+    res = ats_mod.fetch_ats_posting(url)
+    if res is None or not res.ok:
+        return None
+    guarded = _guard_text_or_html(agent, res.description_html, require_posting=True)
+    if guarded.no_text:
+        return None
+    posting_guard_mod = _load_tool(agent.root, "posting_guard")
+    header = _format_structured_header(
+        url,
+        {
+            "source": res.source,
+            "platform": res.platform,
+            "title": res.title,
+            "company": res.company,
+            "location": res.location,
+            "posted_date": res.posted_date,
+            "employment_type": res.employment_type,
+            "canonical_url": res.canonical_url,
+        },
+        posting_guard_mod,
+    )
+    return guard.format_for_llm(header, guarded, max_chars=max_chars)
+
+
 def _fetch_to_file(agent: "Agent", url: str, out_path: Path) -> tuple[int, str]:
     script = agent.root / "tools" / "fetch_page.py"
     if not script.exists():
@@ -307,17 +464,85 @@ def fetch(agent: "Agent", args: dict[str, Any]) -> str:
     if not isinstance(url, str) or not url.startswith(("http://", "https://")):
         return "ERROR: WebFetch hanya menerima URL http(s)."
     max_chars = int(args.get("max_chars", MAX_FETCH_CHARS) or MAX_FETCH_CHARS)
+
+    cached_manual = _try_manual_html_cache(agent, url, max_chars)
+    if cached_manual is not None:
+        return cached_manual
+
+    ats_output = _try_ats_api(agent, url, max_chars)
+    if ats_output is not None:
+        return ats_output
+
     out_path = agent.scratchpad / f"fetch-{uuid.uuid4().hex}.page"
     try:
         code, detail = _fetch_to_file(agent, url, out_path)
         if code != 0 or not out_path.exists():
             return f"ERROR: fetch gagal untuk {url}: {detail[:800]}"
-        guarded = guard.guard_auto_file(agent.root, out_path, agent.scratchpad)
+
+        raw_bytes = out_path.read_bytes()
+        page_decode = _load_tool(agent.root, "page_decode")
+        raw_text = (
+            page_decode.decode_page(raw_bytes)
+            if page_decode is not None
+            else raw_bytes.decode("utf-8", errors="replace")
+        )
+        fetch_mod = _load_tool(agent.root, "fetch_page")
+        posting_guard_mod = _load_tool(agent.root, "posting_guard")
+
+        # Never treat a Cloudflare / anti-bot challenge page as posting content.
+        if posting_guard_mod is not None:
+            challenge = posting_guard_mod.detect_challenge(raw_text, raw_text[:1500])
+            if challenge:
+                return (
+                    f"ERROR: posting_guard menolak {url}: challenge page detected ({challenge}); "
+                    "tandai unreachable, jangan rank atau draft"
+                )
+
+        if fetch_mod is not None:
+            jsonld = fetch_mod.extract_job_jsonld(raw_text)
+            if jsonld and jsonld.get("description"):
+                guarded_jsonld = _guard_text_or_html(
+                    agent, jsonld["description"], require_posting=True
+                )
+                if not guarded_jsonld.no_text:
+                    header = _format_structured_header(
+                        url,
+                        {
+                            "source": "jsonld",
+                            "title": jsonld.get("title"),
+                            "company": jsonld.get("company"),
+                            "location": jsonld.get("location"),
+                            "posted_date": jsonld.get("posted_date"),
+                            "deadline": jsonld.get("valid_through"),
+                            "employment_type": jsonld.get("employment_type"),
+                            "canonical_url": jsonld.get("url")
+                            or fetch_mod.extract_canonical_url(raw_text)
+                            or url,
+                        },
+                        posting_guard_mod,
+                    )
+                    return guard.format_for_llm(header, guarded_jsonld, max_chars=max_chars)
+
+        guarded = guard.guard_auto_file(
+            agent.root, out_path, agent.scratchpad, require_posting=True
+        )
+        if (
+            guarded.no_text
+            and fetch_mod is not None
+            and "challenge" not in guarded.verdict.lower()
+        ):
+            next_text = fetch_mod.extract_next_data_text(raw_text)
+            if next_text:
+                guarded_next = guard.guard_text(
+                    agent.root, next_text, agent.scratchpad, require_posting=True
+                )
+                if not guarded_next.no_text:
+                    guarded = guarded_next
     finally:
         out_path.unlink(missing_ok=True)
     if guarded.no_text:
         return (
-            f"ERROR: posting_guard menolak {url}: tidak ada teks yang bisa dievaluasi "
-            f"({guarded.verdict})"
+            f"ERROR: posting_guard menolak {url}: {guarded.refusal_reason or guarded.verdict} "
+            "(tandai unreachable, jangan rank atau draft)"
         )
     return guard.format_for_llm(f"Fetched: {url}", guarded, max_chars=max_chars)

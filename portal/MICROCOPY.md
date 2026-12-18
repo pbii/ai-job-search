@@ -129,13 +129,13 @@ Aturan spasi, pembungkus kartu, penyelarasan form, dan proporsi tabel berikut wa
 
 ---
 
-## 5. Inventarisasi Seluruh 27 Template & Modul Python
+## 5. Inventarisasi Seluruh 32 Template & Modul Python
 
 Daftar inventarisasi per berkas untuk audit menyeluruh:
 
 | # | Berkas | Peran Layar / Komponen | String Diubah pada Audit |
 |---|---|---|---|
-| 1 | `portal/templates/base.html` | Kerangka utama, sidebar 3 grup (13 menu), topbar, menu pengguna | 0 (terkunci kontrak navigasi) |
+| 1 | `portal/templates/base.html` | Kerangka utama, sidebar 3 grup (14 menu), topbar, menu pengguna | 0 (terkunci kontrak navigasi) |
 | 2 | `portal/templates/404.html` | Layar 404 saat rute atau resource tidak ditemukan | 0 (sudah konsisten & diuji) |
 | 3 | `portal/templates/_action_modal.html` | Dialog modal aksi cepat setup/expand/upskill | 0 |
 | 4 | `portal/templates/_csrf.html` | Input hidden token CSRF (tanpa teks tampilan) | 0 |
@@ -166,6 +166,7 @@ Daftar inventarisasi per berkas untuk audit menyeluruh:
 | 29 | `portal/templates/reset_password.html` | Pembuatan kata sandi baru melalui token reset sekali pakai | 0 (baru di Prompt 66, sesuai panduan microcopy) |
 | 30 | `portal/templates/terms.html` | Halaman ketentuan layanan publik (`/terms`) | 0 (baru di Prompt 67, sesuai panduan microcopy) |
 | 31 | `portal/templates/dev_oauth.html` | Simulasi masuk OAuth lokal khusus mode development (`JOBSEARCH_PORTAL_DEV_MODE=1`) | 0 (baru, khusus development lokal) |
+| 32 | `portal/templates/admin.html` | Pengaturan secret global khusus administrator (API key, token, app password) | 0 (baru, akses owner-only) |
 
 ### Modul Python yang Merender Teks Pengguna
 - `portal/app.py`: 9 pesan error/status (menambahkan konteks tindakan pada pesan validasi `/portals`, `/templates`, `/integrations`, `/interview`, `/skill-gaps`, `/outcome`, `/report`, `/apply`).
@@ -177,8 +178,8 @@ Daftar inventarisasi per berkas untuk audit menyeluruh:
 
 | Item | Lokasi | Alasan Dibiarkan |
 |---|---|---|
-| 13 label menu sidebar berbahasa Inggris (`Dashboard`, `Scrape`, `Rank`, `Salary`, `Verify`, `Apply`, `Interview`, `Outcome`, `Report`, `Portals`, `Templates`, `Integrations`, `Settings`) | `portal/templates/base.html` | Dikunci oleh kontrak uji integrasi di `tests/jobsearch/test_portal.py::test_sidebar_has_three_groups_thirteen_menus_and_profile_link` serta sejajar dengan nama rute/command CLI. |
-| Label tautan `Profil saya` di menu akun | `portal/templates/base.html` | Ditegaskan persis oleh `tests/jobsearch/test_portal.py::test_sidebar_has_three_groups_thirteen_menus_and_profile_link`. |
+| 14 label menu sidebar berbahasa Inggris (`Dashboard`, `Scrape`, `Rank`, `Salary`, `Verify`, `Apply`, `Interview`, `Outcome`, `Report`, `Portals`, `Templates`, `Integrations`, `Settings`, `Admin`) | `portal/templates/base.html` | Dikunci oleh kontrak uji integrasi di `tests/jobsearch/test_portal.py::test_sidebar_has_three_groups_fourteen_menus_and_profile_link` serta sejajar dengan nama rute/command CLI. `Admin` hanya tampil untuk owner. |
+| Label tautan `Profil saya` di menu akun | `portal/templates/base.html` | Ditegaskan persis oleh `tests/jobsearch/test_portal.py::test_sidebar_has_three_groups_fourteen_menus_and_profile_link`. |
 | Label tautan `Pricing` di menu pengguna | `portal/templates/base.html` | Konsisten dengan rute `/pricing` dan diuji langsung oleh `test_portal_microcopy.py`. |
 | Slug status berbahasa Inggris (`drafted`, `approved`, `applied`, `skipped`, `interview`, `offer`, `hired`, `rejected`, `no_response`) pada kolom status tabel dan `<select>` Outcome | `apply.html`, `outcome.html`, `dashboard.html`, `billing.html` | Status disimpan konsisten dengan skema CSV `outcome.md`. |
 | Judul sub-bagian berhuruf besar tertentu pada modul Fase 3 & 4 (`Halaman Tidak Ditemukan`, `Ringkasan Riset Perusahaan`, `Pertanyaan Teknis`, `Pertanyaan Behavioral`, `Pertanyaan Sulit`, `Pertanyaan untuk Ditanyakan ke Interviewer`, `Ringkasan Mock Interview`, `Skill yang Sudah Cocok`, `Rekomendasi Belajar per Celah`, `Tinjau Peta Kompetensi Usulan`, `Kelola Paket & Kuota`, `Pemeriksaan sistem`) | `404.html`, `interview.html`, `skill_gaps.html`, `expand.html`, `pricing.html`, `settings.html` | Ditegaskan secara eksplisit oleh suite unit/integrasi masing-masing fase agar tidak mematahkan kontrak pengujian lintas fase. |

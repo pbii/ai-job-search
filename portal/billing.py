@@ -749,6 +749,30 @@ def check_portal_limit(
     return True, None
 
 
+def check_scrape_quota(
+    root: Path,
+    user_id: str,
+    *,
+    now: datetime | None = None,
+) -> tuple[bool, str | None]:
+    """Verify whether *user_id*'s plan allows another manual/scrape operation."""
+    if saas_db.get_user(root, user_id) is None:
+        return True, None
+    summary = get_billing_summary(root, user_id, now=now)
+    plan = summary["plan"]
+    limit = plan.get("monthly_scrapes_limit")
+    if limit is None:
+        return True, None
+    used = int(summary["usage"].get("serp_queries") or 0)
+    if used >= int(limit):
+        return (
+            False,
+            f"Kuota scrape paket {plan['name']} bulan ini habis ({used}/{int(limit)}). "
+            "Upgrade ke Pro untuk kuota lebih besar.",
+        )
+    return True, None
+
+
 def upgrade_to_pro(
     root: Path,
     user_id: str,

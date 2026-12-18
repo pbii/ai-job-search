@@ -8,6 +8,25 @@
   {% if message %}<p class="alert alert--info" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
 
+  <div class="card" id="isi-dari-cv">
+    <div class="card-head">
+      <h2>Isi dari CV</h2>
+    </div>
+    <p class="source-note">Unggah satu file CV (<code>.pdf</code> atau <code>.docx</code>, maksimal 10 MB dan 20 halaman) untuk mengisi pratinjau field profil secara terstruktur. Profil tersimpan tidak berubah sebelum Anda menekan <strong>Simpan</strong>.</p>
+    <form class="form" method="post" action="/profile/from-cv" enctype="multipart/form-data">
+      {% include "_csrf.html" %}
+      <div class="form-row--inline">
+        <div class="field">
+          <label for="cv-upload-file">File CV (.pdf atau .docx)<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
+          <input id="cv-upload-file" name="cv_file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required>
+        </div>
+        <div class="form-actions">
+          <button class="button button--secondary" type="submit" data-busy-label="Mengekstrak CV…">Isi dari CV</button>
+        </div>
+      </div>
+    </form>
+  </div>
+
   <div class="card">
     <div class="card-head">
       <h2>Profil kandidat</h2>
@@ -15,26 +34,34 @@
         <a class="button button--secondary" href="/expand">Expand profil (dokumen &amp; GitHub)</a>
       </div>
     </div>
-    <p class="source-note">Akun: <strong>{{ user.email }}</strong> · Versi v{{ profile.version }}</p>
+    <p class="source-note">Akun: <strong>{{ user.email }}</strong> · Versi v{{ saved_version | default(profile.version) }}</p>
+    {% if cv_preview %}
+    <div class="alert alert--info cv-preview-banner" role="status">
+      <strong>Pratinjau ekstraksi CV ({{ cv_filename }}):</strong> Perubahan ditandai di bawah. Ekspektasi gaji dan status kerja tidak diisi otomatis dari CV. Klik <strong>Simpan</strong> untuk menyimpan atau <a href="/profile">batalkan pratinjau</a>.
+      {% if cv_sanitizations %}
+      <br><span class="meta">Pembersihan keamanan konten diterapkan pada teks dokumen sebelum ekstraksi.</span>
+      {% endif %}
+    </div>
+    {% endif %}
     <form class="form" method="post" action="/profile">
       {% include "_csrf.html" %}
       <div class="field-grid">
-        <div class="field">
-          <label for="prof-name">Nama lengkap</label>
+        <div class="field{% if 'name' in changed_fields %} field--changed{% endif %}">
+          <label for="prof-name">Nama lengkap{% if 'name' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
           <input id="prof-name" name="name" value="{{ profile.name }}" placeholder="Nama lengkap">
         </div>
-        <div class="field">
-          <label for="prof-email">Email kontak</label>
+        <div class="field{% if 'email' in changed_fields %} field--changed{% endif %}">
+          <label for="prof-email">Email kontak{% if 'email' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
           <input id="prof-email" name="email" type="email" value="{{ profile.email }}" placeholder="email@contoh.com">
         </div>
       </div>
       <div class="field-grid">
-        <div class="field">
-          <label for="prof-phone">Telepon</label>
+        <div class="field{% if 'phone' in changed_fields %} field--changed{% endif %}">
+          <label for="prof-phone">Telepon{% if 'phone' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
           <input id="prof-phone" name="phone" value="{{ profile.phone }}" placeholder="+62 ...">
         </div>
-        <div class="field">
-          <label for="prof-location">Lokasi</label>
+        <div class="field{% if 'location' in changed_fields %} field--changed{% endif %}">
+          <label for="prof-location">Lokasi{% if 'location' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
           <input id="prof-location" name="location" value="{{ profile.location }}" placeholder="Jakarta, Indonesia">
         </div>
       </div>
@@ -48,33 +75,33 @@
           <input id="prof-status" name="status" value="{{ profile.status }}" placeholder="Open to remote backend roles">
         </div>
       </div>
-      <div class="field field--wide">
-        <label for="prof-summary">Ringkasan profesional</label>
+      <div class="field field--wide{% if 'summary' in changed_fields %} field--changed{% endif %}">
+        <label for="prof-summary">Ringkasan profesional{% if 'summary' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
         <textarea id="prof-summary" name="summary" rows="3">{{ profile.summary }}</textarea>
       </div>
-      <div class="field field--wide">
-        <label for="prof-skills">Skill kunci (pisahkan dengan koma)</label>
+      <div class="field field--wide{% if 'skills' in changed_fields %} field--changed{% endif %}">
+        <label for="prof-skills">Skill kunci (pisahkan dengan koma){% if 'skills' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
         <input id="prof-skills" name="skills" value="{{ profile.skills | join(', ') }}" placeholder="Python, Java, PostgreSQL, Docker">
       </div>
-      <div class="field field--wide">
-        <label for="prof-languages">Bahasa & level (satu per baris, mis. <code>English: Fluent (C1)</code>)</label>
+      <div class="field field--wide{% if 'languages' in changed_fields %} field--changed{% endif %}">
+        <label for="prof-languages">Bahasa & level (satu per baris, mis. <code>English: Fluent (C1)</code>){% if 'languages' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
         <textarea id="prof-languages" name="languages" rows="3">{% for item in profile.languages %}{{ item.language }}: {{ item.level }}{% if not loop.last %}&#10;{% endif %}{% endfor %}</textarea>
       </div>
-      <div class="field field--wide">
-        <label for="prof-experience">Riwayat kerja (JSON atau ringkasan per baris)</label>
+      <div class="field field--wide{% if 'experience' in changed_fields %} field--changed{% endif %}">
+        <label for="prof-experience">Riwayat kerja (JSON atau ringkasan per baris){% if 'experience' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
         <textarea id="prof-experience" name="experience" rows="5">{{ experience_json }}</textarea>
       </div>
-      <div class="field field--wide">
-        <label for="prof-education">Pendidikan (JSON atau ringkasan per baris)</label>
+      <div class="field field--wide{% if 'education' in changed_fields %} field--changed{% endif %}">
+        <label for="prof-education">Pendidikan (JSON atau ringkasan per baris){% if 'education' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
         <textarea id="prof-education" name="education" rows="3">{{ education_json }}</textarea>
       </div>
       <div class="field-grid">
-        <div class="field">
-          <label for="prof-github">Profil GitHub (username atau URL)</label>
+        <div class="field{% if 'github_url' in changed_fields %} field--changed{% endif %}">
+          <label for="prof-github">Profil GitHub (username atau URL){% if 'github_url' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
           <input id="prof-github" name="github_url" value="{{ profile.github_url }}" placeholder="https://github.com/username">
         </div>
-        <div class="field">
-          <label for="prof-extra-urls">Tautan publik lain (portofolio, Scholar, Kaggle — pisahkan dengan koma)</label>
+        <div class="field{% if 'extra_urls' in changed_fields %} field--changed{% endif %}">
+          <label for="prof-extra-urls">Tautan publik lain (portofolio, Scholar, Kaggle — pisahkan dengan koma){% if 'extra_urls' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
           <input id="prof-extra-urls" name="extra_urls" value="{{ profile.extra_urls | join(', ') }}" placeholder="https://portfolio.example.com">
         </div>
       </div>

@@ -64,17 +64,23 @@ Modern sites embed real copy inside JSON blobs in the markup, so useful text oft
 
 ## Escalation order
 
-Try these in order and stop at the first that yields real content:
+Try these in order and stop at the first that yields real content. Existing `robots.txt` rules never change: retries never bypass a site that refuses access, and there are no challenge bypasses, CAPTCHA solvers, or rotating proxies anywhere in the workflow.
 
 1. **Installed portal CLI `detail` command** if the target URL's domain belongs to a configured job portal in `.agents/skills/*/` (derived from each portal's board hosts in `cli/src` and `url-reference.md`, e.g. `linkedin.com` -> `linkedin-search`):
    ```bash
    bun run .agents/skills/<portal-skill>/cli/src/cli.ts detail '<URL>' --format plain
    ```
    This retrieves the posting directly from the portal's API or resilient detail route, bypassing bot-detection 403s and login walls entirely.
-2. **`WebFetch`** on the target URL (for non-portal URLs, or if the portal CLI is missing or failed). Cheapest for general web pages, returns clean markdown.
-3. **`python3 tools/fetch_page.py '<URL>' --out "$SCRATCHPAD/page.html" --text`** (above). It checks `robots.txt` on every hop, retries with browser headers and strips the tags. Fixes the 403 class of failure. An exit of `1` means the starting URL or a redirect target is disallowed for `*` or `Claude-User`: go to step 4.
-4. **`WebSearch`** for the company or role by name, to find an alternative canonical URL: the employer's own careers portal is almost always richer than the aggregator that surfaced the posting, and it carries the reference ID and grade that aggregators drop.
-5. **Declare it genuinely unavailable** only after 1 to 4 have failed. In `/rank` that means marking the entry `unreachable`, which later runs retry (`expired` is only for a posting shown to be closed - see `rank.md` Step 2); in `/apply` it means telling the user the posting could not be retrieved and stopping rather than drafting from the title.
+2. **Public ATS API adapter (`tools/ats_api.py`)** when the URL matches a supported official unauthenticated job-board API (Greenhouse `boards.greenhouse.io` / `job-boards.greenhouse.io`, Lever `jobs.lever.co`, Ashby `jobs.ashbyhq.com`, Workable `apply.workable.com`):
+   ```bash
+   python3 tools/ats_api.py '<URL>'
+   ```
+   `WebFetch` in the Python CLI tries this automatically before HTML fetching. It respects `robots.txt` on the API endpoint, maps only documented fields, passes HTML descriptions through `tools/posting_guard.py`, and falls through to step 3 on 404, missing ID, or unknown response shape.
+3. **`WebFetch`** on the target URL (for non-portal / non-ATS URLs, or if steps 1–2 failed). Cheapest for general web pages; `posting_guard` refuses Cloudflare/anti-bot challenge pages ("Just a moment", `challenges.cloudflare.com`, "Checking your browser"), empty pages, and title-only stubs as failed fetches (`ERROR`).
+4. **`python3 tools/fetch_page.py '<URL>' --out "$SCRATCHPAD/page.html" --text`** (above). It checks `robots.txt` on every hop, retries with browser headers, extracts `<script type="application/ld+json">` (`JobPosting`) before stripping `<script>` tags (with bounded `__NEXT_DATA__` fallback when JSON-LD is absent), and strips remaining tags. Fixes the 403 class of failure. An exit of `1` means the starting URL or a redirect target is disallowed for `*` or `Claude-User`: go to step 5. Still run `tools/posting_guard.py` before evaluating.
+5. **`WebSearch`** for the company or role by name, to find an alternative canonical URL: the employer's own careers portal is almost always richer than the aggregator that surfaced the posting, and it carries the reference ID and grade that aggregators drop.
+6. **Manual HTML ingest (`jobsearch ingest-html <file.html> [--url <URL>]` or Portal `/scrape#manual-html`)** when automated retrieval fails (e.g. Cloudflare challenge or JS-only board): the user opens the posting in their own browser, saves or pastes the HTML (max 5 MB), and the pipeline extracts JSON-LD/text, runs `posting_guard`, and stores the entry as `source: "manual_html"` without scraping or rendering raw HTML.
+7. **Declare it genuinely unavailable (`unreachable`)** only after steps 1 to 6 have failed (or cannot be completed by the user). In `/scrape` and `/rank` that means marking the entry `unreachable` with `last_fetch_error` and never making a fit assessment, rank, or draft from failed/challenge/empty content (`expired` is only for a posting shown to be closed - see `rank.md` Step 2); later runs retry `unreachable`. In `/apply` it means telling the user the posting could not be retrieved and stopping rather than drafting from the title.
 
 ### Login walls are a different failure
 

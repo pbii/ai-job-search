@@ -51,7 +51,11 @@ Tailored cover letter body.
 \end{document}
 """
 
-FETCHED_HTML = "<html><body><p>ML Engineer role at Acme building Python pipelines.</p></body></html>"
+FETCHED_HTML = (
+    "<html><body><p>ML Engineer role at Acme building Python pipelines, training production models, "
+    "monitoring data quality, and collaborating with cross-functional engineering teams in a hybrid environment.</p>"
+    "</body></html>"
+)
 
 FINAL_APPLY_REPORT = {
     "role": "assistant",

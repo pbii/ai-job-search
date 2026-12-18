@@ -87,12 +87,21 @@ def _enrich(hit: dict, today: str) -> dict:
     entry["posted_date"] = entry.get("posted_date", entry.get("date"))
     entry["deadline"] = entry.get("deadline")
     entry["employment_type"] = entry.get("employment_type")
-    fit = entry.get("fit") if entry.get("fit") in {"high", "medium", "low"} else "low"
-    entry["fit"] = fit
     status = entry.get("status")
-    entry["status"] = status if status in {"new", "skipped", "expired"} else "new"
+    entry["status"] = status if status in {"new", "skipped", "expired", "unreachable"} else "new"
+    if entry["status"] == "unreachable":
+        entry["fit"] = None
+        if not entry.get("last_fetch_error") and entry.get("fetch_error"):
+            entry["last_fetch_error"] = entry.pop("fetch_error")
+    else:
+        fit = entry.get("fit") if entry.get("fit") in {"high", "medium", "low"} else "low"
+        entry["fit"] = fit
     entry["portal"] = entry.get("portal") if isinstance(entry.get("portal"), str) else "unknown"
-    source = entry.get("source") if entry.get("source") in {"cli", "websearch"} else "websearch"
+    source = (
+        entry.get("source")
+        if entry.get("source") in {"cli", "websearch", "ats_api", "manual_html"}
+        else "websearch"
+    )
     entry["source"] = source
     return entry
 

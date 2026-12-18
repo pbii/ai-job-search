@@ -11,9 +11,12 @@ import hmac
 import secrets
 
 from fastapi.responses import PlainTextResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import Request
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+_DEFAULT_MAX_PART_SIZE = 1024 * 1024
+_INGEST_MAX_PART_SIZE = 6 * 1024 * 1024
 
 
 class CSRFMiddleware:
@@ -42,7 +45,17 @@ class CSRFMiddleware:
             if content_type.startswith(
                 ("application/x-www-form-urlencoded", "multipart/form-data")
             ):
-                form = await request.form()
+                part_limit = (
+                    _INGEST_MAX_PART_SIZE
+                    if request.url.path == "/scrape/ingest-html"
+                    else _DEFAULT_MAX_PART_SIZE
+                )
+                try:
+                    form = await request.form(max_part_size=part_limit)
+                except StarletteHTTPException as exc:
+                    response = PlainTextResponse(str(exc.detail or "Permintaan form terlalu besar."), status_code=400)
+                    await response(scope, receive, send)
+                    return
                 supplied = str(form.get("csrf_token") or "")
         expected = str(request.session.get("csrf_token", ""))
         if not supplied or not hmac.compare_digest(expected, supplied):

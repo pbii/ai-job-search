@@ -106,6 +106,17 @@ class PortalSchedulerUnitTest(unittest.TestCase):
             scheduler.set_interval_hours(13)
         self.assertEqual(scheduler.status()["interval_hours"], 3)
 
+    def test_update_interval_hours_keeps_next_run_and_does_not_trigger(self):
+        scheduler = ScrapeScheduler(self.state, JobRunner(), now_fn=self.clock)
+        before = scheduler.status()
+        updated = scheduler.update_interval_hours(1)
+        self.assertEqual(updated["interval_hours"], 1)
+        self.assertEqual(updated["next_run_at"], before["next_run_at"])
+        self.assertEqual(scheduler.tick()["reason"], "not_due")
+        with self.assertRaises(ValueError):
+            scheduler.update_interval_hours(13)
+        self.assertEqual(scheduler.status()["interval_hours"], 1)
+
     def test_scrape_called_once_per_due_tick(self):
         calls = 0
 
@@ -380,6 +391,12 @@ class PortalSchedulerIntegrationTest(unittest.TestCase):
             record = self.poll_job(job_id)
 
         self.assertEqual(record["status"], "done", record)
+        log_text = "\n".join(record["log"])
+        self.assertIn("[agent] langkah", log_text)
+        self.assertIn("[tool] ScrapeCandidates", log_text)
+        job_page = self.client.get(f"/scrape?job={job_id}").text
+        self.assertIn('id="job-log"', job_page)
+        self.assertIn("[tool] ScrapeCandidates", job_page)
         seen = json.loads(
             (self.root / "job_scraper" / "seen_jobs.json").read_text(encoding="utf-8")
         )["seen"]
@@ -494,6 +511,31 @@ class PortalSchedulerIntegrationTest(unittest.TestCase):
             self.assertIn("Hentikan", resumed.text)
         finally:
             client2.close()
+
+    def test_settings_save_only_persists_config_without_rescheduling_scrape(self):
+        before = self.app.state.scheduler.status()
+        saved = post_csrf(
+            self.client,
+            "/settings",
+            self.csrf,
+            data={
+                "base_url": "https://api.openai.com/v1",
+                "model": "fake",
+                "send_temperature": "true",
+                "send_max_tokens": "true",
+                "max_completion_tokens": "",
+                "provider": "duckduckgo",
+                "fallback_providers": "brave,tavily",
+                "scrape_interval_hours": "4",
+            },
+            follow_redirects=True,
+        )
+        self.assertEqual(saved.status_code, 200)
+        self.assertIn("Konfigurasi disimpan", saved.text)
+        after = self.app.state.scheduler.status()
+        self.assertEqual(after["interval_hours"], 4)
+        self.assertEqual(after["next_run_at"], before["next_run_at"])
+        self.assertIsNone(self.app.state.jobs.latest("scrape"))
 
     def test_lifespan_background_worker_triggers_due_scheduled_scrape(self):
         # Seed a due next_run_at in the persisted state before starting app lifespan.

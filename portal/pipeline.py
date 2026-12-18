@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from jobsearch import deterministic, finalize, workflow_state
+from jobsearch import deterministic, finalize, ingest, workflow_state
 from jobsearch.cli import execute_agent_command
 from jobsearch.errors import JobSearchError
 
@@ -43,7 +43,7 @@ def _args(state: Any) -> SimpleNamespace:
         model=None,
         max_steps=40,
         yes=True,
-        verbose=False,
+        verbose=True,
     )
 
 
@@ -212,6 +212,25 @@ def run_scrape_adapters(
         f"{report.get('dedup_stats', {}).get('deduped_count', 0)} duplikat/ter-dedup"
     )
     return report
+
+
+def run_ingest_html(
+    state: Any,
+    raw_bytes: bytes,
+    *,
+    url: str | None = None,
+) -> dict[str, Any]:
+    """Ingest user-supplied posting HTML for *state*'s tenant without LLM or network."""
+    user_id, owner_root = _tenant_meta(state)
+    allowed, quota_msg = billing.check_scrape_quota(owner_root, user_id)
+    if not allowed:
+        raise PipelineError(quota_msg or "Kuota scrape paket Anda sudah habis.")
+    try:
+        result = ingest.ingest_html_bytes(state.root, raw_bytes, url=url)
+    except ingest.IngestError as exc:
+        raise PipelineError(str(exc)) from exc
+    _sync_seen_to_db(state.root, owner_root, user_id)
+    return result.to_dict()
 
 
 def run_rank(state: Any, log) -> dict:

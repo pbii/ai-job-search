@@ -242,6 +242,48 @@ def step_scrape(root: Path, url: str) -> tuple[str, dict]:
     return key, entry
 
 
+def step_ingest_html(root: Path, html_file: Path, url: str = "") -> tuple[str, dict]:
+    print("\n[a] ingest-html")
+    cli_args = ["ingest-html", str(html_file)]
+    if url:
+        cli_args.extend(["--url", url])
+    result = run_cli(root, cli_args)
+    output = result.stdout + result.stderr
+    if result.returncode != 0:
+        fail("scrape", f"jobsearch ingest-html gagal (exit {result.returncode})", tail(output))
+    seen = load_seen(root)
+    if len(seen) != 1:
+        fail(
+            "scrape",
+            f"seen_jobs.json harus berisi tepat 1 entry, ditemukan {len(seen)}",
+            json.dumps(seen, ensure_ascii=False, indent=2)[:2500],
+        )
+    if url:
+        key, entry = entry_for_url(seen, url)
+    else:
+        raw_key, raw_entry = next(iter(seen.items()))
+        key, entry = str(raw_key), raw_entry
+    if entry.get("status") != "new":
+        fail(
+            "scrape",
+            f"entry hasil ingest-html berstatus {entry.get('status')!r}, bukan 'new'",
+            json.dumps(entry, ensure_ascii=False, indent=2),
+        )
+    if entry.get("source") != "manual_html":
+        fail(
+            "scrape",
+            f"entry hasil ingest-html bersource {entry.get('source')!r}, bukan 'manual_html'",
+            json.dumps(entry, ensure_ascii=False, indent=2),
+        )
+    print("  seen_jobs.json: 1 entry (manual_html)")
+    print(f"  key: {key}")
+    print(f"  title: {entry.get('title')}")
+    print(f"  company: {entry.get('company')}")
+    print(f"  url: {entry.get('url')}")
+    print(f"  guard: {entry.get('guard')}")
+    return key, entry
+
+
 def step_rank(root: Path, url: str) -> dict:
     print("\n[b] rank")
     result = run_cli(root, ["--yes", "rank", "--limit", "1"])
@@ -432,12 +474,18 @@ def step_apply(root: Path, url: str) -> None:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Live LLM smoke test: scrape -> rank -> apply on one posting URL.",
+        description="Live LLM smoke test: scrape (or --html-file ingest) -> rank -> apply on one posting.",
     )
     parser.add_argument(
         "url",
         nargs="?",
-        help="URL posting nyata; bisa juga dari JOBSEARCH_SMOKE_POSTING_URL",
+        help="URL posting nyata; bisa juga dari JOBSEARCH_SMOKE_POSTING_URL (opsional jika --html-file memuat canonical/og:url)",
+    )
+    parser.add_argument(
+        "--html-file",
+        type=Path,
+        default=None,
+        help="file HTML lowongan lokal untuk jalur ingest-html sebagai pengganti tahap scrape",
     )
     parser.add_argument(
         "--keep-temp",
@@ -450,19 +498,35 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     url = (args.url or os.environ.get("JOBSEARCH_SMOKE_POSTING_URL", "")).strip()
-    if not url:
-        print(
-            "SMOKE FAIL [prerequisite]: berikan 1 URL posting sebagai argumen atau "
-            "set JOBSEARCH_SMOKE_POSTING_URL.",
-            file=sys.stderr,
-        )
-        return 2
-    if not url.startswith(("http://", "https://")):
-        print(
-            f"SMOKE FAIL [prerequisite]: URL harus http(s): {url!r}",
-            file=sys.stderr,
-        )
-        return 2
+    html_file: Path | None = None
+    if args.html_file is not None:
+        html_file = args.html_file.expanduser().resolve()
+        if not html_file.is_file():
+            print(
+                f"SMOKE FAIL [prerequisite]: file HTML tidak ditemukan: {html_file}",
+                file=sys.stderr,
+            )
+            return 2
+        if url and not url.startswith(("http://", "https://")):
+            print(
+                f"SMOKE FAIL [prerequisite]: URL harus http(s): {url!r}",
+                file=sys.stderr,
+            )
+            return 2
+    else:
+        if not url:
+            print(
+                "SMOKE FAIL [prerequisite]: berikan 1 URL posting sebagai argumen, "
+                "set JOBSEARCH_SMOKE_POSTING_URL, atau gunakan --html-file.",
+                file=sys.stderr,
+            )
+            return 2
+        if not url.startswith(("http://", "https://")):
+            print(
+                f"SMOKE FAIL [prerequisite]: URL harus http(s): {url!r}",
+                file=sys.stderr,
+            )
+            return 2
 
     prepare_config_environment()
     try:
@@ -477,11 +541,19 @@ def main(argv: list[str] | None = None) -> int:
     keep = bool(args.keep_temp)
     try:
         print(f"temp repo: {temporary / 'repo'}")
-        print(f"posting: {url}")
+        if html_file is not None:
+            print(f"html file: {html_file}")
+        if url:
+            print(f"posting: {url}")
         root = copy_repo(temporary)
-        step_scrape(root, url)
-        step_rank(root, url)
-        step_apply(root, url)
+        if html_file is not None:
+            _, entry = step_ingest_html(root, html_file, url)
+            target_url = str(entry.get("url") or url)
+        else:
+            step_scrape(root, url)
+            target_url = url
+        step_rank(root, target_url)
+        step_apply(root, target_url)
         print("\nLIVE SMOKE PASS")
         print("  exactly 1 posting; application recorded as drafted, not sent")
         print("  work repo state was not modified")

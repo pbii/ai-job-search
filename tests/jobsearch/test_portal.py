@@ -130,7 +130,7 @@ class PortalTest(unittest.TestCase):
         self.assertNotIn('href="/expand"', html)
         self.assertNotIn('href="/upskill"', html)
 
-    def test_sidebar_has_three_groups_thirteen_menus_and_profile_link(self):
+    def test_sidebar_has_three_groups_fourteen_menus_and_profile_link(self):
         self.assertEqual(self.login().status_code, 303)
         html = self.client.get("/dashboard").text
         sidebar_match = re.search(
@@ -168,6 +168,7 @@ class PortalTest(unittest.TestCase):
                 ("/templates", "Templates"),
                 ("/integrations", "Integrations"),
                 ("/settings", "Settings"),
+                ("/admin", "Admin"),
             ],
         )
         self.assertIn(

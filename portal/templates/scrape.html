@@ -66,6 +66,7 @@
       <button class="button button--secondary" type="submit" data-busy-label="Mengaktifkan…">Aktifkan</button>
     </form>
     {% endif %}
+    {% if scheduler.last_job_id %}<a class="button button--secondary" href="/scrape?job={{ scheduler.last_job_id }}">Lihat log terakhir</a>{% endif %}
   </div>
 </section>
 
@@ -82,6 +83,41 @@
     {% include "_csrf.html" %}
     <div class="actions actions--end">
       <button class="button button--secondary" type="submit" data-busy-label="Menjalankan adapter…">Jalankan adapter sumber paket</button>
+    </div>
+  </form>
+</section>
+
+<section class="section card" id="manual-html">
+  <div class="card-head">
+    <h2>Unggah atau tempel HTML lowongan</h2>
+  </div>
+  {% if ingest_message %}
+    <p class="alert alert--success" role="status">{{ ingest_message }}</p>
+  {% endif %}
+  {% if ingest_error %}
+    <p class="alert alert--error" role="alert">{{ ingest_error }}</p>
+  {% endif %}
+  <form class="form" method="post" action="/scrape/ingest-html" enctype="multipart/form-data">
+    {% include "_csrf.html" %}
+    <div class="field-grid">
+      <div class="field">
+        <label for="ingest-url">URL lowongan</label>
+        <input id="ingest-url" name="url" type="url" value="{{ ingest_url or '' }}" placeholder="https://..." aria-describedby="ingest-url-help">
+        <p class="field-help" id="ingest-url-help">Isi jika halaman HTML Anda tidak memuat URL kanonis.</p>
+      </div>
+      <div class="field">
+        <label for="html-file">Unggah file HTML</label>
+        <input id="html-file" name="html_file" type="file" accept=".html,.htm,text/html" aria-describedby="html-file-help">
+        <p class="field-help" id="html-file-help">Maksimal 5 MB, hanya file .html atau .htm.</p>
+      </div>
+    </div>
+    <div class="field">
+      <label for="html-text">Tempel kode HTML</label>
+      <textarea id="html-text" name="html_text" rows="5" placeholder="<!doctype html>..." aria-describedby="html-text-help"></textarea>
+      <p class="field-help" id="html-text-help">Maksimal 5 MB. HTML tidak dirender dan selalu melewati pemeriksaan posting_guard.</p>
+    </div>
+    <div class="form-actions">
+      <button class="button" type="submit" data-busy-label="Memproses HTML…">Impor HTML lowongan</button>
     </div>
   </form>
 </section>

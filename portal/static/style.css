@@ -14,8 +14,8 @@
   --surface: #ffffff;
   --surface-alt: #f8faf9;
   --line: #e9efef;
-  --field-border: #b9c7c0;
-  --field-border-hover: #8ca096;
+  --field-border: #839688;
+  --field-border-hover: #6f8378;
   --ink: #0b130f;
   --muted: #5f7268;
   --accent: #b4f105;
@@ -89,6 +89,7 @@ h4 {
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.025em;
+  text-wrap: balance;
 }
 
 small {
@@ -98,6 +99,7 @@ small {
 
 p {
   margin-top: 0;
+  text-wrap: pretty;
 }
 
 a {
@@ -247,7 +249,6 @@ a:hover {
 
 .nav-link.is-active {
   background: var(--sidebar-700);
-  box-shadow: inset 3px 0 0 var(--accent);
   color: var(--accent);
   font-weight: 600;
 }
@@ -548,7 +549,7 @@ a:hover {
 }
 
 .section-copy {
-  max-width: 60rem;
+  max-width: 68ch;
   margin: 0;
   color: var(--muted);
   font-size: 0.9rem;
@@ -621,7 +622,7 @@ a:hover {
 }
 
 .lede {
-  max-width: 50rem;
+  max-width: 66ch;
   margin: 1.15rem 0 0;
   color: var(--muted);
   font-size: clamp(0.98rem, 2vw, 1.12rem);
@@ -938,6 +939,20 @@ a:hover {
 .card--result,
 .card--job {
   margin-top: var(--space-section);
+}
+
+.job-log {
+  margin-top: 0.75rem;
+}
+
+.job-log summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.job-log .code-block {
+  margin-top: 0.5rem;
 }
 
 .card--feature {
@@ -2798,6 +2813,24 @@ tbody tr:last-child td {
 
 .profile-preview summary {
   cursor: pointer;
+  font-weight: 600;
+}
+
+.field--changed {
+  padding: 0.65rem 0.75rem;
+  border-left: 3px solid var(--success);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+}
+
+.field-changed-tag {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: var(--radius-pill);
+  background: var(--success-bg);
+  color: var(--success-ink);
+  font-size: 0.75rem;
   font-weight: 600;
 }
 

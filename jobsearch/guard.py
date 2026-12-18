@@ -16,7 +16,7 @@ from pathlib import Path
 
 from .errors import CriticalToolError
 
-NO_TEXT_PREFIX = "posting_guard: refused (no text"
+NO_TEXT_PREFIX = "posting_guard: refused ("
 
 
 @dataclass(frozen=True)
@@ -25,6 +25,7 @@ class GuardResult:
     verdict: str
     counts: dict[str, int]
     no_text: bool = False
+    refusal_reason: str = ""
 
 
 def _count(findings: dict, key: str) -> int:
@@ -76,6 +77,9 @@ def _run_guard(
     scratchpad: Path,
     input_path: Path,
     mode: str | None,
+    *,
+    require_posting: bool = False,
+    min_chars: int = 0,
 ) -> GuardResult:
     script = root / "tools" / "posting_guard.py"
     if not script.exists():
@@ -97,6 +101,10 @@ def _run_guard(
         command.append("--html")
     elif mode == "text":
         command.append("--text")
+    if require_posting:
+        command.append("--require-posting")
+    if min_chars > 0:
+        command.extend(["--min-chars", str(int(min_chars))])
 
     try:
         result = subprocess.run(
@@ -120,7 +128,11 @@ def _run_guard(
     no_text = result.returncode == 1 or verdict.startswith(NO_TEXT_PREFIX)
     if no_text:
         output_path.unlink(missing_ok=True)
-        return GuardResult("", verdict or NO_TEXT_PREFIX + " to evaluate)", _counts(findings), True)
+        resolved_verdict = verdict or NO_TEXT_PREFIX + "no text to evaluate)"
+        reason = resolved_verdict
+        if resolved_verdict.startswith(NO_TEXT_PREFIX) and resolved_verdict.endswith(")"):
+            reason = resolved_verdict[len(NO_TEXT_PREFIX) : -1]
+        return GuardResult("", resolved_verdict, _counts(findings), True, reason)
 
     if result.returncode != 0:
         output_path.unlink(missing_ok=True)
@@ -144,26 +156,78 @@ def _guard_file(
     path: Path,
     scratchpad: Path,
     mode: str | None,
+    *,
+    require_posting: bool = False,
+    min_chars: int = 0,
 ) -> GuardResult:
-    return _run_guard(root, scratchpad, path, mode)
+    return _run_guard(
+        root,
+        scratchpad,
+        path,
+        mode,
+        require_posting=require_posting,
+        min_chars=min_chars,
+    )
 
 
-def guard_text(root: Path, text: str, scratchpad: Path) -> GuardResult:
+def guard_text(
+    root: Path,
+    text: str,
+    scratchpad: Path,
+    *,
+    require_posting: bool = False,
+    min_chars: int = 0,
+) -> GuardResult:
     scratchpad.mkdir(parents=True, exist_ok=True)
     input_path = scratchpad / f"guard-{uuid.uuid4().hex}.txt"
     input_path.write_text(text, encoding="utf-8")
     try:
-        return _run_guard(root, scratchpad, input_path, "text")
+        return _run_guard(
+            root,
+            scratchpad,
+            input_path,
+            "text",
+            require_posting=require_posting,
+            min_chars=min_chars,
+        )
     finally:
         input_path.unlink(missing_ok=True)
 
 
-def guard_html_file(root: Path, path: Path, scratchpad: Path) -> GuardResult:
-    return _guard_file(root, path, scratchpad, "html")
+def guard_html_file(
+    root: Path,
+    path: Path,
+    scratchpad: Path,
+    *,
+    require_posting: bool = False,
+    min_chars: int = 0,
+) -> GuardResult:
+    return _guard_file(
+        root,
+        path,
+        scratchpad,
+        "html",
+        require_posting=require_posting,
+        min_chars=min_chars,
+    )
 
 
-def guard_auto_file(root: Path, path: Path, scratchpad: Path) -> GuardResult:
-    return _guard_file(root, path, scratchpad, None)
+def guard_auto_file(
+    root: Path,
+    path: Path,
+    scratchpad: Path,
+    *,
+    require_posting: bool = False,
+    min_chars: int = 0,
+) -> GuardResult:
+    return _guard_file(
+        root,
+        path,
+        scratchpad,
+        None,
+        require_posting=require_posting,
+        min_chars=min_chars,
+    )
 
 
 def is_posting_path(root: Path, path: Path) -> bool:

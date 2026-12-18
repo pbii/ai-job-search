@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+
+{% block title %}Admin — lamarin.ai{% endblock %}
+{% block page_title %}Admin{% endblock %}
+
+{% block content %}
+<section class="section">
+  {% if message %}<p class="alert alert--info" role="status">{{ message }}</p>{% endif %}
+  {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
+</section>
+
+<section class="section card">
+  <div class="card-head">
+    <h2>Secret global</h2>
+    <span class="card-meta">khusus administrator</span>
+  </div>
+  <form class="form" method="post" action="/admin">
+    {% include "_csrf.html" %}
+    <fieldset>
+      <legend>API key dan token</legend>
+      {% for item in secrets %}
+      <div class="field field--wide">
+        <label for="secret-{{ item.key }}">{{ item.label }}</label>
+        <input id="secret-{{ item.key }}" name="{{ item.key }}" type="password" autocomplete="new-password" placeholder="{{ item.masked or 'Belum diatur' }}">
+        <p class="field-help">
+          Variabel: <code>{{ item.env }}</code>.
+          {% if item.configured %}
+            Aktif{% if item.source == 'file' %} dari penyimpanan admin{% else %} dari environment{% endif %} ({{ item.masked }}).
+          {% else %}
+            Belum diatur.
+          {% endif %}
+          Biarkan kosong untuk mempertahankan nilai saat ini.
+        </p>
+      </div>
+      {% endfor %}
+    </fieldset>
+    <div class="form-actions">
+      <button class="button" type="submit" data-busy-label="Menyimpan…">Simpan secret</button>
+    </div>
+  </form>
+</section>
+
+<section class="section card">
+  <div class="card-head">
+    <h2>Hapus secret tersimpan</h2>
+  </div>
+  {% set stored = secrets | selectattr('source', 'equalto', 'file') | list %}
+  {% if stored %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th class="col-prose">Secret</th>
+          <th class="col-meta">Variabel</th>
+          <th class="col-actions">Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in stored %}
+        <tr>
+          <td class="col-prose">{{ item.label }} <code>{{ item.masked }}</code></td>
+          <td class="col-meta"><code>{{ item.env }}</code></td>
+          <td class="col-actions">
+            <form class="table-action-form" method="post" action="/admin/clear" data-confirm="Hapus {{ item.label }}? Portal akan memakai environment jika tersedia.">
+              {% include "_csrf.html" %}
+              <input type="hidden" name="key" value="{{ item.key }}">
+              <button class="button button--danger" type="submit" data-busy-label="Menghapus…">Hapus</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">Belum ada secret yang disimpan dari web.</p>
+  {% endif %}
+  <p class="source-note">Disimpan di <code>{{ secrets_path }}</code> (mode 0600). Nilai dari web menimpa environment untuk proses portal ini.</p>
+</section>
+{% endblock %}

@@ -377,6 +377,14 @@ class ScrapeScheduler:
             self._save()
             return self.status()
 
+    def update_interval_hours(self, hours: Any) -> dict[str, Any]:
+        """Persist a new interval without moving next_run_at or triggering a run."""
+        parsed = parse_interval_hours(hours)
+        with self._lock:
+            self._data["interval_hours"] = parsed
+            self._save()
+            return self.status()
+
     def disable(self) -> dict[str, Any]:
         with self._lock:
             self._data["enabled"] = False

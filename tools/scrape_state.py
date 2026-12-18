@@ -13,7 +13,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from job_key import make_key
-from rank_state import STATE, TRACKER, _force_utf8_output, load_state, norm, save_state, tracker_pairs
+from rank_state import FETCH_ERROR_MAX, STATE, TRACKER, _force_utf8_output, load_state, norm, save_state, tracker_pairs
+
+VALID_STATUSES = ("new", "skipped", "expired", "unreachable")
+VALID_SOURCES = ("cli", "websearch", "ats_api", "manual_html", "api")
 
 
 def read_jobs(path: Path) -> list:
@@ -129,10 +132,25 @@ def run(args) -> int:
         for field in ("first_seen", "posted_date", "deadline", "fit", "status", "portal", "source"):
             if field not in job:
                 raise ValueError(f"job needs {field} before storage")
-        if job["fit"] not in ("high", "medium", "low") or job["status"] not in ("new", "skipped", "expired"):
+        status = job["status"]
+        if status not in VALID_STATUSES:
             raise ValueError("job has an invalid fit or status")
-        if job["source"] not in ("cli", "websearch") or not isinstance(job["portal"], str):
+        if job["source"] not in VALID_SOURCES or not isinstance(job["portal"], str):
             raise ValueError("job has an invalid portal or source")
+        if status == "unreachable":
+            if job["fit"] is not None:
+                raise ValueError("unreachable job must not have a fit assessment (fit must be null)")
+            raw_error = job.get("last_fetch_error") or job.get("fetch_error") or ""
+            cleaned_error = " ".join(str(raw_error).split())[:FETCH_ERROR_MAX]
+            if not cleaned_error:
+                raise ValueError("unreachable job needs last_fetch_error")
+            job["last_fetch_error"] = cleaned_error
+            job.pop("fetch_error", None)
+        elif job["source"] == "manual_html":
+            if job["fit"] is not None and job["fit"] not in ("high", "medium", "low"):
+                raise ValueError("job has an invalid fit or status")
+        elif job["fit"] not in ("high", "medium", "low"):
+            raise ValueError("job has an invalid fit or status")
         key = make_key(job["company"], job["title"], job["url"])
         if key in seen:
             # select() deduplicates on the key too, so this is a job the

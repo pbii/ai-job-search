@@ -37,9 +37,11 @@ from jobsearch.repo import find_root
 
 from . import (
     adapters,
+    admin_settings,
     approvals,
     auth,
     billing,
+    cv_profile,
     extension_api,
     gmail_proposals,
     interview_practice,
@@ -285,13 +287,24 @@ def create_app(
     initial_interval = None
     initial_gmail_enabled = False
     initial_gmail_interval = 6
+    admin_cfg = None
     try:
         loaded_cfg = config_module.load(resolved_config_path)
+        admin_cfg = loaded_cfg
         initial_interval = loaded_cfg.schedule.interval_hours
         initial_gmail_enabled = loaded_cfg.schedule.gmail_sync_enabled
         initial_gmail_interval = loaded_cfg.schedule.gmail_sync_interval_hours
     except ConfigError:
         initial_interval = None
+    if admin_cfg is None:
+        fallback_path = (
+            Path(resolved_config_path).expanduser()
+            if resolved_config_path
+            else config_module.default_config_path()
+        )
+        admin_cfg = config_module.Config(path=fallback_path)
+    admin_secrets_path = admin_settings.default_secrets_path(admin_cfg.path)
+    admin_settings.apply_to_env(admin_cfg, admin_settings.load(admin_secrets_path))
 
     @asynccontextmanager
     async def lifespan(current_app: FastAPI):
@@ -325,6 +338,7 @@ def create_app(
     app.state.dev_mode = dev_mode_flag
     app.state.root = root_value
     app.state.config_path = resolved_config_path
+    app.state.admin_secrets_path = admin_secrets_path
     app.state.jobs = JobRunner()
     app.state.tenant_lock = threading.RLock()
     app.state.tenant_schedulers = {}
@@ -354,22 +368,17 @@ def create_app(
             if sched is None:
                 t_ctx = tenants.context_for_user(app.state, user_id)
                 u_settings = saas_db.get_user_settings(app.state.root, user_id)
-                effective_hours = billing.effective_scrape_interval(
-                    app.state.root, user_id, u_settings["scrape_interval_hours"]
-                )
                 sched = ScrapeScheduler(
                     t_ctx,
                     app.state.jobs,
-                    interval_hours=effective_hours,
+                    interval_hours=u_settings["scrape_interval_hours"],
                 )
                 app.state.tenant_schedulers[user_id] = sched
             else:
                 u_settings = saas_db.get_user_settings(app.state.root, user_id)
-                effective_hours = billing.effective_scrape_interval(
-                    app.state.root, user_id, u_settings["scrape_interval_hours"]
-                )
-                if sched.status()["interval_hours"] != effective_hours:
-                    sched.set_interval_hours(effective_hours)
+                hours = u_settings["scrape_interval_hours"]
+                if sched.status()["interval_hours"] != hours:
+                    sched.update_interval_hours(hours)
             return sched
 
     def _gmail_scheduler_for(user_id: str) -> GmailSyncScheduler:
@@ -388,6 +397,38 @@ def create_app(
                 )
                 app.state.tenant_gmail_schedulers[user_id] = g_sched
             return g_sched
+
+    def _is_admin(request: Request) -> bool:
+        if not request.session.get("authenticated"):
+            return False
+        uid = _current_user_id(request)
+        user = saas_db.get_user(app.state.root, uid)
+        if not user:
+            return False
+        if user.get("is_owner") or uid == saas_db.OWNER_USER_ID:
+            return True
+        allowed = {
+            value.strip().lower()
+            for value in os.environ.get("JOBSEARCH_PORTAL_ADMIN_EMAILS", "").split(",")
+            if value.strip()
+        }
+        return bool(allowed and str(user.get("email", "")).lower() in allowed)
+
+    def _require_admin(request: Request) -> None:
+        if not _is_admin(request):
+            raise HTTPException(status_code=404)
+
+    def _admin_cfg():
+        try:
+            return config_module.load(app.state.config_path)
+        except ConfigError:
+            path = (
+                Path(app.state.config_path).expanduser()
+                if app.state.config_path
+                else config_module.default_config_path()
+            )
+            return config_module.Config(path=path)
+
     app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
     templates = Jinja2Templates(directory=BASE_DIR / "templates")
     use_request_keyword = "request" in inspect.signature(
@@ -401,6 +442,7 @@ def create_app(
         status_code: int = 200,
     ) -> HTMLResponse:
         values = dict(context or {})
+        values.setdefault("is_admin", _is_admin(request))
         if use_request_keyword:
             return templates.TemplateResponse(
                 request=request,
@@ -1052,18 +1094,25 @@ def create_app(
         uid = _current_user_id(request)
         return billing.cancel_subscription(app.state.root, uid)
 
-    @app.get("/profile", response_class=HTMLResponse)
-    def profile_page(
+    def _render_profile_page(
         request: Request,
+        uid: str,
+        *,
+        profile_override: dict | None = None,
+        changed_fields: set[str] | None = None,
+        cv_preview: bool = False,
+        cv_filename: str = "",
+        cv_sanitizations: list[str] | None = None,
         message: str | None = None,
         error: str | None = None,
+        status_code: int = 200,
     ) -> HTMLResponse:
-        uid = _current_user_id(request)
         user = saas_db.get_user(app.state.root, uid)
         if user is None:
             request.session.clear()
             return RedirectResponse("/login", status_code=303)  # type: ignore[return-value]
-        prof = saas_db.get_profile(app.state.root, uid)
+        saved_prof = saas_db.get_profile(app.state.root, uid)
+        prof = profile_override if profile_override is not None else saved_prof
         crit = saas_db.get_criteria(app.state.root, uid)
         summary = saas_db.get_user_data_summary(app.state.root, uid)
         docs = saas_db.list_documents(app.state.root, uid)
@@ -1073,6 +1122,7 @@ def create_app(
             {
                 "user": user,
                 "profile": prof,
+                "saved_version": saved_prof["version"],
                 "criteria": crit,
                 "criteria_presets": [
                     {"key": key, **preset}
@@ -1082,9 +1132,108 @@ def create_app(
                 "documents": docs,
                 "experience_json": json.dumps(prof["experience"], indent=2, ensure_ascii=False),
                 "education_json": json.dumps(prof["education"], indent=2, ensure_ascii=False),
+                "changed_fields": changed_fields or set(),
+                "cv_preview": cv_preview,
+                "cv_filename": cv_filename,
+                "cv_sanitizations": cv_sanitizations or [],
                 "message": message,
                 "error": error,
             },
+            status_code=status_code,
+        )
+
+    @app.get("/profile", response_class=HTMLResponse)
+    def profile_page(
+        request: Request,
+        message: str | None = None,
+        error: str | None = None,
+    ) -> HTMLResponse:
+        uid = _current_user_id(request)
+        return _render_profile_page(request, uid, message=message, error=error)
+
+    @app.post("/profile/from-cv", response_class=HTMLResponse)
+    async def profile_from_cv_form(
+        request: Request,
+        cv_file: UploadFile | None = File(None),
+    ) -> HTMLResponse:
+        uid = _current_user_id(request)
+        if cv_file is None or not (cv_file.filename or "").strip():
+            return _render_profile_page(
+                request,
+                uid,
+                error="Pilih file CV (.pdf atau .docx) sebelum mengunggah.",
+                status_code=400,
+            )
+        filename = Path(cv_file.filename or "cv").name
+        try:
+            ext = Path(filename).suffix.lower()
+            if ext not in cv_profile.ALLOWED_EXTENSIONS:
+                return _render_profile_page(
+                    request,
+                    uid,
+                    error="Format file tidak didukung. Unggah satu file .pdf atau .docx.",
+                    status_code=400,
+                )
+            chunks: list[bytes] = []
+            total = 0
+            while True:
+                chunk = await cv_file.read(64 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > cv_profile.MAX_CV_BYTES:
+                    return _render_profile_page(
+                        request,
+                        uid,
+                        error="Ukuran file CV melebihi batas 10 MB. Kompres atau unggah file yang lebih kecil.",
+                        status_code=400,
+                    )
+                chunks.append(chunk)
+            raw_bytes = b"".join(chunks)
+            if not raw_bytes:
+                return _render_profile_page(
+                    request,
+                    uid,
+                    error="File CV yang diunggah kosong.",
+                    status_code=400,
+                )
+        finally:
+            await cv_file.close()
+
+        t_ctx = _ctx(request)
+        try:
+            result = cv_profile.extract_profile_preview_from_cv(
+                owner_root=app.state.root,
+                tenant_root=t_ctx.root,
+                user_id=uid,
+                raw_bytes=raw_bytes,
+                filename=filename,
+                config_path=getattr(app.state, "config_path", None),
+                provider=getattr(app.state, "cv_llm_provider", None),
+            )
+        except (cv_profile.CvScanUnsupportedError, cv_profile.CvProfileError) as exc:
+            return _render_profile_page(
+                request,
+                uid,
+                error=str(exc),
+                status_code=400,
+            )
+
+        changed_count = len(result["changed_fields"])
+        preview_msg = (
+            f"Pratinjau profil dari CV '{filename}' siap ({changed_count} field berubah). "
+            "Periksa dan sunting bila perlu, lalu klik Simpan untuk menyimpan perubahan."
+        )
+        return _render_profile_page(
+            request,
+            uid,
+            profile_override=result["preview_profile"],
+            changed_fields=result["changed_fields"],
+            cv_preview=True,
+            cv_filename=filename,
+            cv_sanitizations=result["trust_sanitizations"],
+            message=preview_msg,
+            status_code=200,
         )
 
     def _parse_json_or_lines(raw: str) -> Any:
@@ -1800,6 +1949,87 @@ def create_app(
             "conflicts": conflicts,
         }
 
+    @app.get("/admin", response_class=HTMLResponse)
+    def admin_page(
+        request: Request,
+        message: str | None = None,
+        error: str | None = None,
+    ) -> HTMLResponse:
+        _require_admin(request)
+        cfg = _admin_cfg()
+        path = app.state.admin_secrets_path
+        stored = admin_settings.load(path)
+        return render(
+            request,
+            "admin.html",
+            {
+                "secrets": admin_settings.status(cfg, stored),
+                "secrets_path": str(path),
+                "message": message,
+                "error": error,
+            },
+        )
+
+    @app.post("/admin")
+    def admin_save(
+        request: Request,
+        llm_api_key: str = Form(""),
+        brave_api_key: str = Form(""),
+        tavily_api_key: str = Form(""),
+        gmail_app_password: str = Form(""),
+        notion_token: str = Form(""),
+    ) -> RedirectResponse:
+        _require_admin(request)
+        cfg = _admin_cfg()
+        path = app.state.admin_secrets_path
+        stored = admin_settings.load(path)
+        submitted = {
+            "llm_api_key": llm_api_key,
+            "brave_api_key": brave_api_key,
+            "tavily_api_key": tavily_api_key,
+            "gmail_app_password": gmail_app_password,
+            "notion_token": notion_token,
+        }
+        try:
+            for key, value in submitted.items():
+                value = value.strip()
+                if len(value) > 4096:
+                    raise ValueError("Nilai secret terlalu panjang (maks 4096 karakter).")
+                if value:
+                    stored[key] = value
+            admin_settings.save(path, stored)
+            admin_settings.apply_to_env(cfg, stored)
+        except (OSError, ValueError) as exc:
+            return render(
+                request,
+                "admin.html",
+                {
+                    "secrets": admin_settings.status(cfg, stored),
+                    "secrets_path": str(path),
+                    "error": str(exc),
+                },
+                status_code=400,
+            )
+        return RedirectResponse(
+            f"/admin?message={quote('Secret global disimpan')}", status_code=303
+        )
+
+    @app.post("/admin/clear")
+    def admin_clear(request: Request, key: str = Form("")) -> RedirectResponse:
+        _require_admin(request)
+        cfg = _admin_cfg()
+        path = app.state.admin_secrets_path
+        stored = admin_settings.load(path)
+        if key in stored:
+            stored.pop(key)
+            admin_settings.save(path, stored)
+            name = admin_settings.env_names(cfg).get(key, "")
+            if name:
+                os.environ.pop(name, None)
+        return RedirectResponse(
+            f"/admin?message={quote('Secret tersimpan dihapus')}", status_code=303
+        )
+
     @app.get("/settings", response_class=HTMLResponse)
     def settings_page(
         request: Request,
@@ -1919,17 +2149,10 @@ def create_app(
             ]
             config_module.validate(cfg)
             uid = _current_user_id(request)
-            if scrape_interval_hours is not None:
-                try:
-                    billing.validate_scrape_interval_for_plan(
-                        app.state.root, uid, cfg.schedule.interval_hours
-                    )
-                except ValueError as exc:
-                    raise ConfigError(str(exc)) from exc
             if uid == saas_db.OWNER_USER_ID:
                 config_module.save(cfg)
                 app.state.config_path = cfg.path
-                app.state.scheduler.set_interval_hours(cfg.schedule.interval_hours)
+                app.state.scheduler.update_interval_hours(cfg.schedule.interval_hours)
                 app.state.gmail_scheduler.configure(
                     enabled=cfg.schedule.gmail_sync_enabled,
                     interval_hours=cfg.schedule.gmail_sync_interval_hours,
@@ -1949,7 +2172,9 @@ def create_app(
                         "notify_gmail_proposals": cfg.notifications.notify_gmail_proposals,
                     },
                 )
-                _scrape_scheduler_for(uid).set_interval_hours(cfg.schedule.interval_hours)
+                _scrape_scheduler_for(uid).update_interval_hours(
+                    cfg.schedule.interval_hours
+                )
                 _gmail_scheduler_for(uid).configure(
                     enabled=cfg.schedule.gmail_sync_enabled,
                     interval_hours=cfg.schedule.gmail_sync_interval_hours,
@@ -3084,7 +3309,12 @@ def create_app(
                 shutil.rmtree(temp_dir, ignore_errors=True)
 
     @app.get("/scrape", response_class=HTMLResponse)
-    def scrape_page(request: Request, message: str | None = None) -> HTMLResponse:
+    def scrape_page(
+        request: Request,
+        message: str | None = None,
+        ingest_message: str | None = None,
+        ingest_error: str | None = None,
+    ) -> HTMLResponse:
         uid = _current_user_id(request)
         ctx = _ctx(request)
         summary = billing.get_billing_summary(app.state.root, uid)
@@ -3098,7 +3328,110 @@ def create_app(
                 "job": _job_record(app, request),
                 "scheduler": _scrape_scheduler_for(uid).status(),
                 "message": message,
+                "ingest_message": ingest_message,
+                "ingest_error": ingest_error,
+                "ingest_url": "",
             },
+        )
+
+    @app.post("/scrape/ingest-html", response_class=HTMLResponse)
+    async def scrape_ingest_html(request: Request) -> Response:
+        from jobsearch import ingest as ingest_mod
+
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
+        summary = billing.get_billing_summary(app.state.root, uid)
+        submitted_url = ""
+
+        def _render_error(msg: str, *, status_code: int = 400) -> HTMLResponse:
+            return render(
+                request,
+                "scrape.html",
+                {
+                    "rows": state_views.scrape_rows(ctx.root),
+                    "adapters": adapters.adapter_catalog(app.state.root, uid),
+                    "plan": summary["plan"],
+                    "job": _job_record(app, request),
+                    "scheduler": _scrape_scheduler_for(uid).status(),
+                    "message": None,
+                    "ingest_message": None,
+                    "ingest_error": msg,
+                    "ingest_url": submitted_url,
+                },
+                status_code=status_code,
+            )
+
+        try:
+            form = await request.form(max_part_size=ingest_mod.MAX_INGEST_BYTES + (1024 * 1024))
+        except Exception:  # noqa: BLE001 - oversized multipart field
+            return _render_error(
+                f"Ukuran teks HTML melebihi batas {ingest_mod.MAX_INGEST_LABEL}. "
+                "Tempel hanya markup halaman lowongan."
+            )
+
+        submitted_url = str(form.get("url") or "").strip()
+        html_text = str(form.get("html_text") or "")
+        html_file = form.get("html_file")
+
+        raw_bytes: bytes | None = None
+        if html_file is not None and getattr(html_file, "filename", None):
+            try:
+                filename = str(html_file.filename).strip().lower()
+                if not filename.endswith((".html", ".htm")):
+                    return _render_error(
+                        "Format file tidak didukung. Unggah file .html atau .htm."
+                    )
+                chunks: list[bytes] = []
+                total = 0
+                while True:
+                    chunk = await html_file.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > ingest_mod.MAX_INGEST_BYTES:
+                        return _render_error(
+                            f"Ukuran file HTML melebihi batas {ingest_mod.MAX_INGEST_LABEL}. "
+                            "Simpan hanya halaman lowongan tanpa aset tambahan."
+                        )
+                    chunks.append(chunk)
+                raw_bytes = b"".join(chunks)
+                if not raw_bytes:
+                    return _render_error(
+                        "File HTML kosong. Pilih file .html yang berisi halaman lowongan."
+                    )
+            finally:
+                await html_file.close()
+        elif html_text.strip():
+            raw_bytes = html_text.encode("utf-8", errors="replace")
+            if len(raw_bytes) > ingest_mod.MAX_INGEST_BYTES:
+                return _render_error(
+                    f"Ukuran teks HTML melebihi batas {ingest_mod.MAX_INGEST_LABEL}. "
+                    "Tempel hanya markup halaman lowongan."
+                )
+        else:
+            return _render_error(
+                "File atau kode HTML wajib diisi. Unggah file .html atau tempel HTML halaman lowongan terlebih dahulu."
+            )
+
+        try:
+            result = pipeline.run_ingest_html(
+                ctx,
+                raw_bytes,
+                url=submitted_url or None,
+            )
+        except pipeline.PipelineError as exc:
+            status = 402 if "kuota" in str(exc).lower() else 400
+            return _render_error(str(exc), status_code=status)
+
+        if result.get("added"):
+            msg = f"Lowongan '{result.get('title')}' berhasil diimpor dari HTML manual."
+        elif result.get("already_applied"):
+            msg = f"Lowongan '{result.get('title')}' sudah tercatat di tracker lamaran."
+        else:
+            msg = f"Lowongan '{result.get('title')}' sudah ada di daftar lowongan ditemukan."
+        return RedirectResponse(
+            f"/scrape?ingest_message={quote(msg)}#manual-html",
+            status_code=303,
         )
 
     @app.post("/scrape/adapters")

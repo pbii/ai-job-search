@@ -157,8 +157,8 @@ class PortalBillingQuotaTest(unittest.TestCase):
         self.assertEqual(summary["plan"]["id"], "free")
         self.assertEqual(summary["quota"]["applications_limit"], 5)
 
-        # Gratis enforces >= 8h scrape interval.
-        bad_settings = post_csrf(
+        # Saving settings persists the interval as entered, even below the plan floor.
+        saved_settings = post_csrf(
             client,
             "/settings",
             csrf,
@@ -171,8 +171,11 @@ class PortalBillingQuotaTest(unittest.TestCase):
                 "scrape_interval_hours": "2",
             },
         )
-        self.assertEqual(bad_settings.status_code, 400)
-        self.assertIn("minimal 8 jam sekali", bad_settings.text)
+        self.assertEqual(saved_settings.status_code, 200)
+        self.assertIn("Konfigurasi disimpan", saved_settings.text)
+        self.assertEqual(
+            saas_db.get_user_settings(self.root, uid)["scrape_interval_hours"], 2
+        )
 
         # Send 5 approved applications cleanly -> usage reaches 5/5.
         for idx in range(1, 6):

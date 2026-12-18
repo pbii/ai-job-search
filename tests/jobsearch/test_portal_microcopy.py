@@ -28,11 +28,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 class MicrocopyStaticAuditTest(unittest.TestCase):
-    def test_microcopy_guide_covers_all_27_templates_and_rules(self):
+    def test_microcopy_guide_covers_all_32_templates_and_rules(self):
         templates = sorted(
             p.name for p in (REPO_ROOT / "portal" / "templates").glob("*.html")
         )
-        self.assertEqual(len(templates), 31)
+        self.assertEqual(len(templates), 32)
 
         guide_path = REPO_ROOT / "portal" / "MICROCOPY.md"
         self.assertTrue(guide_path.is_file())
@@ -43,7 +43,7 @@ class MicrocopyStaticAuditTest(unittest.TestCase):
             "Kamus Istilah Baku",
             "Skala dan Hierarki Teks",
             "Pola Sistemik",
-            "Inventarisasi Seluruh 27 Template",
+            "Inventarisasi Seluruh 32 Template",
             "Penyimpangan yang Sengaja Dibiarkan",
         ):
             self.assertIn(heading, guide)

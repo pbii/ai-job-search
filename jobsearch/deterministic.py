@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 
+from . import ingest
 from .errors import JobSearchError
 
 
@@ -95,3 +96,7 @@ def salary(root: Path, args: Sequence[object] = ()) -> int:
 
 def salary_capture(root: Path, args: Sequence[object] = ()) -> CaptureResult:
     return run_script_capture(root, "salary_lookup.py", args)
+
+
+def ingest_html(root: Path, html_file: str | Path, *, url: str | None = None) -> ingest.IngestResult:
+    return ingest.ingest_html_file(root, html_file, url=url)

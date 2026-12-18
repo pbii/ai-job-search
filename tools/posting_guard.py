@@ -43,7 +43,7 @@ never blocks. The archive gets counts only (see /apply Step 6b); excerpts are
 for the terminal.
 
 Usage:
-  python3 tools/posting_guard.py [--in FILE] [--html|--text] [--out FILE] [--json]
+  python3 tools/posting_guard.py [--in FILE] [--html|--text] [--out FILE] [--json] [--require-posting] [--min-chars N]
 
 Input is `--in FILE` or stdin, decoded as UTF-8 with replacement. With --html,
 bytes that are not valid UTF-8 are decoded by the charset the page declares
@@ -77,7 +77,45 @@ from page_decode import decode_page  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 
+REFUSED_PREFIX = "posting_guard: refused ("
 NO_TEXT_VERDICT = "posting_guard: refused (no text to evaluate)"
+# Minimum meaningful posting body length calibrated from realistic posting
+# fixtures (test_posting_guard.py ENGLISH/DANISH ~260 chars / ~41 words) vs
+# title-only / JS-shell stubs (<120 chars / <20 words).
+MIN_POSTING_CHARS = 150
+MIN_POSTING_WORDS = 20
+HTML_TITLE_ONLY_BODY_MIN_CHARS = 40
+
+_CHALLENGE_RAW_PATTERNS = (
+    (re.compile(r"challenges\.cloudflare\.com", re.I), "Cloudflare challenge (challenges.cloudflare.com)"),
+    (re.compile(r"/cdn-cgi/challenge-platform", re.I), "Cloudflare challenge platform"),
+    (
+        re.compile(r"\b_?cf_chl_opt\b|cf-browser-verification|id=[\"']challenge-(?:running|form)[\"']", re.I),
+        "Cloudflare browser verification",
+    ),
+    (
+        re.compile(r"attention required!\s*\|\s*cloudflare|ddos protection by cloudflare", re.I),
+        "Cloudflare protection wall",
+    ),
+    (re.compile(r"class=[\"'][^\"']*\bcf-turnstile\b", re.I), "Cloudflare Turnstile challenge"),
+)
+_CHALLENGE_TEXT_PATTERNS = (
+    (re.compile(r"\bjust a moment\b", re.I), "Cloudflare challenge ('Just a moment')"),
+    (re.compile(r"\bchecking your browser\b", re.I), "anti-bot challenge ('Checking your browser')"),
+    (re.compile(r"\bchecking if the site connection is secure\b", re.I), "anti-bot security check"),
+    (re.compile(r"\bverifying? you are human\b", re.I), "human verification challenge"),
+    (
+        re.compile(
+            r"\benable javascript and cookies to continue\b"
+            r"|\byou need to enable javascript to run this app\b"
+            r"|\bplease turn javascript on and reload\b",
+            re.I,
+        ),
+        "JavaScript/cookie challenge wall",
+    ),
+)
+BODY_BLOCK = re.compile(r"<body\b[^>]*>(.*?)</body\s*>", re.I | re.S)
+TITLE_TAG = re.compile(r"<title\b[^>]*>.*?</title\s*>", re.I | re.S)
 
 
 def _inside_temp(path: Path) -> bool:
@@ -478,8 +516,9 @@ def _plural(n: int, one: str, many: str) -> str:
 
 
 def verdict(findings: dict) -> str:
-    if findings.get("verdict") == NO_TEXT_VERDICT:
-        return NO_TEXT_VERDICT
+    existing_verdict = findings.get("verdict")
+    if isinstance(existing_verdict, str) and existing_verdict.startswith(REFUSED_PREFIX):
+        return existing_verdict
     alarms = []
     n = len(findings.get("instruction_like") or [])
     if n:
@@ -514,7 +553,39 @@ def verdict(findings: dict) -> str:
     return "posting_guard: clean"
 
 
-def guard(raw: str, mode: str):
+def detect_challenge(raw: str, cleaned: str) -> str | None:
+    """Detect Cloudflare or anti-bot challenge/interstitial pages."""
+    raw_head = raw[:50_000]
+    cleaned_len = len(cleaned)
+    for pattern, reason in _CHALLENGE_RAW_PATTERNS:
+        if pattern.search(raw_head) and cleaned_len < 4000:
+            return reason
+    if cleaned_len < 1500:
+        for pattern, reason in _CHALLENGE_TEXT_PATTERNS:
+            match = pattern.search(cleaned)
+            if match:
+                if "just a moment" in reason.lower() and match.start() > 300 and cleaned_len > 600:
+                    continue
+                return reason
+    return None
+
+
+def is_title_only_html(raw: str) -> bool:
+    """True when HTML declares a <title> but its <body> has no meaningful prose."""
+    if not TITLE_TAG.search(raw):
+        return False
+    body_match = BODY_BLOCK.search(raw)
+    if body_match is None:
+        return False
+    body_raw = body_match.group(1)
+    body_raw = PRESTRIP.sub(" ", body_raw)
+    body_raw = COMMENT.sub(" ", body_raw)
+    body_raw = DROP_BLOCKS.sub(" ", body_raw)
+    body_text = _fold(html.unescape(re.sub(r"<[^>]+>", " ", body_raw)))
+    return len(body_text) < HTML_TITLE_ONLY_BODY_MIN_CHARS and len(WORD.findall(body_text)) < 6
+
+
+def guard(raw: str, mode: str, *, min_chars: int = 0):
     """Run the whole gate. mode: "html", "text" or "auto". Returns (cleaned, findings)."""
     if mode == "auto":
         mode = "html" if HTML_HINT.search(raw) else "text"
@@ -535,9 +606,22 @@ def guard(raw: str, mode: str):
     tf["invisible_text"] += hidden_tf["invisible_text"]
     hidden_text = "\n".join([hidden_text, *tf["invisible_text"]])
     findings = {"hidden_blocks": hidden_blocks, **tf, **scan(text, hidden_text)}
+    char_count = len(text)
+    word_count = len(WORD.findall(text))
     verdict_line = verdict(findings)
-    if not text and verdict_line == "posting_guard: clean":
+
+    challenge_reason = detect_challenge(raw, text)
+    if challenge_reason:
+        findings["verdict"] = f"posting_guard: refused (challenge page detected: {challenge_reason})"
+    elif not text and (min_chars > 0 or verdict_line == "posting_guard: clean"):
         findings["verdict"] = NO_TEXT_VERDICT
+    elif mode == "html" and is_title_only_html(raw):
+        findings["verdict"] = "posting_guard: refused (title-only HTML without meaningful body)"
+    elif min_chars > 0 and (char_count < min_chars or word_count < MIN_POSTING_WORDS):
+        findings["verdict"] = (
+            f"posting_guard: refused (insufficient posting body: {char_count} chars, "
+            f"{word_count} words; min {min_chars} chars and {MIN_POSTING_WORDS} words)"
+        )
     else:
         findings["verdict"] = verdict_line
     return text, findings
@@ -605,6 +689,8 @@ def main(argv=None) -> int:
     mode.add_argument("--text", action="store_const", const="text", dest="mode")
     parser.add_argument("--out", type=Path, default=None, help="write the cleaned text here (the file and its directory in the system temp dir or /tmp, not on Windows) instead of stdout")
     parser.add_argument("--json", action="store_true", help="print findings as JSON")
+    parser.add_argument("--require-posting", action="store_true", help=f"refuse non-posting stubs shorter than {MIN_POSTING_CHARS} chars / {MIN_POSTING_WORDS} words")
+    parser.add_argument("--min-chars", type=int, default=0, help="minimum extracted text length in characters")
     parser.set_defaults(mode="auto")
     args = parser.parse_args(argv)
 
@@ -627,12 +713,16 @@ def main(argv=None) -> int:
         print(f"posting_guard: cannot read input: {exc}", file=sys.stderr)
         return 2
 
-    cleaned, findings = guard(raw, args.mode)
+    min_chars = max(0, int(args.min_chars or 0))
+    if args.require_posting and min_chars == 0:
+        min_chars = MIN_POSTING_CHARS
+    cleaned, findings = guard(raw, args.mode, min_chars=min_chars)
+    is_refused = str(findings.get("verdict") or "").startswith(REFUSED_PREFIX)
     print(findings["verdict"])
     print("--- findings ---")
     print(json.dumps(findings, ensure_ascii=False, indent=2) if args.json else _plain_findings(findings))
     if args.out is not None:
-        if findings["verdict"] != NO_TEXT_VERDICT:
+        if not is_refused:
             try:
                 args.out.parent.mkdir(parents=True, exist_ok=True)
                 fd, tmp_name = tempfile.mkstemp(dir=args.out.parent, prefix=".posting_guard.", suffix=".tmp")
@@ -649,7 +739,7 @@ def main(argv=None) -> int:
     else:
         print("--- text ---")
         print(cleaned)
-    return 1 if findings["verdict"] == NO_TEXT_VERDICT else 0
+    return 1 if is_refused else 0
 
 
 if __name__ == "__main__":

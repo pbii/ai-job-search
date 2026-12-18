@@ -54,7 +54,9 @@ Dear Hiring Manager,
 \end{document}
 """
 FETCHED_HTML = (
-    "<html><body><p>Visible posting text</p>"
+    "<html><body><p>Visible posting text for a Senior Machine Learning Engineer role at Acme Corp. "
+    "You will design, build, and maintain scalable Python data pipelines, collaborate with product teams, "
+    "and deploy reliable models to production.</p>"
     f'<div style="display:none">{HIDDEN}</div>'
     "</body></html>"
 )

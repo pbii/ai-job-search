@@ -4,6 +4,10 @@
     <h2>Status proses</h2>
   </div>
   <p>Status: <strong id="job-status">{{ job.status }}</strong></p>
+  <details class="job-log" open>
+    <summary>Detail proses</summary>
+    <pre class="code-block code-block--log" id="job-log">{{ job.log|join('\n') }}</pre>
+  </details>
   {% if job.status in ['queued', 'running'] %}
   <p class="source-note" role="status">Memproses… halaman diperbarui otomatis.</p>
   <script src="{{ url_for('static', path='job.js') }}" defer></script>
