@@ -1231,7 +1231,7 @@ a:hover {
   gap: 32px;
   padding: clamp(1.5rem, 4vw, 3rem);
   border-radius: 24px;
-  background: rgba(244, 243, 241, 0.6);
+  background: var(--surface);
 }
 
 .plan-summary-head {
@@ -1289,7 +1289,7 @@ a:hover {
   height: 100%;
   padding: clamp(1.35rem, 3vw, 2rem);
   border-radius: 24px;
-  background: #ffffff;
+  background: rgba(244, 243, 241, 0.6);
   border: 1px solid #c2c8c2;
   display: flex;
   flex-direction: column;
@@ -6426,26 +6426,74 @@ tbody tr:last-child td {
 .report-md-preview {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 1.15rem;
+}
+
+.report-md-title {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+
+.report-md-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.report-md-group-label {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.report-md-grid {
+  display: grid;
+  gap: 1rem;
+  align-items: stretch;
+}
+
+.report-md-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.report-md-grid--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.report-md-empty {
   padding: 1.25rem;
   border: 1px solid var(--surface-highest);
   border-radius: var(--radius-md);
   background: var(--surface-alt);
 }
 
-.report-md-preview p {
+.report-md-empty p {
   margin: 0;
-  color: var(--ink);
-  font-size: 0.82rem;
+  color: var(--muted);
+  font-size: 0.875rem;
   line-height: 1.5;
-  white-space: pre-wrap;
 }
 
-.report-md-preview .report-md-heading {
-  color: var(--primary);
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  font-weight: 600;
+@media (max-width: 900px) {
+  .report-md-grid--3,
+  .report-md-grid--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .report-md-grid--3,
+  .report-md-grid--4 {
+    grid-template-columns: 1fr;
+  }
 }
 
 .report-stat-grid {
@@ -6488,10 +6536,6 @@ tbody tr:last-child td {
 
 .report-stat-value--primary {
   color: var(--primary);
-}
-
-.report-actions {
-  margin-top: var(--button-field-gap);
 }
 
 .report-breakdown-section + .report-breakdown-section {

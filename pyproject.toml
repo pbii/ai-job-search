@@ -13,6 +13,7 @@ dependencies = []
 
 [project.optional-dependencies]
 pdf = ["pypdf>=3.0"]
+scrapling = ["scrapling[fetchers]>=0.3"]
 portal = [
     "fastapi>=0.110",
     "uvicorn>=0.27",

@@ -331,7 +331,7 @@ def _format_structured_header(
     safe = _sanitize_meta(posting_guard_mod, metadata)
     lines = [f"Fetched: {source_label}"]
     meta_lines = []
-    for key in ("source", "platform", "title", "company", "location", "posted_date", "deadline", "employment_type", "canonical_url"):
+    for key in ("source", "fetch_layer", "platform", "title", "company", "location", "posted_date", "deadline", "employment_type", "canonical_url", "fetch_trace"):
         val = safe.get(key)
         if val:
             meta_lines.append(f"- {key}: {val}")
@@ -459,6 +459,139 @@ def _fetch_to_file(agent: "Agent", url: str, out_path: Path) -> tuple[int, str]:
     return result.returncode, detail
 
 
+def _record_fetch_event(
+    agent: "Agent",
+    url: str,
+    layer: str,
+    ok: bool,
+    detail: str = "",
+) -> None:
+    events = getattr(agent, "fetch_events", None)
+    if events is None:
+        try:
+            events = []
+            setattr(agent, "fetch_events", events)
+        except Exception:  # noqa: BLE001 - best-effort logging on custom agent doubles
+            return
+    if isinstance(events, list):
+        events.append(
+            {
+                "url": url,
+                "layer": layer,
+                "ok": bool(ok),
+                "detail": str(detail or "")[:240],
+            }
+        )
+
+
+def _is_robots_refusal(code: int, detail: str) -> bool:
+    if code == 1:
+        return True
+    low = (detail or "").lower()
+    return "robots.txt" in low or "disallowed" in low
+
+
+def _try_scrapling(
+    agent: "Agent",
+    url: str,
+    max_chars: int,
+    *,
+    fetch_mod: Any = None,
+    posting_guard_mod: Any = None,
+) -> tuple[str | None, str]:
+    """Optional tiered Scrapling layer for JS-rendered or empty/title-only pages.
+
+    Returns ``(output_or_none, trace_string)``. When Scrapling detects an active
+    challenge page, returns an ``ERROR: ... unreachable`` string immediately so
+    the caller never falls through to ranking or drafting.
+    """
+    scrapling_mod = _load_tool(agent.root, "scrapling_fetch")
+    if scrapling_mod is None:
+        _record_fetch_event(agent, url, "scrapling", False, "module unavailable")
+        return None, "scrapling=unavailable"
+
+    sc_res = scrapling_mod.fetch_with_scrapling(url)
+    trace = scrapling_mod.format_attempts(getattr(sc_res, "attempts", []) or [])
+    for attempt in getattr(sc_res, "attempts", []) or []:
+        _record_fetch_event(
+            agent,
+            url,
+            str(attempt.get("tier") or "scrapling"),
+            bool(attempt.get("ok")),
+            str(attempt.get("reason") or ""),
+        )
+
+    reason_low = (sc_res.fallback_reason or "").lower()
+    if not sc_res.ok:
+        if "challenge" in reason_low:
+            return (
+                f"ERROR: posting_guard menolak {url}: {sc_res.fallback_reason}; "
+                f"tandai unreachable, jangan rank atau draft (fetch_trace: {trace})",
+                trace,
+            )
+        return None, trace
+
+    if posting_guard_mod is not None:
+        challenge = posting_guard_mod.detect_challenge(sc_res.html, sc_res.html[:1500])
+        if challenge:
+            _record_fetch_event(agent, url, f"scrapling:{sc_res.tier}:guard", False, challenge)
+            return (
+                f"ERROR: posting_guard menolak {url}: challenge page detected ({challenge}); "
+                f"tandai unreachable, jangan rank atau draft (fetch_trace: {trace})",
+                trace,
+            )
+
+    if fetch_mod is not None:
+        jsonld = fetch_mod.extract_job_jsonld(sc_res.html)
+        if jsonld and jsonld.get("description"):
+            guarded_jsonld = _guard_text_or_html(
+                agent, jsonld["description"], require_posting=True
+            )
+            if not guarded_jsonld.no_text:
+                header = _format_structured_header(
+                    url,
+                    {
+                        "source": "scrapling",
+                        "fetch_layer": f"scrapling:{sc_res.tier}+jsonld",
+                        "title": jsonld.get("title"),
+                        "company": jsonld.get("company"),
+                        "location": jsonld.get("location"),
+                        "posted_date": jsonld.get("posted_date"),
+                        "deadline": jsonld.get("valid_through"),
+                        "employment_type": jsonld.get("employment_type"),
+                        "canonical_url": jsonld.get("url")
+                        or fetch_mod.extract_canonical_url(sc_res.html)
+                        or url,
+                        "fetch_trace": trace,
+                    },
+                    posting_guard_mod,
+                )
+                return guard.format_for_llm(header, guarded_jsonld, max_chars=max_chars), trace
+
+    guarded_sc = _guard_text_or_html(agent, sc_res.html, require_posting=True)
+    if guarded_sc.no_text:
+        if "challenge" in guarded_sc.verdict.lower():
+            return (
+                f"ERROR: posting_guard menolak {url}: {guarded_sc.refusal_reason or guarded_sc.verdict} "
+                f"(tandai unreachable, jangan rank atau draft; fetch_trace: {trace})",
+                trace,
+            )
+        _record_fetch_event(agent, url, f"scrapling:{sc_res.tier}:guard", False, guarded_sc.verdict)
+        return None, trace
+
+    header = _format_structured_header(
+        url,
+        {
+            "source": "scrapling",
+            "fetch_layer": f"scrapling:{sc_res.tier}",
+            "canonical_url": url,
+            "fetch_trace": trace,
+        },
+        posting_guard_mod,
+    )
+    return guard.format_for_llm(header, guarded_sc, max_chars=max_chars), trace
+
+
 def fetch(agent: "Agent", args: dict[str, Any]) -> str:
     url = args.get("url")
     if not isinstance(url, str) or not url.startswith(("http://", "https://")):
@@ -467,17 +600,33 @@ def fetch(agent: "Agent", args: dict[str, Any]) -> str:
 
     cached_manual = _try_manual_html_cache(agent, url, max_chars)
     if cached_manual is not None:
+        _record_fetch_event(agent, url, "manual_html", True, "cache hit")
         return cached_manual
 
     ats_output = _try_ats_api(agent, url, max_chars)
     if ats_output is not None:
+        _record_fetch_event(agent, url, "ats_api", True, "ok")
         return ats_output
+
+    fetch_mod = _load_tool(agent.root, "fetch_page")
+    posting_guard_mod = _load_tool(agent.root, "posting_guard")
+    scrapling_trace = ""
 
     out_path = agent.scratchpad / f"fetch-{uuid.uuid4().hex}.page"
     try:
         code, detail = _fetch_to_file(agent, url, out_path)
         if code != 0 or not out_path.exists():
-            return f"ERROR: fetch gagal untuk {url}: {detail[:800]}"
+            if _is_robots_refusal(code, detail):
+                _record_fetch_event(agent, url, "robots", False, detail[:160])
+                return f"ERROR: fetch gagal untuk {url}: {detail[:800]}"
+            _record_fetch_event(agent, url, "fetch_page", False, detail[:160] or f"exit={code}")
+            sc_out, scrapling_trace = _try_scrapling(
+                agent, url, max_chars, fetch_mod=fetch_mod, posting_guard_mod=posting_guard_mod
+            )
+            if sc_out is not None:
+                return sc_out
+            suffix = f" (fetch_trace: {scrapling_trace})" if scrapling_trace else ""
+            return f"ERROR: fetch gagal untuk {url}: {detail[:800]}{suffix}"
 
         raw_bytes = out_path.read_bytes()
         page_decode = _load_tool(agent.root, "page_decode")
@@ -486,13 +635,12 @@ def fetch(agent: "Agent", args: dict[str, Any]) -> str:
             if page_decode is not None
             else raw_bytes.decode("utf-8", errors="replace")
         )
-        fetch_mod = _load_tool(agent.root, "fetch_page")
-        posting_guard_mod = _load_tool(agent.root, "posting_guard")
 
         # Never treat a Cloudflare / anti-bot challenge page as posting content.
         if posting_guard_mod is not None:
             challenge = posting_guard_mod.detect_challenge(raw_text, raw_text[:1500])
             if challenge:
+                _record_fetch_event(agent, url, "fetch_page", False, f"challenge: {challenge}")
                 return (
                     f"ERROR: posting_guard menolak {url}: challenge page detected ({challenge}); "
                     "tandai unreachable, jangan rank atau draft"
@@ -505,10 +653,12 @@ def fetch(agent: "Agent", args: dict[str, Any]) -> str:
                     agent, jsonld["description"], require_posting=True
                 )
                 if not guarded_jsonld.no_text:
+                    _record_fetch_event(agent, url, "jsonld", True, "ok")
                     header = _format_structured_header(
                         url,
                         {
                             "source": "jsonld",
+                            "fetch_layer": "jsonld",
                             "title": jsonld.get("title"),
                             "company": jsonld.get("company"),
                             "location": jsonld.get("location"),
@@ -526,23 +676,33 @@ def fetch(agent: "Agent", args: dict[str, Any]) -> str:
         guarded = guard.guard_auto_file(
             agent.root, out_path, agent.scratchpad, require_posting=True
         )
-        if (
-            guarded.no_text
-            and fetch_mod is not None
-            and "challenge" not in guarded.verdict.lower()
-        ):
-            next_text = fetch_mod.extract_next_data_text(raw_text)
-            if next_text:
-                guarded_next = guard.guard_text(
-                    agent.root, next_text, agent.scratchpad, require_posting=True
-                )
-                if not guarded_next.no_text:
-                    guarded = guarded_next
+        if not guarded.no_text:
+            _record_fetch_event(agent, url, "fetch_page", True, "ok")
+        elif "challenge" not in guarded.verdict.lower():
+            _record_fetch_event(agent, url, "fetch_page", False, guarded.refusal_reason or guarded.verdict)
+            # JS-rendered / empty / title-only page: try optional Scrapling layer
+            # before falling back to __NEXT_DATA__ or marking unreachable.
+            sc_out, scrapling_trace = _try_scrapling(
+                agent, url, max_chars, fetch_mod=fetch_mod, posting_guard_mod=posting_guard_mod
+            )
+            if sc_out is not None:
+                return sc_out
+
+            if fetch_mod is not None:
+                next_text = fetch_mod.extract_next_data_text(raw_text)
+                if next_text:
+                    guarded_next = guard.guard_text(
+                        agent.root, next_text, agent.scratchpad, require_posting=True
+                    )
+                    if not guarded_next.no_text:
+                        _record_fetch_event(agent, url, "next_data", True, "ok")
+                        guarded = guarded_next
     finally:
         out_path.unlink(missing_ok=True)
     if guarded.no_text:
+        suffix = f" [fetch_trace: {scrapling_trace}]" if scrapling_trace else ""
         return (
             f"ERROR: posting_guard menolak {url}: {guarded.refusal_reason or guarded.verdict} "
-            "(tandai unreachable, jangan rank atau draft)"
+            f"(tandai unreachable, jangan rank atau draft){suffix}"
         )
     return guard.format_for_llm(f"Fetched: {url}", guarded, max_chars=max_chars)

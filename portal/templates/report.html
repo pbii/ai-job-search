@@ -10,6 +10,10 @@
     {% include "_csrf.html" %}
     <div class="fab" data-fab>
       <nav class="fab-actions" id="fab-actions" data-fab-actions aria-label="Quick actions" aria-hidden="true" inert>
+        <a class="fab-action" href="/report/offline" aria-label="View report" tabindex="-1">
+          <span class="fab-label" aria-hidden="true">View report</span>
+          <span class="fab-icon" aria-hidden="true">{{ kpi_icon('visibility') }}</span>
+        </a>
         <button class="fab-action" type="submit" data-busy-label="Regenerating report…" aria-label="Regenerate report" tabindex="-1">
           <span class="fab-label" aria-hidden="true">Regenerate report</span>
           <span class="fab-icon" aria-hidden="true">
@@ -24,7 +28,9 @@
   </form>
 </section>
 
-<section class="section card">
+<section class="section card" id="markdown-report">
+  {% set md_total = (counts.new + counts.ranked + counts.shortlisted + counts.applied + counts.interview + counts.offer + counts.hired) if counts else 0 %}
+  {% set has_md_data = report_exists or md_total > 0 %}
   <div class="card-head report-card-head">
     <div class="dash-card-title-row">
       <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('article') }}</span>
@@ -32,7 +38,7 @@
     </div>
     <div class="report-md-actions">
       <span id="md-status" class="report-md-status">{% if report_exists %}Report ready{% else %}No report yet{% endif %}</span>
-      <button class="report-copy-btn" type="button" data-copy-target="report-md-preview">
+      <button class="report-copy-btn" type="button" data-copy-target="report-md-source">
         {{ kpi_icon('content_copy') }}<span data-copy-label>Copy Markdown</span>
       </button>
       {% if report_exists %}
@@ -41,11 +47,60 @@
     </div>
   </div>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
+  <pre id="report-md-source" hidden># Pipeline Summary — lamarin.ai
+
+## Pipeline
+- {{ counts.new }} new. {{ counts.ranked }} ranked. {{ counts.shortlisted }} shortlisted.
+
+## Applications
+- {{ counts.applied }} applied. {{ counts.interview }} interview. {{ counts.offer }} offer. {{ counts.hired }} hired.</pre>
+  {% if has_md_data %}
   <div class="report-md-preview" id="report-md-preview">
-    <p class="report-md-heading"># Pipeline Summary — lamarin.ai</p>
-    <p>- **{{ counts.new }} new** · **{{ counts.ranked }} ranked** · **{{ counts.shortlisted }} shortlisted**</p>
-    <p>- **{{ counts.applied }} applied** · **{{ counts.interview }} interview** · **{{ counts.offer }} offer** · **{{ counts.hired }} hired**</p>
+    <h3 class="report-md-title">Pipeline Summary — lamarin.ai</h3>
+    <div class="report-md-group">
+      <span class="report-md-group-label">Pipeline</span>
+      <div class="report-md-grid report-md-grid--3">
+        <article class="report-stat-card">
+          <span class="report-stat-label">New</span>
+          <strong class="report-stat-value" data-md-count="new">{{ counts.new }}</strong>
+        </article>
+        <article class="report-stat-card">
+          <span class="report-stat-label">Ranked</span>
+          <strong class="report-stat-value" data-md-count="ranked">{{ counts.ranked }}</strong>
+        </article>
+        <article class="report-stat-card">
+          <span class="report-stat-label">Shortlisted</span>
+          <strong class="report-stat-value report-stat-value--primary" data-md-count="shortlisted">{{ counts.shortlisted }}</strong>
+        </article>
+      </div>
+    </div>
+    <div class="report-md-group">
+      <span class="report-md-group-label">Applications</span>
+      <div class="report-md-grid report-md-grid--4">
+        <article class="report-stat-card">
+          <span class="report-stat-label">Applied</span>
+          <strong class="report-stat-value" data-md-count="applied">{{ counts.applied }}</strong>
+        </article>
+        <article class="report-stat-card">
+          <span class="report-stat-label">Interview</span>
+          <strong class="report-stat-value" data-md-count="interview">{{ counts.interview }}</strong>
+        </article>
+        <article class="report-stat-card">
+          <span class="report-stat-label">Offer</span>
+          <strong class="report-stat-value" data-md-count="offer">{{ counts.offer }}</strong>
+        </article>
+        <article class="report-stat-card">
+          <span class="report-stat-label">Hired</span>
+          <strong class="report-stat-value" data-md-count="hired">{{ counts.hired }}</strong>
+        </article>
+      </div>
+    </div>
   </div>
+  {% else %}
+  <div class="report-md-empty" id="report-md-preview">
+    <p>Your pipeline summary appears here after your first scrape, rank, or application run.</p>
+  </div>
+  {% endif %}
 </section>
 
 <section class="section card" id="offline-html-report">
@@ -75,10 +130,6 @@
     </article>
   </div>
   {% endif %}
-  <div class="actions report-actions">
-    <a class="button" href="/report/offline">{{ kpi_icon('visibility') }}<span>View report</span></a>
-    <a class="button button--secondary" href="/report/offline/download" download="lamarin-offline-report.html">{{ kpi_icon('download') }}<span>Download HTML</span></a>
-  </div>
 </section>
 
 {% if counts %}

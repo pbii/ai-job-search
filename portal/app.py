@@ -3275,20 +3275,6 @@ def create_app(
             )
         return HTMLResponse(rendered_html, headers=headers)
 
-    @app.get("/report/offline/download")
-    def report_offline_download(request: Request) -> HTMLResponse:
-        uid = _current_user_id(request)
-        rendered_html, _ = offline_report.generate_offline_report_html(
-            app.state.root, uid
-        )
-        return HTMLResponse(
-            rendered_html,
-            headers={
-                "Content-Security-Policy": offline_report.OFFLINE_REPORT_CSP,
-                "Content-Disposition": 'attachment; filename="laporan-lamaran-offline.html"',
-            },
-        )
-
     @app.post("/report")
     def report_start(request: Request) -> RedirectResponse:
         ctx = _ctx(request)

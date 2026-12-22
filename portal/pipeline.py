@@ -535,6 +535,16 @@ def run_process_job_chain(
         _sync_seen_to_db(root, owner_root, user_id)
         _meter_execution(owner_root, user_id, execution, command="rank")
 
+        fetch_layer_logs = []
+        for record in list(getattr(execution, "tool_history", []) or []):
+            if getattr(record, "name", "") != "WebFetch":
+                continue
+            status_label = "ok" if getattr(record, "ok", False) else "fail"
+            summary = str(getattr(record, "summary", "") or getattr(record, "output", "") or "").strip()
+            fetch_layer_logs.append(f"WebFetch({status_label}): {summary[:160]}")
+        if fetch_layer_logs:
+            log("Lapisan fetch: " + " | ".join(fetch_layer_logs))
+
         try:
             _, refreshed_seen = workflow_state.load_state(root)
             entry = refreshed_seen.get(job_key) or entry

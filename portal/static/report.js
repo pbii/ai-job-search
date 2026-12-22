@@ -22,18 +22,29 @@
   }
 
   buttons.forEach((button) => {
+    let resetTimer = 0;
+    const label = button.querySelector("[data-copy-label]");
+    const defaultLabel = label ? label.textContent : "";
+
     button.addEventListener("click", async () => {
       const targetId = button.getAttribute("data-copy-target") || "";
       const target = document.getElementById(targetId);
       const status = document.getElementById("md-status");
-      const label = button.querySelector("[data-copy-label]");
       if (!target) return;
+      const text = (target.textContent || "").trim();
       try {
-        await copyText(target.innerText.trim());
+        await copyText(text);
         if (status) status.textContent = "Markdown copied to clipboard.";
-        if (label) label.textContent = "Copied";
+        if (label) {
+          label.textContent = "Copied";
+          if (resetTimer) window.clearTimeout(resetTimer);
+          resetTimer = window.setTimeout(() => {
+            label.textContent = defaultLabel;
+            resetTimer = 0;
+          }, 2000);
+        }
       } catch (error) {
-        if (status) status.textContent = "Copy failed. Select the text and copy manually.";
+        if (status) status.textContent = "Copy failed. Try again.";
       }
     });
   });

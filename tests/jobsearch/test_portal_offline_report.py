@@ -184,11 +184,35 @@ class PortalOfflineReportTest(unittest.TestCase):
                 side_effect=AssertionError("No urlopen calls allowed"),
             ),
         ):
-            # Portal /report renders Lihat & Unduh offline buttons
+            # Portal /report puts "View report" first in the FAB menu and drops "Download HTML"
             report_page = client_a.get("/report")
             self.assertEqual(report_page.status_code, 200)
-            self.assertIn('href="/report/offline"', report_page.text)
-            self.assertIn('href="/report/offline/download"', report_page.text)
+            self.assertNotIn("Download HTML", report_page.text)
+            self.assertNotIn('href="/report/offline/download"', report_page.text)
+
+            fab_match = re.search(
+                r'<nav[^>]+id="fab-actions"[^>]*>(.*?)</nav>',
+                report_page.text,
+                re.DOTALL,
+            )
+            self.assertIsNotNone(fab_match)
+            fab_html = fab_match.group(1)
+            fab_actions = re.findall(r'aria-label="([^"]+)"', fab_html)
+            self.assertGreaterEqual(len(fab_actions), 2)
+            self.assertEqual(fab_actions[0], "View report")
+            self.assertEqual(fab_actions[1], "Regenerate report")
+            self.assertIn('href="/report/offline"', fab_html)
+
+            card_match = re.search(
+                r'<section[^>]+id="offline-html-report"[^>]*>(.*?)</section>',
+                report_page.text,
+                re.DOTALL,
+            )
+            self.assertIsNotNone(card_match)
+            card_html = card_match.group(1)
+            self.assertNotIn("report-actions", card_html)
+            self.assertNotIn("Download HTML", card_html)
+            self.assertNotIn("View report", card_html)
 
             view_res = client_a.get("/report/offline")
             self.assertEqual(view_res.status_code, 200)
@@ -200,9 +224,7 @@ class PortalOfflineReportTest(unittest.TestCase):
             html_doc = view_res.text
 
             dl_res = client_a.get("/report/offline/download")
-            self.assertEqual(dl_res.status_code, 200)
-            self.assertIn("attachment;", dl_res.headers["content-disposition"])
-            self.assertIn("laporan-lamaran-offline.html", dl_res.headers["content-disposition"])
+            self.assertEqual(dl_res.status_code, 404)
 
         # Valid self-contained HTML structure: inline <style>, zero external resources or URLs!
         self.assertTrue(html_doc.startswith("<!DOCTYPE html>"))
@@ -273,3 +295,67 @@ class PortalOfflineReportTest(unittest.TestCase):
         self.assertNotIn("Candidate Alpha", html_b)
         self.assertNotIn('id="interview-prep-summary"', html_b)
         self.assertNotIn('id="skill-gap-summary"', html_b)
+
+    def test_markdown_report_card_renders_clean_preview_empty_state_and_matching_copy_source(self):
+        # Empty state (new user, no report file, all counts 0)
+        empty_client, _ = self._register_and_login(
+            "empty@example.test", "password-empty-1", "Candidate Empty"
+        )
+        empty_html = empty_client.get("/report").text
+        empty_preview = re.search(
+            r'<div[^>]+id="report-md-preview"[^>]*>(.*?)</div>\s*</section>',
+            empty_html,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(empty_preview)
+        self.assertIn("report-md-empty", empty_html)
+        self.assertIn("Your pipeline summary appears here", empty_preview.group(1))
+        self.assertNotIn("**", empty_preview.group(1))
+        self.assertNotIn("# ", empty_preview.group(1))
+        self.assertNotIn('data-md-count="new"', empty_preview.group(1))
+
+        # Populated state (User A has seeded jobs + applications)
+        client_a, uid_a = self._register_and_login(
+            "mduser@example.test", "password-md-1", "Candidate MD"
+        )
+        self._seed_user_a_portal_data(uid_a, include_phase4=False)
+        report_html = client_a.get("/report").text
+
+        self.assertIn('data-copy-target="report-md-source"', report_html)
+        preview_match = re.search(
+            r'<div class="report-md-preview" id="report-md-preview">(.*?)</div>\s*</section>',
+            report_html,
+            re.DOTALL,
+        )
+        source_match = re.search(
+            r'<pre id="report-md-source" hidden>(.*?)</pre>',
+            report_html,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(preview_match)
+        self.assertIsNotNone(source_match)
+
+        preview_html = preview_match.group(1)
+        md_source = source_match.group(1)
+
+        # Rendered preview has a real heading and ZERO raw Markdown syntax
+        self.assertIn('<h3 class="report-md-title">Pipeline Summary — lamarin.ai</h3>', preview_html)
+        self.assertNotIn("**", preview_html)
+        self.assertNotIn("# ", preview_html)
+
+        # Copy source has proper spacing after every period and matches preview numbers 1:1
+        self.assertIn("# Pipeline Summary — lamarin.ai", md_source)
+        self.assertIn("## Pipeline", md_source)
+        self.assertIn("## Applications", md_source)
+        for line in md_source.splitlines():
+            if line.startswith("- "):
+                self.assertIsNone(re.search(r"\.[A-Za-z0-9]", line), line)
+
+        preview_counts = dict(
+            re.findall(r'data-md-count="([^"]+)">(\d+)</strong>', preview_html)
+        )
+        expected_keys = ("new", "ranked", "shortlisted", "applied", "interview", "offer", "hired")
+        self.assertEqual(set(preview_counts.keys()), set(expected_keys))
+        for key in expected_keys:
+            self.assertIn(f"{preview_counts[key]} {key}.", md_source)
+

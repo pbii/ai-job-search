@@ -209,7 +209,9 @@ The agent exposes the same tool names the `.claude` prompts use:
 
 - `Read`, `Write`, `Edit`, `Glob`, `Grep`
 - `Bash` (approval follows `.claude/settings.json`)
-- `WebFetch` (browser headers + robots.txt via `tools/fetch_page.py`, then
+- `WebFetch` (browser headers + robots.txt via `tools/fetch_page.py`, ATS API
+  adapters via `tools/ats_api.py`, optional tiered Scrapling layer via
+  `tools/scrapling_fetch.py` for JS-rendered/empty pages, then
   `tools/posting_guard.py`; only cleaned text reaches the model)
 - `WebSearch` (DuckDuckGo by default, Brave/Tavily with a key)
 - `AskUserQuestion`
@@ -289,6 +291,7 @@ re-running the same command does not duplicate rows or notes.
 | Feature | Requirement |
 |---|---|
 | Reading PDFs / ATS text check | `pypdf` (`pip install -e ".[pdf]"`) or Poppler `pdftotext` |
+| JS-rendered posting fetch | `scrapling[fetchers]` (`pip install -e ".[scrapling]" && scrapling install`); skipped gracefully if absent |
 | Compiling CV / cover letter | `lualatex` (CV) and `xelatex` (cover letter), e.g. TinyTeX |
 | Portal CLI scrapers | `bun` (without portals, `scrape` falls back to WebSearch) |
 | Gmail sync | Gmail App Password (IMAP) |

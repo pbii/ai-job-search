@@ -207,3 +207,23 @@ model configuration.
 - Posting text remains untrusted. The workflow's existing `posting_guard`
   cleaning is exercised, and the script rejects archived postings that still
   contain hidden HTML, invisible characters, or hidden-content markers.
+
+## Fetch escalation order & optional Scrapling layer
+
+When fetching a live posting URL, `WebFetch` follows this escalation order (see `.claude/skills/job-application-assistant/09-web-research.md`):
+
+1. Offline `manual_html` cache (if the user already imported the posting HTML).
+2. Installed portal CLI `detail` command (when matching an installed portal skill).
+3. Public ATS API adapter (`tools/ats_api.py` — Greenhouse, Lever, Ashby, Workable; respects `robots.txt`, runs `posting_guard`).
+4. Lightweight HTML fetch (`tools/fetch_page.py`, `robots.txt` enforced on every hop) + **JSON-LD** `JobPosting` extraction.
+5. **Optional Scrapling layer (`tools/scrapling_fetch.py`, `source: "scrapling"`)** — only for pages that are JS-rendered, empty, or title-only after ATS API and JSON-LD extraction (never for already-readable static pages, `robots.txt` refusals, or detected challenge pages). It runs `robots_check.gate()` first, escalates `Fetcher` (lightweight HTTP) -> `DynamicFetcher` (headless browser) with a bounded per-page timeout (`JOBSEARCH_SCRAPLING_TIMEOUT`, default `30s`), and passes rendered HTML through `posting_guard`.
+6. Bounded `__NEXT_DATA__` fallback -> `WebSearch` for the employer's canonical careers URL -> manual HTML ingest (`jobsearch ingest-html` / `/scrape#manual-html`) -> mark `unreachable`.
+
+Optional install:
+
+```bash
+pip install -e ".[scrapling]"
+scrapling install
+```
+
+Limitations: Scrapling helps with JS-rendered ATS pages and simple bot checks. It does **not** bypass active anti-bot challenges or CAPTCHAs, and does **not** use rotating proxies. If Scrapling or its browser binaries are not installed, the layer is skipped with a clear message and the portal continues starting and running normally.
