@@ -10,7 +10,7 @@ from pathlib import Path
 
 from dataclasses import dataclass
 
-from . import __version__, deterministic, doctor, finalize, ui
+from . import __version__, deterministic, doctor, finalize, history, ui
 from .agent import Agent, ToolRecord
 from .commands import AGENT_COMMANDS
 from .config import default_config_path, load as load_config, write_default_config
@@ -93,6 +93,13 @@ def build_parser() -> argparse.ArgumentParser:
     _add_repo_options(ingest_cmd)
     ingest_cmd.add_argument("html_file", help="path ke file HTML lowongan")
     ingest_cmd.add_argument("--url", help="URL lowongan (opsional jika HTML memuat canonical/og:url)")
+
+    forget_cmd = sub.add_parser(
+        "forget",
+        help="hapus satu riwayat lowongan dari seen_jobs dan arsip lokal (melindungi tracker)",
+    )
+    _add_repo_options(forget_cmd)
+    forget_cmd.add_argument("target", help="URL atau key lowongan di seen_jobs.json")
 
     init = sub.add_parser("init", help="buat file konfigurasi")
     _add_repo_options(init)
@@ -321,10 +328,19 @@ def main(argv: list[str] | None = None) -> int:
                     f"ingest-html: tersimpan {result.key} ({result.title}) "
                     f"[{result.guard_verdict}]"
                 )
+            elif result.updated:
+                ui.success(
+                    f"ingest-html: diperbarui {result.key} ({result.title}) -> status new "
+                    f"[{result.guard_verdict}]"
+                )
             elif result.already_applied:
                 ui.info(f"ingest-html: dilewati (sudah ada di tracker): {result.key}")
             else:
                 ui.info(f"ingest-html: dilewati (duplikat di seen_jobs.json): {result.key}")
+            return 0
+        if args.command == "forget":
+            out = history.forget_job_history(root, args.target)
+            ui.success(out["message"])
             return 0
 
         ui.error(f"command tidak dikenal: {args.command}")

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import guard, workflow_state
+from . import guard, history, workflow_state
 from .agent_tools.web import _load_tool
 from .errors import JobSearchError
 
@@ -35,6 +35,7 @@ class IngestResult:
     status: str
     source: str
     guard_verdict: str
+    updated: bool = False
     already_seen: int = 0
     already_applied: int = 0
     raw_capture_path: str | None = None
@@ -42,6 +43,7 @@ class IngestResult:
     def to_dict(self) -> dict[str, Any]:
         return {
             "added": self.added,
+            "updated": self.updated,
             "key": self.key,
             "url": self.url,
             "title": self.title,
@@ -231,18 +233,39 @@ def ingest_html_bytes(
             "guard": _short_guard_verdict(guarded.verdict),
         }
 
+        tracked_pairs, tracked_urls = history.tracked_identities(root)
+        cand_entry = {"title": title, "company": company, "url": resolved_url}
+        if history.is_entry_tracked(cand_entry, tracked_pairs, tracked_urls):
+            cand_key = workflow_state.make_key(root, company or "", title, resolved_url)
+            return IngestResult(
+                added=False,
+                updated=False,
+                key=cand_key,
+                url=resolved_url,
+                title=title,
+                company=company,
+                status="new",
+                source="manual_html",
+                guard_verdict=guarded.verdict,
+                already_seen=0,
+                already_applied=1,
+                raw_capture_path=None,
+            )
+
         store_out = workflow_state.scrape_store(root, scratchpad, [entry])
         added_keys = list(store_out.get("added") or [])
+        updated_keys = list(store_out.get("updated") or [])
         already_seen = int(store_out.get("already_seen") or 0)
         already_applied = int(store_out.get("already_applied") or 0)
 
+        target_keys = added_keys or updated_keys
         key = (
-            added_keys[0]
-            if added_keys
+            target_keys[0]
+            if target_keys
             else workflow_state.make_key(root, company or "", title, resolved_url)
         )
         raw_rel: str | None = None
-        if added_keys:
+        if target_keys:
             # Persist only extracted, guarded text (never raw HTML).
             raw_payload = {
                 "url": resolved_url,
@@ -264,6 +287,7 @@ def ingest_html_bytes(
 
         return IngestResult(
             added=bool(added_keys),
+            updated=bool(updated_keys),
             key=key,
             url=resolved_url,
             title=title,

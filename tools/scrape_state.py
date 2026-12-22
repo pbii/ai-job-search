@@ -51,14 +51,84 @@ def identity(job: dict) -> tuple[str, tuple[str, str]]:
     return url.rstrip("/"), (norm(company), norm(job["title"]))
 
 
-def select(jobs: list, seen: dict, tracker: set, *, strict: bool = False) -> tuple[list[dict], dict]:
-    urls, pairs = set(), set()
-    for entry in seen.values():
+def _capture_has_text(root: Path | None, rel_path: str) -> bool:
+    if root is None or not rel_path:
+        return True
+    try:
+        base = root.resolve()
+        target = (base / rel_path).resolve()
+        target.relative_to(base)
+    except (OSError, ValueError):
+        return False
+    if not target.is_file():
+        return False
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    return bool(str(data.get("raw_text") or "").strip() or str(data.get("raw_html") or "").strip())
+
+
+def is_entry_healthy(entry: dict, *, root: Path | None = None) -> bool:
+    """Return False if an existing seen entry is unreachable/error/empty and should refresh on re-import."""
+    status = str(entry.get("status") or "").strip().lower()
+    if status in ("unreachable", "error", "butuh_manual"):
+        return False
+    if entry.get("last_fetch_error") or entry.get("error"):
+        return False
+    if str(entry.get("expired_reason") or "").strip().lower() == "unreachable":
+        return False
+    if status in ("ranked", "drafted", "applied", "skipped"):
+        return True
+    title = str(entry.get("title") or "").strip()
+    if title in ("", "-", "Untitled Posting"):
+        return False
+    raw_rel = str(entry.get("raw_capture_path") or "").strip()
+    if raw_rel and not _capture_has_text(root, raw_rel):
+        return False
+    return True
+
+
+def _index_seen(seen: dict) -> tuple[dict[str, str], dict[tuple[str, str], str]]:
+    url_to_key: dict[str, str] = {}
+    pair_to_key: dict[tuple[str, str], str] = {}
+    for k, entry in seen.items():
         if not isinstance(entry, dict):
             raise ValueError("job_scraper/seen_jobs.json contains a non-object entry")
-        if isinstance(entry.get("url"), str):
-            urls.add(entry["url"].rstrip("/"))
-        pairs.add((norm(entry.get("company")), norm(entry.get("title"))))
+        if isinstance(entry.get("url"), str) and entry["url"].strip():
+            url_to_key.setdefault(entry["url"].strip().rstrip("/"), k)
+        pair_to_key.setdefault((norm(entry.get("company")), norm(entry.get("title"))), k)
+    return url_to_key, pair_to_key
+
+
+def _find_seen_match(
+    seen: dict,
+    url_to_key: dict[str, str],
+    pair_to_key: dict[tuple[str, str], str],
+    url: str,
+    pair: tuple[str, str],
+    key: str,
+) -> str | None:
+    if url in url_to_key:
+        return url_to_key[url]
+    if pair in pair_to_key:
+        return pair_to_key[pair]
+    if key in seen:
+        return key
+    return None
+
+
+def select(
+    jobs: list,
+    seen: dict,
+    tracker: set,
+    *,
+    strict: bool = False,
+    root: Path | None = None,
+) -> tuple[list[dict], dict]:
+    url_to_key, pair_to_key = _index_seen(seen)
 
     # The third identity is the key `store` will write under. The pair check
     # keeps accents (`norm` is NFC + casefold) while `make_key` folds them to
@@ -80,10 +150,11 @@ def select(jobs: list, seen: dict, tracker: set, *, strict: bool = False) -> tup
             counts["invalid"].append({"index": index, "error": str(exc)})
             continue
         key = make_key(job["company"], job["title"], job["url"])
-        if url in urls or pair in pairs or key in seen:
-            counts["already_seen"] += 1
-        elif pair in tracker:
+        matched_key = _find_seen_match(seen, url_to_key, pair_to_key, url, pair, key)
+        if pair in tracker:
             counts["already_applied"] += 1
+        elif matched_key is not None and is_entry_healthy(seen[matched_key], root=root):
+            counts["already_seen"] += 1
         elif url in batch_urls or pair in batch_pairs or key in batch_keys:
             counts["repeated_in_batch"] += 1
         else:
@@ -122,12 +193,21 @@ def run(args) -> int:
         return 0
 
     jobs = read_jobs(args.results)
-    selected, counts = select(jobs, seen, tracker_pairs(args.tracker), strict=args.command == "store")
+    state_root = args.state.parent.parent if args.state.parent.name == "job_scraper" else args.state.parent
+    selected, counts = select(
+        jobs,
+        seen,
+        tracker_pairs(args.tracker),
+        strict=args.command == "store",
+        root=state_root,
+    )
     if args.command == "candidates":
         print(json.dumps({"selected": selected, **counts}, ensure_ascii=False))
         return 0
 
     added = []
+    updated = []
+    url_to_key, pair_to_key = _index_seen(seen)
     for job in selected:
         for field in ("first_seen", "posted_date", "deadline", "fit", "status", "portal", "source"):
             if field not in job:
@@ -151,19 +231,31 @@ def run(args) -> int:
                 raise ValueError("job has an invalid fit or status")
         elif job["fit"] not in ("high", "medium", "low"):
             raise ValueError("job has an invalid fit or status")
+        url, pair = identity(job)
         key = make_key(job["company"], job["title"], job["url"])
-        if key in seen:
-            # select() deduplicates on the key too, so this is a job the
-            # caller added after calling candidates; keep it out rather than
-            # abandon the batch.
-            counts["already_seen"] += 1
-            continue
-        seen[key] = job
-        added.append(key)
-    if added:
+        matched_key = _find_seen_match(seen, url_to_key, pair_to_key, url, pair, key)
+        if matched_key is not None:
+            old_entry = seen[matched_key]
+            if is_entry_healthy(old_entry, root=state_root):
+                counts["already_seen"] += 1
+                continue
+            preserved_first_seen = old_entry.get("first_seen") or job["first_seen"]
+            refreshed = dict(job)
+            refreshed["first_seen"] = preserved_first_seen
+            if refreshed.get("status") != "unreachable":
+                for stale_field in ("last_fetch_error", "fetch_error", "fetch_attempts", "first_unreachable", "expired_reason", "manual_reason"):
+                    refreshed.pop(stale_field, None)
+            seen[matched_key] = refreshed
+            updated.append(matched_key)
+        else:
+            seen[key] = job
+            added.append(key)
+            url_to_key[url] = key
+            pair_to_key[pair] = key
+    if added or updated:
         args.state.parent.mkdir(parents=True, exist_ok=True)
         save_state(args.state, doc)
-    print(json.dumps({"added": added, **counts}, ensure_ascii=False))
+    print(json.dumps({"added": added, "updated": updated, **counts}, ensure_ascii=False))
     return 0
 
 
