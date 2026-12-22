@@ -176,6 +176,7 @@ def run_multi_portal_scrape(
     """Run plan-scoped multi-portal scrape with detail fetches, raw capture, and cross-portal dedup."""
     work_root = Path(root)
     store_root = Path(owner_root or work_root)
+    billing.enforce_scrape_quota(store_root, user_id)
     now_dt = now or datetime.now(timezone.utc)
     today_iso = now_dt.strftime("%Y-%m-%d")
     found_iso = now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -372,8 +373,10 @@ def run_multi_portal_scrape(
     if added_keys or updated_keys:
         _save_seen_atomic(seen_path, doc)
 
-    if serp_calls > 0 and saas_db.get_user(store_root, user_id) is not None:
-        billing.record_usage(store_root, user_id, serp_queries=serp_calls)
+    if selected and saas_db.get_user(store_root, user_id) is not None:
+        billing.record_usage(
+            store_root, user_id, serp_queries=max(1, serp_calls)
+        )
 
     return {
         "plan": {

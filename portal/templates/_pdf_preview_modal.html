@@ -1,0 +1,40 @@
+<div class="modal" id="pdf-preview-modal" data-pdf-modal hidden>
+  <div class="modal-backdrop" data-pdf-close aria-hidden="true"></div>
+  <div
+    class="modal-dialog modal-dialog--pdf"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="pdf-preview-title"
+    tabindex="-1"
+  >
+    <div class="modal-head pdf-preview-head">
+      <h2 class="modal-title pdf-preview-title" id="pdf-preview-title" data-pdf-title>Document preview</h2>
+      <div class="pdf-preview-head-actions">
+        <a
+          class="button button--secondary button--sm"
+          data-pdf-download
+          download
+          aria-label="Download PDF"
+        >Download</a>
+        <button
+          class="modal-close"
+          type="button"
+          data-pdf-close
+          aria-label="Close preview"
+        >&times;</button>
+      </div>
+    </div>
+    <div class="pdf-preview-body">
+      <div class="pdf-preview-error" data-pdf-error hidden role="alert">
+        Unable to load PDF preview. Use Download to open this file.
+      </div>
+      <div class="pdf-preview-stage" data-pdf-stage>
+        <iframe
+          class="pdf-preview-frame"
+          data-pdf-frame
+          title="PDF document preview"
+        ></iframe>
+      </div>
+    </div>
+  </div>
+</div>

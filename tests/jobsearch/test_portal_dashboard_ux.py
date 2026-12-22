@@ -175,3 +175,45 @@ class PortalDashboardUXTest(unittest.TestCase):
         # Non-zero stat value does NOT have stat-value--zero while zero count does
         self.assertIn('class="stat-value" data-count="drafted">1<', html)
         self.assertIn('class="stat-value stat-value--zero" data-count="active_applications">0<', html)
+
+    def test_recent_applications_uses_view_document_modal_and_inline_pdf_preview(self):
+        client, uid = self._register_and_login(
+            "pdfuser@example.test", "password-pdf-1", "Candidate PDF"
+        )
+        t_root = tenants.ensure_tenant_workspace(self.root, uid)
+        cv_rel = "cv/main_exampletech_backend.pdf"
+        cv_path = t_root / cv_rel
+        cv_path.parent.mkdir(parents=True, exist_ok=True)
+        cv_path.write_bytes(b"%PDF-1.4\n% minimal test pdf\n%%EOF\n")
+
+        tracker_csv = t_root / "job_search_tracker.csv"
+        tracker_csv.write_text(
+            "date,company,role,portal,status,fit_rating,cv_file,cover_letter_file\n"
+            f"2026-12-10,ExampleTech,Backend Engineer,remote,applied,88,{cv_rel},\n",
+            encoding="utf-8",
+        )
+
+        html = client.get("/dashboard").text
+        self.assertIn("View document", html)
+        self.assertIn("data-pdf-preview-trigger", html)
+        self.assertIn(f'data-pdf-path="{cv_rel}"', html)
+        self.assertIn('id="pdf-preview-modal"', html)
+        self.assertIn('role="dialog"', html)
+        self.assertIn('aria-label="Close preview"', html)
+        self.assertIn("data-pdf-download", html)
+        # No direct /download link inside the Recent applications row itself
+        table_match = re.search(r"<tbody>(.*?)</tbody>", html, re.S)
+        self.assertIsNotNone(table_match)
+        self.assertNotIn("/download?path=", table_match.group(1))
+
+        # Inline preview endpoint serves inline PDF; default /download stays attachment
+        inline_res = client.get(f"/download?path={cv_rel}&inline=1")
+        self.assertEqual(inline_res.status_code, 200)
+        self.assertIn("inline", inline_res.headers.get("content-disposition", "").lower())
+        self.assertIn("application/pdf", inline_res.headers.get("content-type", "").lower())
+        self.assertEqual(inline_res.headers.get("x-frame-options"), "SAMEORIGIN")
+        self.assertIn("frame-ancestors 'self'", inline_res.headers.get("content-security-policy", ""))
+
+        dl_res = client.get(f"/download?path={cv_rel}")
+        self.assertEqual(dl_res.status_code, 200)
+        self.assertIn("attachment", dl_res.headers.get("content-disposition", "").lower())

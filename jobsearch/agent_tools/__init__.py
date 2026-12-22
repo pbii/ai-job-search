@@ -47,6 +47,7 @@ TOOLS: dict[str, ToolSpec] = {
     "RankApply": ToolSpec(SCHEMAS["RankApply"], state.rank_apply),
     "RecordApplication": ToolSpec(SCHEMAS["RecordApplication"], state.record_application),
     "RecordOutcome": ToolSpec(SCHEMAS["RecordOutcome"], state.record_outcome),
+    "WriteArtifact": ToolSpec(SCHEMAS["WriteArtifact"], files.write_artifact),
 }
 
 

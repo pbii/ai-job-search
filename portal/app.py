@@ -62,8 +62,9 @@ from . import (
     upskill_gap,
     upskill_plan,
 )
+from .body_limit import BodyLimitMiddleware
 from .csrf import CSRFMiddleware
-from .errors import PortalPasswordError, UnsafePathError
+from .errors import PortalPasswordError, UnsafePathError, UsageLimitError
 from .gmail_scheduler import GmailSyncScheduler
 from .headers import REPORT_CONTENT_SECURITY_POLICY, SecurityHeadersMiddleware
 from .jobs import JobRunner
@@ -359,9 +360,42 @@ def create_app(
     )
     app.state.login_limiter = auth.LoginRateLimiter()
     app.state.reset_limiter = auth.LoginRateLimiter()
+    app.state.llm_limiter = auth.LoginRateLimiter(max_attempts=60, window_seconds=60)
+    app.state.scrape_limiter = auth.LoginRateLimiter(max_attempts=20, window_seconds=60)
 
     def _ctx(request: Request):
         return tenants.context_for_user(app.state, _current_user_id(request))
+
+    async def _cached_form(request: Request):
+        state = request.scope.get("state")
+        if isinstance(state, dict):
+            cached = state.get("_portal_form")
+            if cached is not None:
+                return cached
+        return await request.form()
+
+    def _consume_rate_limit(kind: str, request: Request) -> None:
+        uid = _current_user_id(request)
+        limiter = app.state.llm_limiter if kind == "llm" else app.state.scrape_limiter
+        if limiter.is_blocked(uid):
+            label = "LLM" if kind == "llm" else "scrape"
+            raise UsageLimitError(
+                f"Too many {label} requests for this account. Try again later.",
+                status_code=429,
+            )
+        limiter.record_failure(uid)
+
+    def _guard_llm_usage(request: Request) -> None:
+        _consume_rate_limit("llm", request)
+        allowed, message = billing.check_llm_quota(app.state.root, _current_user_id(request))
+        if not allowed:
+            raise UsageLimitError(message or "Monthly LLM token quota reached.", status_code=402)
+
+    def _guard_scrape_usage(request: Request) -> None:
+        _consume_rate_limit("scrape", request)
+        allowed, message = billing.check_scrape_quota(app.state.root, _current_user_id(request))
+        if not allowed:
+            raise UsageLimitError(message or "Monthly scrape quota reached.", status_code=402)
 
     def _scrape_scheduler_for(user_id: str) -> ScrapeScheduler:
         if user_id == saas_db.OWNER_USER_ID:
@@ -410,6 +444,8 @@ def create_app(
             return False
         if user.get("is_owner") or uid == saas_db.OWNER_USER_ID:
             return True
+        if not bool(user.get("email_verified")):
+            return False
         allowed = {
             value.strip().lower()
             for value in os.environ.get("JOBSEARCH_PORTAL_ADMIN_EMAILS", "").split(",")
@@ -459,6 +495,13 @@ def create_app(
             status_code=status_code,
         )
 
+    @app.exception_handler(UsageLimitError)
+    async def usage_limit_handler(request: Request, exc: UsageLimitError):
+        headers = {"Retry-After": "60"} if exc.status_code == 429 else None
+        if request.url.path.startswith("/api/"):
+            return JSONResponse({"detail": str(exc)}, status_code=exc.status_code, headers=headers)
+        return PlainTextResponse(str(exc), status_code=exc.status_code, headers=headers)
+
     @app.exception_handler(404)
     async def not_found(request: Request, exc):
         if request.url.path.startswith("/api/"):
@@ -479,6 +522,7 @@ def create_app(
 
     app.add_middleware(RequireLoginMiddleware)
     app.add_middleware(CSRFMiddleware)
+    app.add_middleware(BodyLimitMiddleware)
     app.add_middleware(
         PortalSessionMiddleware,
         secret_key=secret_value,
@@ -663,13 +707,16 @@ def create_app(
                 },
                 status_code=400,
             )
-        user, _ = saas_db.find_or_create_oauth_user(
-            app.state.root,
-            provider=provider,
-            provider_user_id=f"dev-{provider}-{cleaned_email}",
-            email=cleaned_email,
-            name=name.strip(),
-        )
+        try:
+            user, _ = saas_db.find_or_create_oauth_user(
+                app.state.root,
+                provider=provider,
+                provider_user_id=f"dev-{provider}-{cleaned_email}",
+                email=cleaned_email,
+                name=name.strip(),
+            )
+        except ValueError as exc:
+            return _render_login(request, error=str(exc), status_code=400)
         tenants.ensure_tenant_workspace(app.state.root, user["id"])
         _set_authenticated_session(request, user, remember_me=True)
         return RedirectResponse("/dashboard", status_code=303)
@@ -1157,11 +1204,10 @@ def create_app(
         return _render_profile_page(request, uid, message=message, error=error)
 
     @app.post("/profile/from-cv", response_class=HTMLResponse)
-    async def profile_from_cv_form(
-        request: Request,
-        cv_file: UploadFile | None = File(None),
-    ) -> HTMLResponse:
+    async def profile_from_cv_form(request: Request) -> HTMLResponse:
         uid = _current_user_id(request)
+        form = await _cached_form(request)
+        cv_file = form.get("cv_file")
         started_mono = time.monotonic()
 
         def _record_cv_activity(
@@ -1537,6 +1583,7 @@ def create_app(
     @app.post("/setup/run")
     def setup_run(request: Request) -> RedirectResponse:
         uid = _current_user_id(request)
+        _guard_llm_usage(request)
         ctx = _ctx(request)
         job_id = app.state.jobs.submit(
             "setup", lambda log: pipeline.run_setup(ctx, log), user_id=uid
@@ -1610,6 +1657,8 @@ def create_app(
         extra_urls: str = Form(""),
     ) -> RedirectResponse:
         uid = _current_user_id(request)
+        _guard_scrape_usage(request)
+        _guard_llm_usage(request)
         parsed_urls = [
             part.strip()
             for part in extra_urls.replace(",", "\n").splitlines()
@@ -1634,7 +1683,7 @@ def create_app(
     @app.post("/expand/confirm")
     async def expand_confirm_form(request: Request) -> RedirectResponse:
         uid = _current_user_id(request)
-        form = await request.form()
+        form = await _cached_form(request)
         run_id = str(form.get("run_id") or "").strip()
         decision = str(form.get("decision") or "").strip().lower()
         selected_categories = [str(v) for v in form.getlist("selected_categories")]
@@ -1675,6 +1724,8 @@ def create_app(
     @app.post("/api/expand/scan")
     async def api_expand_scan(request: Request) -> JSONResponse:
         uid = _current_user_id(request)
+        _guard_scrape_usage(request)
+        _guard_llm_usage(request)
         try:
             payload = await request.json()
         except Exception:
@@ -1726,6 +1777,7 @@ def create_app(
     @app.post("/expand")
     def expand_run(request: Request) -> JSONResponse:
         uid = _current_user_id(request)
+        _guard_llm_usage(request)
         ctx = _ctx(request)
         job_id = app.state.jobs.submit(
             "expand", lambda log: pipeline.run_expand(ctx, log), user_id=uid
@@ -1735,6 +1787,7 @@ def create_app(
     @app.post("/upskill")
     def upskill_run(request: Request) -> JSONResponse:
         uid = _current_user_id(request)
+        _guard_llm_usage(request)
         ctx = _ctx(request)
         job_id = app.state.jobs.submit(
             "upskill", lambda log: pipeline.run_upskill(ctx, log), user_id=uid
@@ -1775,6 +1828,7 @@ def create_app(
                 f"/portals?error={quote('Portal URL is required. Paste a portal search URL first.')}", status_code=303
             )
         uid = _current_user_id(request)
+        _guard_llm_usage(request)
         ctx = _ctx(request)
         existing_portals = state_views.portal_skills(ctx.root)
         allowed, limit_msg = billing.check_portal_limit(
@@ -1820,6 +1874,7 @@ def create_app(
                 status_code=303,
             )
         uid = _current_user_id(request)
+        _guard_llm_usage(request)
         ctx = _ctx(request)
         job_id = app.state.jobs.submit(
             "add-template",
@@ -1932,6 +1987,7 @@ def create_app(
                 status_code=303,
             )
         uid = _current_user_id(request)
+        _guard_llm_usage(request)
         ctx = _ctx(request)
         job_id = app.state.jobs.submit(
             action, lambda log: pipeline.run_sync(ctx, action, log), user_id=uid
@@ -2491,6 +2547,8 @@ def create_app(
                 ),
                 status_code=400,
             )
+        if scope in {"profile", "all"}:
+            _guard_llm_usage(request)
         job_id = app.state.jobs.submit(
             "reset", lambda log: pipeline.run_reset(ctx, scope, log), user_id=uid
         )
@@ -2616,6 +2674,7 @@ def create_app(
     ) -> RedirectResponse:
         uid = _current_user_id(request)
         ctx = _ctx(request)
+        _guard_llm_usage(request)
         apps = interview_prep.list_preparable_applications(app.state.root, ctx.root, uid)
         try:
             index = int(application)
@@ -2661,6 +2720,7 @@ def create_app(
     async def api_interview_prep_generate(request: Request) -> dict:
         uid = _current_user_id(request)
         ctx = _ctx(request)
+        _guard_llm_usage(request)
         try:
             payload = await request.json()
         except Exception as exc:
@@ -2714,6 +2774,7 @@ def create_app(
     ) -> RedirectResponse:
         uid = _current_user_id(request)
         ctx = _ctx(request)
+        _guard_llm_usage(request)
         try:
             attempt = interview_practice.submit_practice_answer(
                 app.state.root,
@@ -2758,6 +2819,7 @@ def create_app(
         order_mode: str = Form("sequential"),
     ) -> RedirectResponse:
         uid = _current_user_id(request)
+        _guard_llm_usage(request)
         try:
             session = interview_practice.start_mock_interview(
                 app.state.root,
@@ -2783,6 +2845,7 @@ def create_app(
     ) -> RedirectResponse:
         uid = _current_user_id(request)
         ctx = _ctx(request)
+        _guard_llm_usage(request)
         try:
             res = interview_practice.submit_mock_answer(
                 app.state.root,
@@ -2833,6 +2896,7 @@ def create_app(
     async def api_interview_practice_evaluate(request: Request) -> dict:
         uid = _current_user_id(request)
         ctx = _ctx(request)
+        _guard_llm_usage(request)
         try:
             payload = await request.json()
         except Exception as exc:
@@ -2865,6 +2929,7 @@ def create_app(
     @app.post("/api/interview/mock/start")
     async def api_interview_mock_start(request: Request) -> dict:
         uid = _current_user_id(request)
+        _guard_llm_usage(request)
         try:
             payload = await request.json()
         except Exception as exc:
@@ -2901,6 +2966,7 @@ def create_app(
     async def api_interview_mock_answer(request: Request, session_id: str) -> dict:
         uid = _current_user_id(request)
         ctx = _ctx(request)
+        _guard_llm_usage(request)
         try:
             payload = await request.json()
         except Exception as exc:
@@ -2978,6 +3044,7 @@ def create_app(
     ) -> RedirectResponse:
         uid = _current_user_id(request)
         ctx = _ctx(request)
+        _guard_llm_usage(request)
         jobs = upskill_gap.list_analyzable_jobs(app.state.root, ctx.root, uid)
         try:
             idx = int(job_index)
@@ -3027,6 +3094,7 @@ def create_app(
     async def api_skill_gaps_analyze(request: Request) -> dict:
         uid = _current_user_id(request)
         ctx = _ctx(request)
+        _guard_llm_usage(request)
         try:
             payload = await request.json()
         except Exception as exc:
@@ -3070,6 +3138,7 @@ def create_app(
     @app.post("/skill-gaps/{gap_key}/plan")
     def skill_gaps_plan_form(request: Request, gap_key: str) -> RedirectResponse:
         uid = _current_user_id(request)
+        _guard_llm_usage(request)
         try:
             upskill_plan.generate_learning_plan(
                 app.state.root,
@@ -3126,6 +3195,7 @@ def create_app(
     @app.post("/api/skill-gaps/{gap_key}/plan")
     def api_skill_gap_plan_generate(request: Request, gap_key: str) -> dict:
         uid = _current_user_id(request)
+        _guard_llm_usage(request)
         try:
             return upskill_plan.generate_learning_plan(
                 app.state.root,
@@ -3169,6 +3239,7 @@ def create_app(
     ) -> RedirectResponse:
         uid = _current_user_id(request)
         ctx = _ctx(request)
+        _guard_llm_usage(request)
         rows = state_views.tracker_applications(ctx.root)
         try:
             index = int(application)
@@ -3364,11 +3435,10 @@ def create_app(
         )
 
     @app.post("/verify", response_class=HTMLResponse)
-    async def verify_start(
-        request: Request,
-        existing: str = Form(""),
-        upload: UploadFile | None = File(None),
-    ) -> HTMLResponse:
+    async def verify_start(request: Request) -> HTMLResponse:
+        form = await _cached_form(request)
+        existing = str(form.get("existing") or "")
+        upload = form.get("upload")
         ctx = _ctx(request)
         options = state_views.pdf_options(ctx.root)
         temp_dir = None
@@ -3487,6 +3557,7 @@ def create_app(
         from jobsearch import ingest as ingest_mod
 
         uid = _current_user_id(request)
+        _guard_scrape_usage(request)
         ctx = _ctx(request)
         summary = billing.get_billing_summary(app.state.root, uid)
         submitted_url = ""
@@ -3550,7 +3621,7 @@ def create_app(
             )
 
         try:
-            form = await request.form(max_part_size=ingest_mod.MAX_INGEST_BYTES + (1024 * 1024))
+            form = await _cached_form(request)
         except Exception:  # noqa: BLE001 - oversized multipart field
             return _render_error(
                 f"Ukuran teks HTML melebihi batas {ingest_mod.MAX_INGEST_LABEL}. "
@@ -3640,6 +3711,8 @@ def create_app(
     @app.post("/scrape/jobs/{job_key}/process")
     def scrape_process_job_chain(request: Request, job_key: str) -> RedirectResponse:
         uid = _current_user_id(request)
+        _guard_scrape_usage(request)
+        _guard_llm_usage(request)
         ctx = _ctx(request)
         seen = state_views.load_seen(ctx.root)
         entry = seen.get(job_key)
@@ -3714,6 +3787,7 @@ def create_app(
     ) -> RedirectResponse:
         uid = _current_user_id(request)
         ctx = _ctx(request)
+        _guard_scrape_usage(request)
         job_id = app.state.jobs.submit(
             "scrape",
             lambda log: pipeline.run_scrape_adapters(
@@ -3730,6 +3804,7 @@ def create_app(
     async def api_scrape_adapters_run(request: Request) -> dict:
         uid = _current_user_id(request)
         ctx = _ctx(request)
+        _guard_scrape_usage(request)
         payload: dict = {}
         try:
             body = await request.json()
@@ -3749,6 +3824,7 @@ def create_app(
     @app.post("/scrape")
     def scrape_start(request: Request) -> RedirectResponse:
         uid = _current_user_id(request)
+        _guard_scrape_usage(request)
         outcome = _scrape_scheduler_for(uid).trigger_now()
         if outcome["action"] == "started":
             return RedirectResponse(f"/scrape?job={outcome['job_id']}", status_code=303)
@@ -3766,6 +3842,7 @@ def create_app(
     @app.post("/scrape/scheduler/run")
     def scrape_scheduler_run(request: Request) -> RedirectResponse:
         uid = _current_user_id(request)
+        _guard_scrape_usage(request)
         outcome = _scrape_scheduler_for(uid).trigger_now()
         if outcome["action"] == "started":
             return RedirectResponse(f"/scrape?job={outcome['job_id']}", status_code=303)
@@ -3818,6 +3895,7 @@ def create_app(
     @app.post("/rank")
     def rank_start(request: Request) -> RedirectResponse:
         uid = _current_user_id(request)
+        _guard_llm_usage(request)
         ctx = _ctx(request)
         return _submit(
             app,
@@ -3870,6 +3948,7 @@ def create_app(
                 f"/apply?error={quote('Job URL must start with http:// or https://. Check the URL and try again.')}", status_code=303
             )
         uid = _current_user_id(request)
+        _guard_llm_usage(request)
         ctx = _ctx(request)
         matched_key = ""
         norm_target = url.rstrip("/")
@@ -3942,6 +4021,7 @@ def create_app(
             )
         target_url = str(entry.get("url") or "").strip()
         if target_url.startswith(("http://", "https://")):
+            _guard_llm_usage(request)
             revision_note = str(entry.get("revision_note") or "")
             job_id = app.state.jobs.submit(
                 "apply",
@@ -4014,11 +4094,33 @@ def create_app(
         return entry
 
     @app.get("/download")
-    def download(request: Request, path: str = Query("")) -> FileResponse:
+    def download(
+        request: Request,
+        path: str = Query(""),
+        inline: int = Query(0),
+    ) -> FileResponse:
         ctx = _ctx(request)
         target = resolve_repo_path(ctx.root, path, allowed_dirs=DOWNLOAD_DIRS)
         if target is None:
             raise HTTPException(status_code=404, detail="file not found")
+        if inline:
+            is_pdf = target.suffix.lower() == ".pdf"
+            media_type = "application/pdf" if is_pdf else None
+            headers = (
+                {
+                    "X-Frame-Options": "SAMEORIGIN",
+                    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'self'",
+                }
+                if is_pdf
+                else None
+            )
+            return FileResponse(
+                target,
+                filename=target.name,
+                media_type=media_type,
+                content_disposition_type="inline",
+                headers=headers,
+            )
         return FileResponse(target, filename=target.name)
 
     @app.get("/activity", response_class=HTMLResponse)

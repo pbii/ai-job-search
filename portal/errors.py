@@ -21,3 +21,9 @@ class PortalSecretError(PortalError):
 
 class UnsafePathError(ValueError):
     pass
+
+
+class UsageLimitError(PortalError):
+    def __init__(self, message: str, *, status_code: int = 402) -> None:
+        super().__init__(message)
+        self.status_code = int(status_code)

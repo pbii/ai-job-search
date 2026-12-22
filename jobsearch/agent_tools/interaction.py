@@ -140,6 +140,7 @@ def spawn_agent(agent: "Agent", args: dict[str, Any]) -> str:
         allowed_tools=allowed or None,
         interactive=agent.interactive,
         auto_approve=agent.auto_approve,
+        portal_mode=getattr(agent, "portal_mode", False),
         verbose=agent.verbose,
     )
     system = (

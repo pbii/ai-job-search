@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 from urllib.parse import unquote, urlsplit
 
+from .. import net_guard
 from ._tools import load_tool_module
 
 USER_AGENTS = (
@@ -186,31 +187,14 @@ TransportFn = Callable[[str, dict[str, str], float], HttpResponse]
 
 
 def default_urllib_transport(url: str, headers: dict[str, str], timeout: float) -> HttpResponse:
-    """Default GET transport backed by urllib (overridden by fixtures/mocks in tests)."""
-    req = urllib.request.Request(url, headers=dict(headers), method="GET")
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw = resp.read(10 * 1024 * 1024)
-            resp_headers = {k.lower(): v for k, v in resp.headers.items()}
-            return HttpResponse(
-                status=int(getattr(resp, "status", 200) or 200),
-                headers=resp_headers,
-                body=raw,
-                final_url=str(resp.geturl() or url),
-            )
-    except urllib.error.HTTPError as exc:
-        raw = b""
-        try:
-            raw = exc.read(10 * 1024 * 1024)
-        except Exception:  # noqa: BLE001
-            pass
-        resp_headers = {k.lower(): v for k, v in (exc.headers.items() if exc.headers else [])}
-        return HttpResponse(
-            status=int(exc.code),
-            headers=resp_headers,
-            body=raw,
-            final_url=str(exc.geturl() or url),
-        )
+    """Default GET transport backed by the central SSRF-safe fetch transport."""
+    response = net_guard.safe_fetch(url, headers, timeout=timeout)
+    return HttpResponse(
+        status=response.status,
+        headers=dict(response.headers),
+        body=response.body,
+        final_url=response.final_url,
+    )
 
 
 def _decode_response_bytes(raw: bytes, headers: dict[str, str]) -> str:
@@ -247,6 +231,7 @@ class PoliteHttpClient:
         user_agents: tuple[str, ...] = USER_AGENTS,
     ) -> None:
         self.adapter_name = str(adapter_name or "default")
+        self._has_custom_transport = transport is not None
         self._transport = transport or default_urllib_transport
         self._sleep = sleep_fn or time.sleep
         self._clock = clock_fn or time.monotonic
@@ -290,6 +275,9 @@ class PoliteHttpClient:
         parts = urlsplit(url)
         if parts.scheme not in ("http", "https") or not parts.netloc:
             return RobotsCheckResult(False, f"Skema atau host URL tidak valid: {url}")
+        blocked_reason = self._validate_url(url)
+        if blocked_reason:
+            return RobotsCheckResult(False, blocked_reason)
         robots_mod = load_tool_module("robots_check")
         path = unquote(parts.path) or "/"
         if parts.query:
@@ -359,6 +347,17 @@ class PoliteHttpClient:
                 )
         return RobotsCheckResult(True, "ALLOWED - robots.txt permits this path", 200)
 
+    def _validate_url(self, url: str) -> str | None:
+        try:
+            net_guard.validate_public_url(
+                url,
+                resolve=True,
+                allow_unresolved=self._has_custom_transport,
+            )
+        except net_guard.UnsafeURLError as exc:
+            return str(exc)
+        return None
+
     def get(
         self,
         url: str,
@@ -380,6 +379,19 @@ class PoliteHttpClient:
                 robots_allowed=False,
                 robots_reason="Skema URL harus http(s)",
                 error="URL harus http(s)",
+            )
+        blocked_reason = self._validate_url(url)
+        if blocked_reason:
+            return FetchOutcome(
+                ok=False,
+                status=0,
+                final_url=str(url),
+                headers={},
+                html="",
+                text="",
+                robots_allowed=False,
+                robots_reason=blocked_reason,
+                error=blocked_reason,
             )
 
         robots_required = self.enforce_robots if check_robots is None else bool(check_robots)
@@ -416,6 +428,21 @@ class PoliteHttpClient:
                 resp = self._transport(url, req_headers, self.timeout_seconds)
             except Exception as exc:  # noqa: BLE001
                 err_msg = f"{type(exc).__name__}: {exc}"
+                if isinstance(exc, net_guard.UnsafeURLError):
+                    return FetchOutcome(
+                        ok=False,
+                        status=0,
+                        final_url=url,
+                        headers={},
+                        html="",
+                        text="",
+                        robots_allowed=True,
+                        robots_reason=robots_reason,
+                        error=err_msg,
+                        attempts=attempt + 1,
+                        retry_delays=retry_delays,
+                        user_agents_used=list(user_agents_used),
+                    )
                 if attempt < self.max_retries:
                     delay = min(
                         self.max_backoff_seconds,

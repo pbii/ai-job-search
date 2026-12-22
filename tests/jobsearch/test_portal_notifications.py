@@ -297,12 +297,12 @@ class PortalNotificationsTest(unittest.TestCase):
                 assistant_call("1", "WebFetch", {"url": "https://example.com/jobs/ml"}),
                 assistant_call(
                     "2",
-                    "Write",
+                    "WriteArtifact",
                     {"file_path": "cv/main_acme_ml.tex", "content": "CV"},
                 ),
                 assistant_call(
                     "3",
-                    "Write",
+                    "WriteArtifact",
                     {"file_path": "cover_letters/cover_acme_ml.tex", "content": "Cover"},
                 ),
                 assistant_call(

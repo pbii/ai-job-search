@@ -214,7 +214,7 @@ class PortalTrackingTest(unittest.TestCase):
             [
                 assistant_call(
                     "1",
-                    "Write",
+                    "WriteArtifact",
                     {
                         "file_path": "documents/applications/acme_ml_engineer/interview_prep_technical.md",
                         "content": "# Prep pack\nTechnical interview questions.",

@@ -22,7 +22,7 @@ from urllib.parse import urlparse
 from jobsearch import provider as provider_module
 from jobsearch.errors import JobSearchError
 
-from . import billing, saas_db, tenants
+from . import billing, net_guard, saas_db, tenants
 from .adapters.http_client import PoliteHttpClient
 from .interview_practice import _load_llm_config
 
@@ -198,20 +198,9 @@ def _extract_github_username(raw: str) -> str:
 
 def _is_safe_public_url(url: str) -> bool:
     try:
-        parsed = urlparse(url.strip())
-    except ValueError:
+        net_guard.validate_public_url(url, resolve=True, allow_unresolved=True)
+    except net_guard.UnsafeURLError:
         return False
-    if parsed.scheme not in {"http", "https"}:
-        return False
-    host = (parsed.hostname or "").strip().lower()
-    if not host or host == "localhost" or host.endswith(".local"):
-        return False
-    try:
-        ip = ipaddress.ip_address(host)
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
-            return False
-    except ValueError:
-        pass
     return True
 
 
@@ -1048,6 +1037,8 @@ def run_expand_scan(
     existing_state = _load_existing_profile_state(owner_root, user_id)
     prof = existing_state["profile"]
 
+    billing.enforce_scrape_quota(owner_root, user_id)
+    billing.enforce_llm_quota(owner_root, user_id)
     # Step 1: Discovery
     discovered, sources_processed, skipped_sources, trust_flags = discover_sources(
         owner_root,

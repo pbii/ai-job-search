@@ -144,10 +144,30 @@
         {% endif %}
 
         <div class="apply-doc-actions">
-          {% if item.cv_file and item.cv_exists %}<a class="button button--secondary button--sm" href="/download?path={{ item.cv_file|urlencode }}">Download CV</a>{% endif %}
-          {% if item.cv_pdf %}<a class="button button--secondary button--sm" href="/download?path={{ item.cv_pdf|urlencode }}">Download CV (PDF)</a>{% endif %}
-          {% if item.cover_letter_file and item.cover_exists %}<a class="button button--secondary button--sm" href="/download?path={{ item.cover_letter_file|urlencode }}">Download cover letter</a>{% endif %}
-          {% if item.cover_letter_pdf %}<a class="button button--secondary button--sm" href="/download?path={{ item.cover_letter_pdf|urlencode }}">Download cover letter (PDF)</a>{% endif %}
+          {% if item.cv_pdf %}
+          <button
+            class="button button--sm"
+            type="button"
+            data-pdf-preview-trigger
+            data-pdf-path="{{ item.cv_pdf }}"
+            data-pdf-doc-type="CV"
+            data-pdf-company="{{ item.company or '' }}"
+            data-pdf-role="{{ item.role or '' }}"
+            aria-label="View CV PDF for {{ item.company or 'application' }} — {{ item.role or '' }}"
+          >View document</button>
+          {% elif item.cv_file and item.cv_exists %}<a class="button button--secondary button--sm" href="/download?path={{ item.cv_file|urlencode }}">Download CV</a>{% endif %}
+          {% if item.cover_letter_pdf %}
+          <button
+            class="button button--secondary button--sm"
+            type="button"
+            data-pdf-preview-trigger
+            data-pdf-path="{{ item.cover_letter_pdf }}"
+            data-pdf-doc-type="Cover letter"
+            data-pdf-company="{{ item.company or '' }}"
+            data-pdf-role="{{ item.role or '' }}"
+            aria-label="View cover letter PDF for {{ item.company or 'application' }} — {{ item.role or '' }}"
+          >{% if item.cv_pdf %}Cover letter{% else %}View document{% endif %}</button>
+          {% elif item.cover_letter_file and item.cover_exists %}<a class="button button--secondary button--sm" href="/download?path={{ item.cover_letter_file|urlencode }}">Download cover letter</a>{% endif %}
           <a class="button button--secondary button--sm" href="/skill-gaps?company={{ item.company|urlencode }}&role={{ item.role|urlencode }}">Skill gaps</a>
         </div>
 
@@ -252,4 +272,9 @@
   <p class="empty">No drafts yet.</p>
   {% endif %}
 </section>
+{% include "_pdf_preview_modal.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='pdf-preview.js') }}" defer></script>
 {% endblock %}

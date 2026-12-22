@@ -355,6 +355,7 @@ def generate_learning_plan(
     est_tokens = 0
 
     if active_provider is not None:
+        billing.enforce_llm_quota(owner_root, user_id)
         messages = _build_llm_messages(analysis)
         try:
             assistant_msg = active_provider.chat(messages)

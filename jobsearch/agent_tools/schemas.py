@@ -368,6 +368,18 @@ RECORD_APPLICATION = _tool(
     ["decision", "company", "role"],
 )
 
+WRITE_ARTIFACT = _tool(
+    "WriteArtifact",
+    "Write a portal pipeline artifact inside the tenant workspace. Allowed only for "
+    "cv/, cover_letters/, documents/, reports/, company_research/, upskill/, "
+    ".agents/skills/, templates/, and gmail_sync/proposals.json.",
+    {
+        "file_path": {"type": "string", "description": "Artifact path relative to the tenant root."},
+        "content": {"type": "string", "description": "Full UTF-8 file content."},
+    },
+    ["file_path", "content"],
+)
+
 RECORD_OUTCOME = _tool(
     "RecordOutcome",
     "Stage one application outcome for the command finalizer. The CLI updates "
@@ -416,5 +428,6 @@ SCHEMAS: dict[str, dict[str, Any]] = {
         RANK_APPLY,
         RECORD_APPLICATION,
         RECORD_OUTCOME,
+        WRITE_ARTIFACT,
     )
 }

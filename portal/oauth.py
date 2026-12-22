@@ -126,7 +126,7 @@ def _parse_google_profile(data: Any) -> OAuthProfile:
     sub = str(data.get("sub") or "").strip()
     email = str(data.get("email") or "").strip()
     verified = data.get("email_verified")
-    if verified is False or (isinstance(verified, str) and verified.lower() == "false"):
+    if verified is not True:
         raise OAuthError("Email Google Anda belum terverifikasi.")
     if not sub or not email:
         raise OAuthError("Data akun Google tidak lengkap.")
@@ -163,8 +163,8 @@ def _parse_github_profile(
     uid = str(user_data.get("id") or "").strip()
     if not uid:
         raise OAuthError("ID pengguna GitHub tidak ditemukan.")
-    email = str(user_data.get("email") or "").strip()
-    if not email and emails_url:
+    email = ""
+    if emails_url:
         resp = client.get(emails_url, headers=headers)
         if resp.status_code >= 400:
             raise OAuthError("Gagal mengambil email terverifikasi dari GitHub.")

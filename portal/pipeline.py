@@ -6,6 +6,7 @@ import contextlib
 import importlib
 import io
 import json
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -77,7 +78,7 @@ def _args(state: Any) -> SimpleNamespace:
         config=getattr(state, "config_path", None),
         model=None,
         max_steps=40,
-        yes=True,
+        yes=False,
         verbose=True,
     )
 
@@ -90,6 +91,7 @@ def _execute(name: str, extra: list[str], state: Any, log):
         state.root,
         log=log,
         interactive=False,
+        portal_mode=True,
     )
     if execution.exit_code != 0:
         text = execution.text or f"{name} gagal"
@@ -206,6 +208,7 @@ def _meter_execution(owner_root: Path, user_id: str, execution: Any, *, command:
 
 def run_scrape(state: Any, log) -> dict:
     user_id, owner_root = _tenant_meta(state)
+    billing.enforce_scrape_quota(owner_root, user_id)
     before = _seen_count(state.root)
     execution = _execute("scrape", _criteria_extra(owner_root, user_id), state, log)
     after = _seen_count(state.root)
@@ -228,6 +231,7 @@ def run_scrape_adapters(
 ) -> dict[str, Any]:
     """Run multi-portal adapter scrape respecting the logged-in user's plan."""
     user_id, owner_root = _tenant_meta(state)
+    billing.enforce_scrape_quota(owner_root, user_id)
     log(f"Menjalankan adapter multi-portal untuk {user_id}...")
     report = portal_adapters.run_multi_portal_scrape(
         state.root,
@@ -265,11 +269,14 @@ def run_ingest_html(
     except ingest.IngestError as exc:
         raise PipelineError(str(exc)) from exc
     _sync_seen_to_db(state.root, owner_root, user_id)
+    if saas_db.get_user(owner_root, user_id) is not None:
+        billing.record_usage(owner_root, user_id, serp_queries=1)
     return result.to_dict()
 
 
 def run_rank(state: Any, log) -> dict:
     user_id, owner_root = _tenant_meta(state)
+    billing.enforce_llm_quota(owner_root, user_id)
     execution = _execute("rank", [], state, log)
     _sync_seen_to_db(state.root, owner_root, user_id)
     _meter_execution(owner_root, user_id, execution, command="rank")
@@ -285,6 +292,7 @@ def run_apply(
     stored_capture_path: str = "",
 ) -> dict:
     user_id, owner_root = _tenant_meta(state)
+    billing.enforce_llm_quota(owner_root, user_id)
     extra = [url]
     if stored_capture_path:
         extra.append(
@@ -452,6 +460,7 @@ def run_process_job_chain(
 ) -> dict[str, Any]:
     """Run targeted rank -> shortlisted apply (up to drafted + verified PDF) for one job entry."""
     user_id, owner_root = _tenant_meta(state)
+    billing.enforce_llm_quota(owner_root, user_id)
     root = Path(state.root)
     try:
         _, seen = workflow_state.load_state(root)
@@ -700,6 +709,8 @@ def run_interview(
     interviewers: str = "",
     log=None,
 ) -> dict:
+    user_id, owner_root = _tenant_meta(state)
+    billing.enforce_llm_quota(owner_root, user_id)
     before = _prep_snapshot(state.root)
     extra = [company, role]
     context = []
@@ -714,6 +725,7 @@ def run_interview(
     if context:
         extra.append("; ".join(context))
     execution = _execute("interview", extra, state, log)
+    _meter_execution(owner_root, user_id, execution, command="interview")
     prep = _latest_prep(state.root, before)
     return {
         "summary": _summary(execution),
@@ -760,12 +772,18 @@ def run_verify(state: Any, pdf_path):
 
 
 def run_setup(state: Any, log) -> dict:
+    user_id, owner_root = _tenant_meta(state)
+    billing.enforce_llm_quota(owner_root, user_id)
     execution = _execute("setup", [], state, log)
+    _meter_execution(owner_root, user_id, execution, command="setup")
     return {"summary": _summary(execution), "text": execution.text}
 
 
 def run_expand(state: Any, log) -> dict:
+    user_id, owner_root = _tenant_meta(state)
+    billing.enforce_llm_quota(owner_root, user_id)
     execution = _execute("expand", [], state, log)
+    _meter_execution(owner_root, user_id, execution, command="expand")
     return {"summary": _summary(execution), "text": execution.text}
 
 
@@ -793,8 +811,11 @@ def _latest_upskill_report(root, before: dict[str, tuple[int, int]]) -> str | No
 
 
 def run_upskill(state: Any, log) -> dict:
+    user_id, owner_root = _tenant_meta(state)
+    billing.enforce_llm_quota(owner_root, user_id)
     before = _upskill_snapshot(state.root)
     execution = _execute("upskill", [], state, log)
+    _meter_execution(owner_root, user_id, execution, command="upskill")
     return {
         "summary": _summary(execution),
         "text": execution.text,
@@ -803,7 +824,10 @@ def run_upskill(state: Any, log) -> dict:
 
 
 def run_add_portal(state: Any, url: str, log) -> dict:
+    user_id, owner_root = _tenant_meta(state)
+    billing.enforce_llm_quota(owner_root, user_id)
     execution = _execute("add-portal", [url], state, log)
+    _meter_execution(owner_root, user_id, execution, command="add-portal")
     return {"summary": _summary(execution), "text": execution.text}
 
 
@@ -814,20 +838,25 @@ def run_add_template(
     source: str,
     log,
 ) -> dict:
+    user_id, owner_root = _tenant_meta(state)
+    billing.enforce_llm_quota(owner_root, user_id)
     execution = _execute(
         "add-template",
         [name, template_type, source],
         state,
         log,
     )
+    _meter_execution(owner_root, user_id, execution, command="add-template")
     return {"summary": _summary(execution), "text": execution.text}
 
 
 def run_sync(state: Any, command: str, log) -> dict:
     user_id, owner_root = _tenant_meta(state)
+    billing.enforce_llm_quota(owner_root, user_id)
     if command == "gmail-sync":
         before = gmail_proposals.load_store(state.root)
         execution = _execute(command, [], state, log)
+        _meter_execution(owner_root, user_id, execution, command=command)
         ingest = gmail_proposals.ingest_proposals(
             state.root,
             previous=before,
@@ -855,14 +884,39 @@ def run_sync(state: Any, command: str, log) -> dict:
     return {"summary": _summary(execution), "text": execution.text}
 
 
+def _reset_documents_workspace(root: Path) -> None:
+    base = root / "documents"
+    if not base.exists():
+        return
+    for path in [base, *base.rglob("*")]:
+        if path.is_symlink():
+            raise PipelineError(
+                f"Reset stopped: {path.relative_to(root)} is a symbolic link."
+            )
+    for entry in list(base.iterdir()):
+        if entry.name == "README.md":
+            continue
+        if entry.is_dir() and not entry.is_symlink():
+            for child in list(entry.iterdir()):
+                if child.name == ".gitkeep":
+                    continue
+                if child.is_dir() and not child.is_symlink():
+                    shutil.rmtree(child)
+                else:
+                    child.unlink()
+        else:
+            entry.unlink()
+
 def run_reset(state: Any, scope: str, log) -> dict:
-    execution = _execute(
-        "reset",
-        [scope, "--confirm", "RESET"],
-        state,
-        log,
-    )
-    return {"summary": _summary(execution), "text": execution.text}
+    user_id, owner_root = _tenant_meta(state)
+    if scope in {"documents", "all"}:
+        _reset_documents_workspace(Path(state.root))
+    if scope in {"profile", "all"}:
+        billing.enforce_llm_quota(owner_root, user_id)
+        execution = _execute("reset", [scope, "--confirm", "RESET"], state, log)
+        _meter_execution(owner_root, user_id, execution, command="reset")
+        return {"summary": _summary(execution), "text": execution.text}
+    return {"summary": f"Reset {scope} selesai", "text": ""}
 
 
 def run_doctor(state: Any) -> dict:

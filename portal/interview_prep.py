@@ -1351,6 +1351,7 @@ def generate_interview_prep(
             active_provider = provider_module.OpenAICompatibleProvider(cfg)
 
         if active_provider is not None:
+            billing.enforce_llm_quota(owner_root, user_id)
             messages = _build_llm_messages(
                 company=company,
                 role=role,

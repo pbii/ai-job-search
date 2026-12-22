@@ -491,6 +491,7 @@ def analyze_skill_gaps(
     matched_skills: list[dict[str, Any]]
 
     if active_provider is not None:
+        billing.enforce_llm_quota(owner_root, user_id)
         messages = _build_llm_messages(
             company=company,
             role=role,

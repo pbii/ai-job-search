@@ -6,6 +6,7 @@ from unittest import mock
 
 try:
     from fastapi.testclient import TestClient
+    from portal import saas_db
     from portal.app import create_app
 
     PORTAL_READY = True
@@ -99,8 +100,13 @@ class PortalAdminSecretsTest(unittest.TestCase):
         self.assertEqual(page.status_code, 404)
         self.assertNotIn("Global secrets", page.text)
 
-    def test_admin_email_allowlist_grants_access(self):
+    def test_admin_email_allowlist_grants_access_for_verified_email(self):
         client, _csrf = self._register_dummy_user()
+        with saas_db._connect(self.root) as conn:
+            conn.execute(
+                "UPDATE users SET email_verified = 1 WHERE email = ?",
+                ("nonadmin@example.test",),
+            )
         with mock.patch.dict(
             os.environ,
             {"JOBSEARCH_PORTAL_ADMIN_EMAILS": "nonadmin@example.test"},

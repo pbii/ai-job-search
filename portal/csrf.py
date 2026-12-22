@@ -17,6 +17,8 @@ from starlette.requests import Request
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 _DEFAULT_MAX_PART_SIZE = 1024 * 1024
 _INGEST_MAX_PART_SIZE = 6 * 1024 * 1024
+_UPLOAD_MAX_PART_SIZE = 12 * 1024 * 1024
+_UPLOAD_PATHS = {"/profile/from-cv", "/verify"}
 
 
 class CSRFMiddleware:
@@ -48,6 +50,8 @@ class CSRFMiddleware:
                 part_limit = (
                     _INGEST_MAX_PART_SIZE
                     if request.url.path == "/scrape/ingest-html"
+                    else _UPLOAD_MAX_PART_SIZE
+                    if request.url.path in _UPLOAD_PATHS
                     else _DEFAULT_MAX_PART_SIZE
                 )
                 try:
@@ -57,6 +61,9 @@ class CSRFMiddleware:
                     await response(scope, receive, send)
                     return
                 supplied = str(form.get("csrf_token") or "")
+                state = scope.setdefault("state", {})
+                if isinstance(state, dict):
+                    state["_portal_form"] = form
         expected = str(request.session.get("csrf_token", ""))
         if not supplied or not hmac.compare_digest(expected, supplied):
             response = PlainTextResponse("CSRF token tidak valid.", status_code=403)

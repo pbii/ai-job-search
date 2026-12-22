@@ -11,7 +11,7 @@ from pathlib import Path
 from dataclasses import dataclass
 
 from . import __version__, deterministic, doctor, finalize, history, ui
-from .agent import Agent, ToolRecord
+from .agent import Agent, PORTAL_ALLOWED_TOOLS, ToolRecord
 from .commands import AGENT_COMMANDS
 from .config import default_config_path, load as load_config, write_default_config
 from .errors import CriticalToolError, JobSearchError
@@ -168,6 +168,8 @@ class CommandExecution:
     tool_history: list[ToolRecord]
 
 
+PORTAL_AGENT_TOOLS = tuple(sorted(PORTAL_ALLOWED_TOOLS))
+
 def execute_agent_command(
     name: str,
     extra: list[str],
@@ -176,6 +178,7 @@ def execute_agent_command(
     *,
     log=None,
     interactive: bool | None = None,
+    portal_mode: bool = False,
 ) -> CommandExecution:
     """Run the CLI workflow and return its structured result.
 
@@ -204,11 +207,12 @@ def execute_agent_command(
             " ".join(extra).strip(),
             scratchpad,
             interactive=effective_interactive,
+            portal_mode=portal_mode,
         )
         verbose = bool(getattr(args, "verbose", False))
-        allowed_tools = None
+        allowed_tools = list(PORTAL_AGENT_TOOLS) if portal_mode else None
         deny_write_globs: tuple[str, ...] = ()
-        if name == "gmail-sync" and not effective_interactive:
+        if not portal_mode and name == "gmail-sync" and not effective_interactive:
             allowed_tools = [
                 "Read",
                 "Glob",
@@ -234,7 +238,8 @@ def execute_agent_command(
             allowed_tools=allowed_tools,
             deny_write_globs=deny_write_globs,
             interactive=effective_interactive,
-            auto_approve=bool(getattr(args, "yes", False)),
+            auto_approve=False if portal_mode else bool(getattr(args, "yes", False)),
+            portal_mode=portal_mode,
             verbose=verbose,
             log=log,
         )

@@ -212,6 +212,7 @@ class SecurityPolicy:
             "RankApply",
             "RecordApplication",
             "RecordOutcome",
+            "WriteArtifact",
         }:
             return Decision.ALLOW, "read-only / integration / state / agent tool"
         return Decision.ASK, f"tidak ada aturan untuk tool {tool}"

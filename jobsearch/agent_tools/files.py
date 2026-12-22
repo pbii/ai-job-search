@@ -228,3 +228,55 @@ def grep(agent: "Agent", args: dict[str, Any]) -> str:
                 if len(hits) >= limit:
                     return "\n".join(hits) + f"\n... [dipotong di {limit} hasil]"
     return "\n".join(hits) if hits else "Tidak ada hasil."
+
+PORTAL_ARTIFACT_PREFIXES = (
+    "cv/",
+    "cover_letters/",
+    "documents/",
+    "reports/",
+    "company_research/",
+    "upskill/",
+    ".agents/skills/",
+    "templates/",
+)
+PORTAL_ARTIFACT_FILES = ("gmail_sync/proposals.json",)
+PORTAL_ARTIFACT_DENY_NAMES = {
+    "outcome.md",
+    "job_search_tracker.csv",
+    "seen_jobs.json",
+    "state.json",
+    "settings.json",
+    "admin_secrets.json",
+    "portal_secret",
+    "extension_tokens.json",
+    "saas.db",
+}
+
+
+def write_artifact(agent: "Agent", args: dict[str, Any]) -> str:
+    """Portal-safe file writer: tenant-confined artifact paths only."""
+    raw_path = args.get("file_path")
+    content = args.get("content")
+    if not isinstance(raw_path, str) or not raw_path.strip():
+        raise ValueError("file_path wajib diisi")
+    if not isinstance(content, str):
+        raise ValueError("content wajib berupa string")
+    root = agent.root.resolve()
+    candidate = (root / raw_path).resolve()
+    try:
+        relative = candidate.relative_to(root).as_posix()
+    except ValueError:
+        return "ERROR: path artefak di luar workspace tenant ditolak."
+    if candidate.exists() and not candidate.is_file():
+        return "ERROR: target artefak bukan file."
+    if candidate.name in PORTAL_ARTIFACT_DENY_NAMES or any(
+        part in {".git", ".env"} or part.startswith(".env.") for part in candidate.parts
+    ):
+        return "ERROR: path artefak dilindungi dan tidak boleh ditulis."
+    if relative not in PORTAL_ARTIFACT_FILES and not any(
+        relative.startswith(prefix) for prefix in PORTAL_ARTIFACT_PREFIXES
+    ):
+        return "ERROR: path artefak tidak diizinkan."
+    candidate.parent.mkdir(parents=True, exist_ok=True)
+    candidate.write_text(content, encoding="utf-8")
+    return f"Wrote {len(content.encode('utf-8'))} bytes to {relative}"

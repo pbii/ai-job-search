@@ -149,6 +149,7 @@ This document defines the canonical **English** microcopy standard, glossary, ty
 | 31 | `portal/templates/dev_oauth.html` | Local dev OAuth simulation |
 | 32 | `portal/templates/admin.html` | Owner-only global secrets |
 | 33 | `portal/templates/activity.html` | Persistent activity log and filters |
+| 34 | `portal/templates/_pdf_preview_modal.html` | Shared A4 PDF preview modal with Download and Close controls |
 
 ---
 

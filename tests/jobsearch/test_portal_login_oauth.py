@@ -120,13 +120,13 @@ class PortalLoginRedesignAndOAuthTest(unittest.TestCase):
                 self.assertNotIn("<footer", lowered)
 
                 css = client.get("/static/style.css").text
-                self.assertIn("--accent: #b4f105;", css)
-                self.assertIn("--accent-hover: #c1f824;", css)
+                self.assertIn("--accent: #65d01e;", css)
+                self.assertIn("--accent-hover: #77dc32;", css)
                 self.assertIn("max-width: 28rem;", css)
                 self.assertIn(".auth-stitch-bar", css)
-                self.assertIn("#0006af", css.lower())
-                self.assertIn("#fbf8ff", css.lower())
-                self.assertIn("#f4f2ff", css.lower())
+                self.assertIn("#061b0d", css.lower())
+                self.assertIn("#00652c", css.lower())
+                self.assertIn("#f6fbf2", css.lower())
 
                 js = client.get("/static/forms.js").text
                 self.assertIn("data-password-toggle", js)

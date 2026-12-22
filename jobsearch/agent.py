@@ -16,6 +16,38 @@ from .security import Decision, SecurityPolicy
 
 MAX_TOOL_OUTPUT = 40_000
 
+PORTAL_ALLOWED_TOOLS = frozenset({
+    "Read",
+    "Glob",
+    "Grep",
+    "WebFetch",
+    "WebSearch",
+    "WriteArtifact",
+    "GmailLabels",
+    "GmailSearch",
+    "GmailGet",
+    "NotionAPI",
+    "ScrapeCandidates",
+    "ScrapeStore",
+    "ScrapeHistory",
+    "MakeJobKey",
+    "RankCandidates",
+    "RankSweep",
+    "ScorePosting",
+    "RankApply",
+    "RecordApplication",
+    "RecordOutcome",
+})
+PORTAL_DENIED_TOOLS = frozenset({
+    "Bash",
+    "Write",
+    "Edit",
+    "Agent",
+    "Task",
+    "Skill",
+    "AskUserQuestion",
+})
+
 
 @dataclass
 class AgentRun:
@@ -48,6 +80,7 @@ class Agent:
         deny_write_globs: tuple[str, ...] = (),
         interactive: bool = True,
         auto_approve: bool = False,
+        portal_mode: bool = False,
         verbose: bool = False,
         log: Callable[[str], None] | None = None,
     ) -> None:
@@ -62,10 +95,15 @@ class Agent:
         self.depth = depth
         self.max_depth = max_depth
         self.max_steps = max_steps
-        self.allowed_tools = set(allowed_tools) if allowed_tools else None
+        self.portal_mode = bool(portal_mode)
+        if self.portal_mode:
+            allowed = set(allowed_tools) if allowed_tools else set(PORTAL_ALLOWED_TOOLS)
+            self.allowed_tools = (allowed & PORTAL_ALLOWED_TOOLS) - PORTAL_DENIED_TOOLS
+        else:
+            self.allowed_tools = set(allowed_tools) if allowed_tools else None
         self.deny_write_globs = tuple(deny_write_globs)
         self.interactive = interactive
-        self.auto_approve = auto_approve
+        self.auto_approve = False if self.portal_mode else auto_approve
         self.verbose = verbose
         self.log = log
         self.fatal_error: str | None = None
@@ -80,6 +118,8 @@ class Agent:
             ui.warn(message)
 
     def execute(self, name: str, arguments: dict[str, Any]) -> str:
+        if self.portal_mode and name in PORTAL_DENIED_TOOLS:
+            return f"ERROR: tool {name} tidak tersedia untuk agent portal."
         if self.allowed_tools is not None and name not in self.allowed_tools:
             return f"ERROR: tool {name} tidak diizinkan untuk agent ini."
         if name in {"Write", "Edit"} and self.deny_write_globs and isinstance(arguments, dict):

@@ -246,7 +246,7 @@ class PortalGmailSyncTest(unittest.TestCase):
                 ),
                 assistant_call(
                     "7",
-                    "Write",
+                    "WriteArtifact",
                     {
                         "file_path": "gmail_sync/proposals.json",
                         "content": json.dumps(proposals_payload),
@@ -702,7 +702,7 @@ class PortalGmailSyncTest(unittest.TestCase):
             [
                 assistant_call(
                     "1",
-                    "Write",
+                    "WriteArtifact",
                     {
                         "file_path": "gmail_sync/proposals.json",
                         "content": json.dumps(

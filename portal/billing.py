@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from . import payment_gateway, saas_db
+from .errors import UsageLimitError
 
 PLANS_FILE = Path(__file__).resolve().parent / "plans.json"
 
@@ -41,6 +42,8 @@ _FALLBACK_PLANS: dict[str, dict[str, Any]] = {
         "name": "Free",
         "monthly_price_idr": 0,
         "monthly_applications_limit": 5,
+        "monthly_scrapes_limit": 20,
+        "monthly_llm_tokens_limit": 50000,
         "portal_sources_limit": 1,
         "scrape_interval_hours": 8,
         "trial_days": 0,
@@ -53,6 +56,8 @@ _FALLBACK_PLANS: dict[str, dict[str, Any]] = {
         # setelah hitungan HPP LLM + SERP per lamaran final (rencana §3.11/§5).
         "monthly_price_idr": None,
         "monthly_applications_limit": 50,
+        "monthly_scrapes_limit": 300,
+        "monthly_llm_tokens_limit": 500000,
         "portal_sources_limit": None,
         "scrape_interval_hours": 2,
         "trial_days": 7,
@@ -210,6 +215,12 @@ def load_plans(plans_path: str | Path | None = None) -> dict[str, dict[str, Any]
                         entry = dict(item)
                         entry.setdefault("id", pid)
                         loaded[pid] = entry
+                for pid, defaults in _FALLBACK_PLANS.items():
+                    if pid in loaded:
+                        merged = dict(defaults)
+                        merged.update(loaded[pid])
+                        merged.setdefault("id", pid)
+                        loaded[pid] = merged
                 if "free" in loaded and "pro" in loaded:
                     return loaded
         except (OSError, json.JSONDecodeError):
@@ -762,7 +773,7 @@ def check_scrape_quota(
     plan = summary["plan"]
     limit = plan.get("monthly_scrapes_limit")
     if limit is None:
-        return True, None
+        limit = _FALLBACK_PLANS["free"]["monthly_scrapes_limit"]
     used = int(summary["usage"].get("serp_queries") or 0)
     if used >= int(limit):
         return (
@@ -771,6 +782,42 @@ def check_scrape_quota(
             "Upgrade to Pro for higher limits.",
         )
     return True, None
+
+
+def check_llm_quota(
+    root: Path,
+    user_id: str,
+    *,
+    now: datetime | None = None,
+) -> tuple[bool, str | None]:
+    """Verify whether *user_id*'s plan allows another LLM call."""
+    if saas_db.get_user(root, user_id) is None:
+        return True, None
+    summary = get_billing_summary(root, user_id, now=now)
+    plan = summary["plan"]
+    limit = plan.get("monthly_llm_tokens_limit")
+    if limit is None:
+        limit = _FALLBACK_PLANS["free"]["monthly_llm_tokens_limit"]
+    used = int(summary["usage"].get("llm_tokens") or 0)
+    if used >= int(limit):
+        return (
+            False,
+            f"{plan['name']} monthly LLM token quota reached ({used}/{int(limit)}). "
+            "Upgrade to Pro for higher limits.",
+        )
+    return True, None
+
+
+def enforce_scrape_quota(root: Path, user_id: str, *, now: datetime | None = None) -> None:
+    allowed, message = check_scrape_quota(root, user_id, now=now)
+    if not allowed:
+        raise UsageLimitError(message or "Monthly scrape quota reached.", status_code=402)
+
+
+def enforce_llm_quota(root: Path, user_id: str, *, now: datetime | None = None) -> None:
+    allowed, message = check_llm_quota(root, user_id, now=now)
+    if not allowed:
+        raise UsageLimitError(message or "Monthly LLM token quota reached.", status_code=402)
 
 
 def upgrade_to_pro(

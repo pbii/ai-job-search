@@ -456,6 +456,7 @@ def evaluate_answer(
     if active_provider is None:
         return baseline, "deterministic_offline", 0
 
+    billing.enforce_llm_quota(owner_root, user_id)
     messages = _build_llm_messages(
         question_item=question_item,
         answer_text=cleaned_answer,

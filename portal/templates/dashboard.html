@@ -325,8 +325,30 @@
           <td class="col-fit">
             {% if row.cv_file or row.cover_letter_file %}
             <span class="dash-doc-links">
-              {% if row.cv_file %}<a href="/download?path={{ row.cv_file|urlencode }}">CV</a>{% endif %}
-              {% if row.cover_letter_file %}<a href="/download?path={{ row.cover_letter_file|urlencode }}">Cover letter</a>{% endif %}
+              {% if row.cv_file %}
+              <button
+                class="button button--secondary button--sm"
+                type="button"
+                data-pdf-preview-trigger
+                data-pdf-path="{{ row.cv_file }}"
+                data-pdf-doc-type="CV"
+                data-pdf-company="{{ row.company or '' }}"
+                data-pdf-role="{{ row.role or '' }}"
+                aria-label="View CV for {{ row.company or 'application' }} — {{ row.role or '' }}"
+              >View document</button>
+              {% endif %}
+              {% if row.cover_letter_file %}
+              <button
+                class="button button--secondary button--sm"
+                type="button"
+                data-pdf-preview-trigger
+                data-pdf-path="{{ row.cover_letter_file }}"
+                data-pdf-doc-type="Cover letter"
+                data-pdf-company="{{ row.company or '' }}"
+                data-pdf-role="{{ row.role or '' }}"
+                aria-label="View cover letter for {{ row.company or 'application' }} — {{ row.role or '' }}"
+              >{% if row.cv_file %}Cover letter{% else %}View document{% endif %}</button>
+              {% endif %}
             </span>
             {% else %}-{% endif %}
           </td>
@@ -344,8 +366,10 @@
   <p class="empty">No applications yet.</p>
   {% endif %}
 </section>
+{% include "_pdf_preview_modal.html" %}
 {% endblock %}
 
 {% block scripts %}
 <script src="{{ url_for('static', path='dashboard.js') }}" defer></script>
+<script src="{{ url_for('static', path='pdf-preview.js') }}" defer></script>
 {% endblock %}

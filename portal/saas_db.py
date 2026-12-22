@@ -184,6 +184,7 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             name TEXT NOT NULL DEFAULT '',
             password_hash TEXT NOT NULL,
             is_owner INTEGER NOT NULL DEFAULT 0,
+            email_verified INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
         );
@@ -563,6 +564,15 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             ON password_reset_tokens(user_id);
         """
     )
+    user_cols = {
+        str(row["name"])
+        for row in conn.execute("PRAGMA table_info(users)").fetchall()
+    }
+    if "email_verified" not in user_cols:
+        conn.execute(
+            "ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0"
+        )
+        conn.execute("UPDATE users SET email_verified = 1 WHERE is_owner = 1")
     app_cols = {
         str(row["name"])
         for row in conn.execute("PRAGMA table_info(applications)").fetchall()
@@ -662,6 +672,7 @@ def _row_to_user(row: sqlite3.Row | None) -> dict[str, Any] | None:
         "email": str(row["email"]),
         "name": str(row["name"]),
         "is_owner": bool(row["is_owner"]),
+        "email_verified": bool(row["email_verified"]),
         "created_at": str(row["created_at"]),
         "updated_at": str(row["updated_at"]),
     }
@@ -847,8 +858,8 @@ def ensure_owner(
         if existing is None:
             conn.execute(
                 """
-                INSERT INTO users (id, email, name, password_hash, is_owner, created_at, updated_at)
-                VALUES (?, ?, ?, ?, 1, ?, ?)
+                INSERT INTO users (id, email, name, password_hash, is_owner, email_verified, created_at, updated_at)
+                VALUES (?, ?, ?, ?, 1, 1, ?, ?)
                 """,
                 (OWNER_USER_ID, owner_email, owner_name, pwd_hash, now, now),
             )
@@ -856,7 +867,7 @@ def ensure_owner(
             conn.execute(
                 """
                 UPDATE users
-                SET password_hash = ?, updated_at = ?
+                SET password_hash = ?, email_verified = 1, updated_at = ?
                 WHERE id = ?
                 """,
                 (pwd_hash, now, OWNER_USER_ID),
@@ -1130,13 +1141,14 @@ def _insert_new_user_records(
     name: str,
     password_hash: str,
     now: str,
+    email_verified: bool = False,
 ) -> None:
     conn.execute(
         """
-        INSERT INTO users (id, email, name, password_hash, is_owner, created_at, updated_at)
-        VALUES (?, ?, ?, ?, 0, ?, ?)
+        INSERT INTO users (id, email, name, password_hash, is_owner, email_verified, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 0, ?, ?, ?)
         """,
-        (user_id, email, name, password_hash, now, now),
+        (user_id, email, name, password_hash, 1 if email_verified else 0, now, now),
     )
     # New registered/OAuth users always start with an EMPTY profile and EMPTY criteria.
     conn.execute(
@@ -1238,6 +1250,11 @@ def find_or_create_oauth_user(
             "SELECT * FROM users WHERE email = ? COLLATE NOCASE", (cleaned_email,)
         ).fetchone()
         if existing is not None:
+            if not bool(existing["email_verified"]):
+                raise ValueError(
+                    "Email sudah terdaftar pada akun lokal yang belum terverifikasi. "
+                    "Verifikasi akun lokal terlebih dahulu atau gunakan metode login lain."
+                )
             uid = str(existing["id"])
             conn.execute(
                 """
@@ -1259,6 +1276,7 @@ def find_or_create_oauth_user(
             name=cleaned_name,
             password_hash=pwd_hash,
             now=now,
+            email_verified=True,
         )
         conn.execute(
             """

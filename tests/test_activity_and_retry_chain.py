@@ -316,9 +316,9 @@ class PersistentActivityAndChainTests(unittest.TestCase):
                 ),
                 FINAL_OK,
                 # Stage 2: Apply writes CV + Cover Letter and records drafted application
-                assistant_call("apply-1", "Write", {"file_path": "cv/main_be.tex", "content": CV_TEX}),
+                assistant_call("apply-1", "WriteArtifact", {"file_path": "cv/main_be.tex", "content": CV_TEX}),
                 assistant_call(
-                    "apply-2", "Write", {"file_path": "cover_letters/cover_be.tex", "content": COVER_TEX}
+                    "apply-2", "WriteArtifact", {"file_path": "cover_letters/cover_be.tex", "content": COVER_TEX}
                 ),
                 assistant_call(
                     "apply-3",
@@ -507,8 +507,8 @@ class PersistentActivityAndChainTests(unittest.TestCase):
         # Second run (Retry): provider ONLY has apply replies! If rank ran again, ScriptedProvider would crash!
         provider2 = ScriptedProvider(
             [
-                assistant_call("a1", "Write", {"file_path": "cv/main_be.tex", "content": CV_TEX}),
-                assistant_call("a2", "Write", {"file_path": "cover_letters/cover_be.tex", "content": COVER_TEX}),
+                assistant_call("a1", "WriteArtifact", {"file_path": "cv/main_be.tex", "content": CV_TEX}),
+                assistant_call("a2", "WriteArtifact", {"file_path": "cover_letters/cover_be.tex", "content": COVER_TEX}),
                 assistant_call(
                     "a3",
                     "RecordApplication",
