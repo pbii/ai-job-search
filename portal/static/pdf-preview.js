@@ -9,7 +9,7 @@
   const frameEl = modal.querySelector("[data-pdf-frame]");
   const stageEl = modal.querySelector("[data-pdf-stage]");
   const errorEl = modal.querySelector("[data-pdf-error]");
-  const closeBtn = modal.querySelector("button.modal-close");
+  const closeBtn = modal.querySelector("button[data-pdf-close]");
   const closeControls = Array.from(modal.querySelectorAll("[data-pdf-close]"));
 
   let lastTrigger = null;

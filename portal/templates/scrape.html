@@ -10,14 +10,14 @@
     {% include "_csrf.html" %}
     <div class="fab" data-fab>
       <nav class="fab-actions" id="fab-actions" data-fab-actions aria-label="Quick actions" aria-hidden="true" inert>
-        <button class="fab-action" type="submit" data-busy-label="Scraping…" aria-label="Find jobs" tabindex="-1">
+        <button class="button button--ghost button--sm fab-action" type="submit" data-busy-label="Scraping…" aria-label="Find jobs" tabindex="-1">
           <span class="fab-label" aria-hidden="true">Find jobs</span>
           <span class="fab-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/><path d="M10.5 7.5v6M7.5 10.5h6"/></svg>
           </span>
         </button>
       </nav>
-      <button class="fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Open quick actions">
+      <button class="button button--fab fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Open quick actions">
         <svg class="fab-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
       </button>
     </div>
@@ -72,7 +72,7 @@
       {% if scheduler.enabled %}
       <form class="table-action-form" method="post" action="/scrape/scheduler/stop">
         {% include "_csrf.html" %}
-        <button class="button button--danger-soft" type="submit" data-busy-label="Stopping…">{{ kpi_icon('stop') }}<span>Stop</span></button>
+        <button class="button button--danger" type="submit" data-busy-label="Stopping…">{{ kpi_icon('stop') }}<span>Stop</span></button>
       </form>
       {% else %}
       <form class="table-action-form" method="post" action="/scrape/scheduler/start">
@@ -159,7 +159,7 @@
         <label for="html-file">Upload HTML file</label>
         <label class="file-dropzone" for="html-file">
           <span class="file-dropzone-left">
-            <span class="file-dropzone-btn">Choose file</span>
+            <span class="button button--secondary button--sm">Choose file</span>
             <span class="file-dropzone-name" id="html-file-name">No file selected</span>
           </span>
           <span class="file-dropzone-icon" aria-hidden="true">{{ kpi_icon('upload') }}</span>
@@ -261,7 +261,7 @@
               {% endif %}
               <form class="table-action-form" method="post" action="/scrape/jobs/{{ row.key }}/delete" data-confirm="{{ row.delete_confirm }}">
                 {% include "_csrf.html" %}
-                <button class="button button--danger-soft button--sm" type="submit" data-busy-label="Deleting…">Delete</button>
+                <button class="button button--danger button--sm" type="submit" data-busy-label="Deleting…">Delete</button>
               </form>
             </div>
           </td>

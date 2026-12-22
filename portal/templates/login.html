@@ -40,12 +40,12 @@
         {%- endmacro %}
         {% macro social_button(provider, label, enabled) -%}
           {% if enabled %}
-          <a class="social-btn social-btn--stitch" href="/auth/{{ provider }}">
+          <a class="button button--secondary button--full" href="/auth/{{ provider }}">
             {{ social_icon(provider) }}
             <span>{{ label }}</span>
           </a>
           {% else %}
-          <button class="social-btn social-btn--stitch is-unconfigured" type="button" disabled aria-disabled="true" title="{{ label }} OAuth is not configured yet">
+          <button class="button button--secondary button--full" type="button" disabled aria-disabled="true" title="{{ label }} OAuth is not configured yet">
             {{ social_icon(provider) }}
             <span>{{ label }}</span>
           </button>
@@ -68,7 +68,7 @@
           <div class="field field--wide field--password">
             <label class="sr-only" for="password">Password<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
             <input class="auth-input auth-input--password" id="password" name="password" type="password" autocomplete="current-password" placeholder="Password" required autofocus>
-            <button class="password-toggle password-toggle--stitch" type="button" data-password-toggle data-show-label="Show password" data-hide-label="Hide password" aria-controls="password" aria-pressed="false" aria-label="Show password">
+            <button class="button button--ghost button--icon button--sm password-toggle" type="button" data-password-toggle data-show-label="Show password" data-hide-label="Hide password" aria-controls="password" aria-pressed="false" aria-label="Show password">
               <svg class="icon-eye-show" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
               <svg class="icon-eye-hide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
             </button>
@@ -81,7 +81,7 @@
             <a class="auth-forgot auth-forgot--stitch" href="/forgot-password">Forgot password?</a>
           </div>
           <div class="form-actions">
-            <button class="button button--full button--stitch" type="submit" data-busy-label="Signing in…">
+            <button class="button button--full button--lg" type="submit" data-busy-label="Signing in…">
               <span class="btn-label">Sign in</span>
               <svg class="btn-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
             </button>

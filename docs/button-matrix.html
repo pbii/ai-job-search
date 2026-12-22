@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Button matrix — lamarin.ai</title>
+  <link rel="stylesheet" href="../portal/static/style.css">
+</head>
+<body>
+  <main class="content">
+    <div class="content-inner">
+      <section class="section card">
+        <div class="card-head"><h2>Button matrix</h2></div>
+        <p class="lede">Hover a button to inspect the hover state. Disabled buttons are shown beside each role.</p>
+        <div class="table-wrap">
+          <table class="table table--wide">
+            <thead>
+              <tr>
+                <th>Role</th>
+                <th>Small — normal</th>
+                <th>Small — disabled</th>
+                <th>Medium — normal</th>
+                <th>Medium — disabled</th>
+                <th>Large — normal</th>
+                <th>Large — disabled</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Primary</td>
+                <td><button class="button button--sm" type="button">Save</button></td>
+                <td><button class="button button--sm" type="button" disabled>Save</button></td>
+                <td><button class="button" type="button">Save</button></td>
+                <td><button class="button" type="button" disabled>Save</button></td>
+                <td><button class="button button--lg" type="button">Save</button></td>
+                <td><button class="button button--lg" type="button" disabled>Save</button></td>
+              </tr>
+              <tr>
+                <td>Secondary</td>
+                <td><button class="button button--secondary button--sm" type="button">Cancel</button></td>
+                <td><button class="button button--secondary button--sm" type="button" disabled>Cancel</button></td>
+                <td><button class="button button--secondary" type="button">Cancel</button></td>
+                <td><button class="button button--secondary" type="button" disabled>Cancel</button></td>
+                <td><button class="button button--secondary button--lg" type="button">Cancel</button></td>
+                <td><button class="button button--secondary button--lg" type="button" disabled>Cancel</button></td>
+              </tr>
+              <tr>
+                <td>Ghost</td>
+                <td><button class="button button--ghost button--sm" type="button">Dismiss</button></td>
+                <td><button class="button button--ghost button--sm" type="button" disabled>Dismiss</button></td>
+                <td><button class="button button--ghost" type="button">Dismiss</button></td>
+                <td><button class="button button--ghost" type="button" disabled>Dismiss</button></td>
+                <td><button class="button button--ghost button--lg" type="button">Dismiss</button></td>
+                <td><button class="button button--ghost button--lg" type="button" disabled>Dismiss</button></td>
+              </tr>
+              <tr>
+                <td>Danger</td>
+                <td><button class="button button--danger button--sm" type="button">Delete</button></td>
+                <td><button class="button button--danger button--sm" type="button" disabled>Delete</button></td>
+                <td><button class="button button--danger" type="button">Delete</button></td>
+                <td><button class="button button--danger" type="button" disabled>Delete</button></td>
+                <td><button class="button button--danger button--lg" type="button">Delete</button></td>
+                <td><button class="button button--danger button--lg" type="button" disabled>Delete</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section card">
+        <div class="card-head"><h2>States and shapes</h2></div>
+        <div class="actions">
+          <button class="button button--secondary button--sm is-active" type="button">Active filter</button>
+          <button class="button button--ghost button--sm is-active" type="button">Active period</button>
+          <button class="button button--danger" type="button">Quiet danger</button>
+          <button class="button button--ghost button--icon button--sm" type="button" aria-label="Icon button">+</button>
+          <button class="button button--fab" type="button" aria-label="Floating action">+</button>
+          <a class="button button--secondary button--sm button--pill" href="#">Pill link</a>
+        </div>
+        <div class="modal-dialog" role="dialog" aria-label="Destructive confirmation example">
+          <div class="actions">
+            <button class="button button--secondary" type="button">Cancel</button>
+            <button class="button button--danger" type="button">Delete permanently</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

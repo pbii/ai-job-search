@@ -11,14 +11,14 @@
     {% include "_csrf.html" %}
     <div class="fab" data-fab>
       <nav class="fab-actions" id="fab-actions" data-fab-actions aria-label="Quick actions" aria-hidden="true" inert>
-        <button class="fab-action" type="submit" data-busy-label="Ranking jobs…" aria-label="Rank jobs" tabindex="-1">
+        <button class="button button--ghost button--sm fab-action" type="submit" data-busy-label="Ranking jobs…" aria-label="Rank jobs" tabindex="-1">
           <span class="fab-label" aria-hidden="true">Rank jobs</span>
           <span class="fab-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 7h12M4 12h8M4 17h4"/><path d="M17.5 8.5v10"/><path d="M15 16l2.5 2.5L20 16"/></svg>
           </span>
         </button>
       </nav>
-      <button class="fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Open quick actions">
+      <button class="button button--fab fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Open quick actions">
         <svg class="fab-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
       </button>
     </div>
@@ -84,11 +84,11 @@
       <span class="status-pill status-pill--info">{{ rows|length }}</span>
     </div>
     <nav class="rank-filter-pills" aria-label="Filter ranked jobs">
-      <a class="rank-filter-pill{% if shortlisted_only %} is-active{% endif %}" href="/rank?shortlisted=1">
+      <a class="button button--secondary button--sm button--pill{% if shortlisted_only %} is-active{% endif %}" href="/rank?shortlisted=1">
         {{ kpi_icon('star_fill' if shortlisted_only else 'star') }}
         <span>Shortlist only</span>
       </a>
-      <a class="rank-filter-pill{% if not shortlisted_only %} is-active{% endif %}" href="/rank">All</a>
+      <a class="button button--secondary button--sm button--pill{% if not shortlisted_only %} is-active{% endif %}" href="/rank">All</a>
     </nav>
   </div>
 
@@ -166,7 +166,7 @@
             <form class="table-action-form" method="post" action="/apply">
               {% include "_csrf.html" %}
               <input type="hidden" name="url" value="{{ row.url }}">
-              <button class="button button--sm" type="submit" data-busy-label="Preparing…">Prepare draft</button>
+              <button class="button button--secondary button--sm" type="submit" data-busy-label="Preparing…">Prepare draft</button>
             </form>
             {% endif %}
           </div>

@@ -70,7 +70,7 @@
           {% endif %}
         </span>
         {% if is_active %}
-        <a class="button button--sm interview-cand-cta-primary" href="#interview-prep-pack">Open guide</a>
+        <a class="button button--secondary button--sm is-active" href="#interview-prep-pack">Open guide</a>
         {% elif row.has_prep or saved %}
         <a class="button button--secondary button--sm" href="/interview?prep={{ row.prep_key|urlencode }}">Open guide</a>
         {% else %}
@@ -117,7 +117,7 @@
           <span class="interview-cand-meta">
             {% if sp.interview_format %}{{ sp.interview_format }}{% else %}Updated <span class="nowrap">{{ sp.updated_at[:10] }}</span>{% endif %}{% if sp.interviewers %} · {{ sp.interviewers }}{% endif %}
           </span>
-          <a class="button {% if is_active %}button--sm interview-cand-cta-primary{% else %}button--secondary button--sm{% endif %}" href="{% if is_active %}#interview-prep-pack{% else %}/interview?prep={{ sp.prep_key|urlencode }}{% endif %}">Open guide</a>
+          <a class="button button--secondary button--sm{% if is_active %} is-active{% endif %}" href="{% if is_active %}#interview-prep-pack{% else %}/interview?prep={{ sp.prep_key|urlencode }}{% endif %}">Open guide</a>
         </div>
       </article>
       {% endif %}
@@ -230,7 +230,7 @@
 
     <div class="interview-tabs" role="tablist" aria-label="Interview guide sections" data-interview-tablist>
       <button
-        class="interview-tab is-active"
+        class="button button--secondary button--sm button--pill is-active"
         type="button"
         role="tab"
         id="tab-questions"
@@ -239,7 +239,7 @@
         tabindex="0"
       >Technical</button>
       <button
-        class="interview-tab"
+        class="button button--secondary button--sm button--pill"
         type="button"
         role="tab"
         id="tab-star"
@@ -248,7 +248,7 @@
         tabindex="-1"
       >STAR stories</button>
       <button
-        class="interview-tab"
+        class="button button--secondary button--sm button--pill"
         type="button"
         role="tab"
         id="tab-ask"
@@ -257,7 +257,7 @@
         tabindex="-1"
       >Questions to ask</button>
       <button
-        class="interview-tab"
+        class="button button--secondary button--sm button--pill"
         type="button"
         role="tab"
         id="tab-research"
@@ -434,7 +434,7 @@
       </div>
       <div class="interview-note-foot">
         <span class="interview-note-status" id="save-note-status" role="status" data-note-status>Auto-saved</span>
-        <button class="button button--sm interview-note-save" type="submit">Save notes</button>
+        <button class="button button--sm" type="submit">Save notes</button>
       </div>
     </form>
 
@@ -492,7 +492,7 @@
   {% if practice_questions %}
   <nav class="interview-q-chips" aria-label="Choose a practice question">
     {% for pq in practice_questions %}
-    <a class="rank-filter-pill{% if selected_question and selected_question.question_id == pq.question_id %} is-active{% endif %}" href="/interview?prep={{ active_prep.prep_key|urlencode }}&q={{ pq.question_id|urlencode }}#practice">
+    <a class="button button--secondary button--sm button--pill{% if selected_question and selected_question.question_id == pq.question_id %} is-active{% endif %}" href="/interview?prep={{ active_prep.prep_key|urlencode }}&q={{ pq.question_id|urlencode }}#practice">
       [{{ pq.category_label }}] {{ pq.question[:48] }}{% if pq.question|length > 48 %}…{% endif %}
     </a>
     {% endfor %}
@@ -702,7 +702,7 @@
 {% include "_job.html" %}
 
 {% if applications %}
-<button class="interview-fab" type="button" data-interview-gen-open aria-label="Create interview guide">
+<button class="button button--fab interview-fab" type="button" data-interview-gen-open aria-label="Create interview guide">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
 </button>
 {% endif %}

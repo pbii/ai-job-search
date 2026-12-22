@@ -48,14 +48,14 @@
       </div>
     </nav>
   </aside>
-  <button class="sidebar-backdrop" type="button" data-sidebar-backdrop aria-label="Close navigation" hidden></button>
+  <button class="button button--ghost sidebar-backdrop" type="button" data-sidebar-backdrop aria-label="Close navigation" hidden></button>
   {% endif %}
 
   <div class="app-main">
     <header class="topbar">
       <div class="topbar-left">
         {% if authenticated %}
-        <button class="nav-toggle" type="button" data-nav-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation">
+        <button class="button button--secondary button--icon nav-toggle" type="button" data-nav-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation">
           <span></span><span></span><span></span>
         </button>
         <h1 class="topbar-title">{% block page_title %}lamarin.ai{% endblock %}</h1>
@@ -68,7 +68,7 @@
         {% set display_name = request.session.get('user_name') or 'Administrator' %}
         {% set display_email = request.session.get('user_email') or 'Personal workspace' %}
         <div class="user-menu" data-user-menu>
-          <button class="user-chip" id="user-chip" type="button" data-user-menu-toggle aria-haspopup="true" aria-expanded="false" aria-controls="user-menu" aria-label="User menu {{ display_name }}">
+          <button class="button button--secondary button--pill user-chip" id="user-chip" type="button" data-user-menu-toggle aria-haspopup="true" aria-expanded="false" aria-controls="user-menu" aria-label="User menu {{ display_name }}">
             <span class="user-avatar" aria-hidden="true">{{ display_name[:1]|upper }}</span>
             <span class="user-chip-label">{{ display_name }}</span>
             <svg class="user-chip-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
@@ -94,7 +94,7 @@
         {% block public_nav %}
         {% if request.url.path != '/login' %}
         <nav class="topbar-public-nav" aria-label="Public navigation">
-          <a class="topbar-login" href="/login">Sign in</a>
+          <a class="button button--secondary button--pill" href="/login">Sign in</a>
         </nav>
         {% endif %}
         {% endblock %}

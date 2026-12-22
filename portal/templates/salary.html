@@ -35,7 +35,7 @@
       <span class="salary-quick-label">Available companies:</span>
       {% for peer in ov.peers %}
       <button
-        class="salary-chip-btn{% if company is defined and company and company|lower == peer.company|lower %} is-active{% endif %}"
+        class="button button--secondary button--sm button--pill{% if company is defined and company and company|lower == peer.company|lower %} is-active{% endif %}"
         type="button"
         data-salary-fill
         data-company="{{ peer.company }}"
@@ -124,7 +124,7 @@
       {% for peer in ov.peers %}
       <li class="salary-peer-item">
         <button
-          class="salary-peer-btn"
+          class="button button--ghost button--sm button--row"
           type="button"
           data-salary-fill
           data-company="{{ peer.company }}"

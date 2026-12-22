@@ -73,10 +73,10 @@
     </div>
     {% if history %}
     <div class="outcome-filter-pills" role="group" aria-label="Filter application status">
-      <button class="outcome-filter-pill is-active" type="button" data-outcome-filter="all" aria-pressed="true">All ({{ total_count }})</button>
-      <button class="outcome-filter-pill" type="button" data-outcome-filter="offer" aria-pressed="false">Offer ({{ counts.offer }})</button>
-      <button class="outcome-filter-pill" type="button" data-outcome-filter="interview" aria-pressed="false">Interview ({{ counts.interview }})</button>
-      <button class="outcome-filter-pill" type="button" data-outcome-filter="rejected" aria-pressed="false">Rejected ({{ counts.rejected }})</button>
+      <button class="button button--secondary button--sm button--pill is-active" type="button" data-outcome-filter="all" aria-pressed="true">All ({{ total_count }})</button>
+      <button class="button button--secondary button--sm button--pill" type="button" data-outcome-filter="offer" aria-pressed="false">Offer ({{ counts.offer }})</button>
+      <button class="button button--secondary button--sm button--pill" type="button" data-outcome-filter="interview" aria-pressed="false">Interview ({{ counts.interview }})</button>
+      <button class="button button--secondary button--sm button--pill" type="button" data-outcome-filter="rejected" aria-pressed="false">Rejected ({{ counts.rejected }})</button>
     </div>
     {% endif %}
   </div>

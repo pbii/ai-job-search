@@ -28,7 +28,7 @@
           {% if last_gmail %}Last sync: {{ last_gmail.status }} · {% endif %}
           Auto-sync: <strong>{{ 'on' if gmail_scheduler.enabled else 'off' }}</strong>{% if gmail_scheduler.enabled %} (every {{ gmail_scheduler.interval_hours }}h, next {{ gmail_scheduler.next_run_display }}){% endif %} · <a class="scrape-inline-link" href="/settings#scheduler">Schedule</a>
         </p>
-        <button class="button button--sm integrations-sync-btn" type="submit" data-busy-label="Syncing…">{{ kpi_icon('sync') }}<span>Sync Gmail</span></button>
+        <button class="button button--sm" type="submit" data-busy-label="Syncing…">{{ kpi_icon('sync') }}<span>Sync Gmail</span></button>
       </div>
     </form>
   </article>
@@ -51,7 +51,7 @@
         <p class="integrations-meta">
           {% if last_notion %}Last sync: {{ last_notion.status }}{% else %}No Notion sync yet.{% endif %}
         </p>
-        <button class="button button--sm integrations-sync-btn" type="submit" data-busy-label="Syncing…">{{ kpi_icon('sync') }}<span>Sync Notion</span></button>
+        <button class="button button--sm" type="submit" data-busy-label="Syncing…">{{ kpi_icon('sync') }}<span>Sync Notion</span></button>
       </div>
     </form>
   </article>
@@ -101,7 +101,7 @@
               <input id="submitted-date-{{ item.id }}" name="submitted_date" type="date" value="{{ item.date_change or item.email_date }}">
             </div>
             <div class="form-actions">
-              <button class="button button--sm" type="submit" data-busy-label="Approving…">Approve &amp; save</button>
+              <button class="button button--secondary button--sm" type="submit" data-busy-label="Approving…">Approve &amp; save</button>
             </div>
           </div>
         </form>
@@ -111,16 +111,16 @@
         {% if item.current_status != 'drafted' %}
         <form class="table-action-form" method="post" action="/integrations/gmail/{{ item.id }}/skip">
           {% include "_csrf.html" %}
-          <button class="button button--danger-soft button--sm" type="submit" data-busy-label="Skipping…">Skip</button>
+          <button class="button button--danger button--sm" type="submit" data-busy-label="Skipping…">Skip</button>
         </form>
         <form class="table-action-form" method="post" action="/integrations/gmail/{{ item.id }}/approve">
           {% include "_csrf.html" %}
-          <button class="button button--sm" type="submit" data-busy-label="Approving…">Approve &amp; save</button>
+          <button class="button button--secondary button--sm" type="submit" data-busy-label="Approving…">Approve &amp; save</button>
         </form>
         {% else %}
         <form class="table-action-form" method="post" action="/integrations/gmail/{{ item.id }}/skip">
           {% include "_csrf.html" %}
-          <button class="button button--danger-soft button--sm" type="submit" data-busy-label="Skipping…">Skip</button>
+          <button class="button button--danger button--sm" type="submit" data-busy-label="Skipping…">Skip</button>
         </form>
         {% endif %}
       </div>

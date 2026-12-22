@@ -21,7 +21,7 @@
         <label for="upload">Upload PDF</label>
         <label class="file-dropzone" for="upload">
           <span class="file-dropzone-left">
-            <span class="file-dropzone-btn">Choose file</span>
+            <span class="button button--secondary button--sm">Choose file</span>
             <span class="file-dropzone-name" id="verify-file-name">No file selected</span>
           </span>
           <span class="file-dropzone-icon" aria-hidden="true">{{ kpi_icon('upload') }}</span>
@@ -108,7 +108,7 @@
       {% for option in options %}
       <li class="salary-peer-item">
         <button
-          class="salary-peer-btn verify-lib-btn{% if sel and sel.path == option.path %} is-active{% endif %}"
+          class="button button--ghost button--sm button--row{% if sel and sel.path == option.path %} is-active{% endif %}"
           type="button"
           data-verify-select="{{ option.path }}"
         >

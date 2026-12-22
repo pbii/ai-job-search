@@ -74,11 +74,11 @@
       <h2>Review &amp; approve</h2>
     </div>
     <nav class="rank-filter-pills" aria-label="Filter application status">
-      <a class="rank-filter-pill{% if not status_filter %} is-active{% endif %}" href="/apply">All ({{ total_applications }})</a>
-      <a class="rank-filter-pill{% if status_filter == 'drafted' %} is-active{% endif %}" href="/apply?status=drafted">Drafted ({{ counts.drafted }})</a>
-      <a class="rank-filter-pill{% if status_filter == 'approved' %} is-active{% endif %}" href="/apply?status=approved">Approved ({{ counts.approved }})</a>
-      <a class="rank-filter-pill{% if status_filter == 'applied' %} is-active{% endif %}" href="/apply?status=applied">Sent ({{ counts.applied }})</a>
-      <a class="rank-filter-pill{% if status_filter == 'skipped' %} is-active{% endif %}" href="/apply?status=skipped">Skipped ({{ counts.skipped }})</a>
+      <a class="button button--secondary button--sm button--pill{% if not status_filter %} is-active{% endif %}" href="/apply">All ({{ total_applications }})</a>
+      <a class="button button--secondary button--sm button--pill{% if status_filter == 'drafted' %} is-active{% endif %}" href="/apply?status=drafted">Drafted ({{ counts.drafted }})</a>
+      <a class="button button--secondary button--sm button--pill{% if status_filter == 'approved' %} is-active{% endif %}" href="/apply?status=approved">Approved ({{ counts.approved }})</a>
+      <a class="button button--secondary button--sm button--pill{% if status_filter == 'applied' %} is-active{% endif %}" href="/apply?status=applied">Sent ({{ counts.applied }})</a>
+      <a class="button button--secondary button--sm button--pill{% if status_filter == 'skipped' %} is-active{% endif %}" href="/apply?status=skipped">Skipped ({{ counts.skipped }})</a>
     </nav>
   </div>
 
@@ -146,7 +146,7 @@
         <div class="apply-doc-actions">
           {% if item.cv_pdf %}
           <button
-            class="button button--sm"
+            class="button button--secondary button--sm"
             type="button"
             data-pdf-preview-trigger
             data-pdf-path="{{ item.cv_pdf }}"
@@ -213,7 +213,7 @@
           <div class="apply-decision-bar">
             <form class="table-action-form" method="post" action="/apply/{{ item.id }}/skip">
               {% include "_csrf.html" %}
-              <button class="button button--danger-soft" type="submit" data-busy-label="Skipping…">Skip</button>
+              <button class="button button--danger" type="submit" data-busy-label="Skipping…">Skip</button>
             </form>
             <form class="table-action-form" method="post" action="/apply/{{ item.id }}/approve">
               {% include "_csrf.html" %}
@@ -238,7 +238,7 @@
           <div class="apply-decision-bar">
             <form class="table-action-form" method="post" action="/apply/{{ item.id }}/skip">
               {% include "_csrf.html" %}
-              <button class="button button--danger-soft" type="submit" data-busy-label="Skipping…">Skip</button>
+              <button class="button button--danger" type="submit" data-busy-label="Skipping…">Skip</button>
             </form>
             <form class="table-action-form" method="post" action="/apply/{{ item.id }}/mark-applied">
               {% include "_csrf.html" %}

@@ -13,7 +13,7 @@
       companyInput.value = company;
       if (cityInput) cityInput.value = city;
 
-      document.querySelectorAll(".salary-chip-btn").forEach((chip) => {
+      document.querySelectorAll("[data-salary-fill]").forEach((chip) => {
         chip.classList.toggle("is-active", chip.getAttribute("data-company") === company);
       });
 

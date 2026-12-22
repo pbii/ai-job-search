@@ -463,7 +463,7 @@ class PortalFlowTest(unittest.TestCase):
                 self.assertIn(f'action="{action}"', html)
                 self.assertIn('name="csrf_token"', html)
                 self.assertIn(
-                    f'class="fab-action" type="submit" '
+                    f'class="button button--ghost button--sm fab-action" type="submit" '
                     f'data-busy-label="{busy}" aria-label="{label}"',
                     html,
                 )

@@ -269,68 +269,80 @@ Gerak dibuat tajam dan responsif. Hover pada kartu, baris tabel, dan tautan side
 
 ## Button Rules
 
-Aturan baku untuk seluruh tombol di aplikasi **lamarin.ai**.
+Aturan baku untuk seluruh tombol di aplikasi **lamarin.ai**. Semua tombol memakai satu keluarga kelas: `.button` sebagai basis, role sebagai varian warna, ukuran sebagai modifier. Tidak ada kelas tombol sekali pakai di halaman.
 
-### 0. Token Padding & Jarak Resmi
-
-Gunakan token bersama berikut untuk seluruh tombol; jangan mendefinisikan padding tombol per komponen dengan nilai berbeda.
+### 0. Token Ukuran, Padding, dan Jarak
 
 ```yaml
 button:
-  padding-standard: "8px 16px"     # var(--button-padding): tombol primary/secondary/danger standar
-  padding-small: "6px 12px"        # var(--button-padding-sm): tombol compact/baris/kontrol pill
-  padding-icon: "8px"              # var(--button-padding-icon): tombol icon-only 36px
-  padding-fab: "12px"              # var(--button-padding-fab): FAB 48px
-  gap-inline: "8px"                # var(--button-gap): minimum antar tombol / kontrol bersebelahan
-  gap-field: "16px"                # var(--button-field-gap): jarak tombol ke field/label satu baris
+  height-sm: 32px   # var(--button-height-sm)
+  height-md: 40px   # var(--button-height-md), default
+  height-lg: 48px   # var(--button-height-lg)
+  padding-sm: "0 12px"   # var(--button-padding-sm)
+  padding-md: "0 16px"   # var(--button-padding-md)
+  padding-lg: "0 20px"   # var(--button-padding-lg)
+  font-sm: 12px     # var(--button-font-sm)
+  font-md: 13px     # var(--button-font-md)
+  font-lg: 14px     # var(--button-font-lg)
+  gap: 8px          # var(--button-gap)
+  gap-field: 16px   # var(--button-field-gap)
 ```
 
-**Aturan jarak minimum:**
-- Tombol ke tombol lain, chip, atau elemen interaktif bersebelahan: minimal `8px` (`gutter-sm`) melalui `.actions`, `.form-actions`, `.proposal-row-actions`, dan kontainer aksi lain.
-- Tombol ke field input/label dalam satu baris (`.form-row--inline`, `.salary-form-grid`): `16px` (`gutter-md`).
-- Tombol tidak boleh menempel ke tepi kontainer; kontainer aksi memakai padding/gap kartu standar `20px–24px`.
-- Varian compact/pill tetap memakai `padding-small`; bentuk pill hanya mengubah radius, bukan padding.
+- Jarak antar tombol/kontrol bersebelahan minimal `8px` (`--button-gap`) melalui `.actions`, `.form-actions`, `.proposal-row-actions`, dan kontainer aksi lain.
+- Jarak tombol ke field input/label dalam satu baris `16px` (`--button-field-gap`).
+- Tombol tidak menempel ke tepi kontainer; kontainer memakai padding/gap kartu standar.
 
-### 1. Spesifikasi Dasar (Global)
+### 1. Basis & Role
 
-- **Corner radius:** `8px` untuk semua tombol standar; `9999px` hanya untuk FAB (`+`). Jangan memakai pill untuk CTA persegi panjang.
-- **Tipografi & label:** Instrument Sans (`label`), `13px`, `600`, line-height `18px`. Sentence case dan kata kerja aktif bahasa Indonesia; dilarang ALL CAPS.
-- **Transisi & fokus:** `120ms ease-out`; fokus wajib ring hijau `2px` (`focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2`).
-- **Ikon:** Material Symbols Outlined `18px` untuk tombol berlabel (`gap: 8px`), `20px` untuk icon-only.
+Semua tombol diawali `.button`. Role menentukan warna, bukan ukuran.
 
-### 2. Varian Tombol
+| Role | Kelas | Default | Hover |
+|---|---|---|---|
+| Primary | `.button` | `--primary`, teks putih | `--primary-container` |
+| Secondary | `.button--secondary` | `--surface`, border `--outline-variant`, teks `--ink` | border `--field-border-hover`, bg `--surface-alt` |
+| Ghost | `.button--ghost` | transparan, teks `--muted` | bg `--surface-alt`, teks `--ink` |
+| Danger tenang | `.button--danger` | bg `--danger-bg`, border `--outline-variant`, teks `--danger-ink` | bg `#fecaca` |
 
-1. **Primary (`button-primary` / `button-with-icon`)** — maksimal satu aksi utama per card/form/halaman.
-   - Background `#00652C`, teks/ikon `#FFFFFF`, hover `#15803D`.
-   - Tinggi `36–38px`, padding `8px 16px`, radius `8px`.
-2. **Secondary / Outline (`button-secondary`)** — aksi pendukung, batal, filter, atau ekspor sekunder.
-   - Background `#FFFFFF`, border `1px solid #BECABC`, teks `#181D17`, hover `#F0F5EC`.
-   - Ukuran sama dengan primary.
-3. **Compact / Row Action (`button-sm`)** — tombol di dalam baris tabel/list (*Terapkan*, *Tinjau*, *Buka*).
-   - Padding `6px 12px`, font `12–13px` semibold, radius `8px`. Primary untuk eksekusi baris, secondary untuk detail.
-4. **Destructive / Danger (`button-danger`)** — hapus, tolak, atau putus koneksi.
-   - Solid: background `#BA1A1A`, teks `#FFFFFF`, hover `#93000A`.
-   - Soft/outline: background putih atau `#FFDAD6`, teks `#BA1A1A`/`#93000A`, border `#BECABC`.
-5. **Icon-Only (`button-icon`)** — toggle sidebar, refresh, kontrol ringkas tanpa teks.
-   - `36 × 36px`, radius `8px`, ikon `20px`, `aria-label` wajib.
-   - Background `#FFFFFF`, border `#BECABC`, ikon `#3F493F`, hover `#F0F5EC` + ikon `#181D17`.
-6. **Disabled State** — background `#DFE4DB`, teks `#3F493F`, `opacity: 60%`, `cursor: not-allowed`.
-7. **FAB (`button-fab`)** — tombol `+` mengambang.
-   - `48 × 48px`, `rounded-full`, `fixed bottom-6 right-6 z-30`.
-   - Background `#061B0D`, ikon `+` `#FFFFFF`, `shadow-lg`.
+- **Primary** hanya untuk satu aksi utama per kartu/bagian/layar. Aksi baris tabel memakai secondary/danger.
+- **Danger** solid hanya di dialog konfirmasi: `.modal-dialog .button--danger` memakai `--danger` + teks putih, hover `--danger-ink`. Di baris daftar dan form lain danger tetap versi tenang.
+- **Active**: `.is-active` pada `.button`, `.button--secondary`, atau `.button--ghost` memakai `--secondary-bg` + `--secondary-ink`. Dipakai untuk chip/filter/period switch, bukan untuk menandai aksi utama.
+- **Disabled**: `[disabled]` / `[aria-disabled="true"]` memakai `--surface-highest`, `--muted`, opacity `0.6`, `cursor: not-allowed`. `[aria-busy="true"]` menampilkan spinner dan `cursor: progress`.
+
+### 2. Ukuran & Bentuk
+
+| Modifier | Kelas | Fungsi |
+|---|---|---|
+| Kecil | `.button--sm` | aksi baris/tabel, chip, kontrol sekunder rapat |
+| Default | tanpa modifier | aksi standar |
+| Besar | `.button--lg` | CTA utama auth/landing |
+| Penuh | `.button--full` | selebar kontainer form |
+| Pill | `.button--pill` | chip filter/tab/period dan kontrol bulat |
+| Baris | `.button--row` | item baris penuh, rata kiri (pemilih peer/library) |
+| Icon | `.button--icon` | tombol persegi tanpa teks; `aria-label` wajib, ikon `18px` |
+| FAB | `.button--fab` | tombol bulat `48px`, `--sidebar-900`, ikon putih, `--shadow-lg` |
+
+- Radius standar `--radius-default` (`8px`); `--radius-pill` hanya lewat `.button--pill` dan `.button--fab`.
+- Ikon dalam tombol berukuran `18px` (`1.125rem`), FAB `20px` (`1.25rem`), `flex: none`.
+- Label memakai kalimat normal (sentence case), verb aktif, tanpa ALL CAPS.
+- Fokus keyboard: outline `2px solid var(--primary)` dengan offset `2px` pada `:focus-visible`.
+- Transisi warna `120ms ease-out`.
 
 ### 3. Do's & Don'ts
 
-- **Do** batasi maksimal **satu Primary button** per card/form agar hierarki aksi jelas.
-- **Do** gunakan label singkat 1–3 kata dengan kata kerja aktif (*Simpan*, *Tambah portal*, *Mulai Scrape*).
-- **Don't** mencampur dua gaya radius berbeda (mis. pill untuk tombol teks biasa).
-- **Don't** menaruh CTA utama di top header bar; top header hanya untuk toggle menu, judul halaman, dan profil pengguna.
+- **Do** pakai `.button` + role + ukuran; ubah hierarki dengan role, bukan warna inline.
+- **Do** pakai `.button--danger` untuk hapus/skip/putus koneksi; solid hanya di `.modal-dialog`.
+- **Don't** membuat kelas tombol baru per halaman (`.period-btn`, `.salary-chip-btn`, `.social-btn`, `.button--stitch`, dsb.).
+- **Don't** menaruh CTA utama di topbar; topbar hanya toggle navigasi, menu pengguna, dan tautan masuk sekunder.
+
+### 4. Specimen & Bukti Visual
+
+Specimen interaktif: `docs/button-matrix.html`. Tangkapan review: `docs/button-evidence/button-matrix.png`, `landing.png` + `auth-login.png`, `dashboard.png` + `report.png`, `salary.png`, `settings.png` + `admin.png`.
 
 ## Components
 
 Komponen kanonik di portal diimplementasikan dengan kelas CSS di `portal/static/style.css` dan partial Jinja di `portal/templates/`.
 
-- **Button:** `.button`, `.button--secondary`, `.button--danger`, `.button--danger-soft`, `.button--sm`, `.fab` / `.fab-action`.
+- **Button:** `.button` dengan role `.button--secondary` / `.button--ghost` / `.button--danger`, ukuran `.button--sm` / `.button--lg`, bentuk `.button--full` / `.button--pill` / `.button--row` / `.button--icon` / `.button--fab`, state `.is-active`; contoh matriks di `docs/button-matrix.html`.
 - **Status & badge:** `.status-pill` dengan varian `--success`, `--info`, `--warning`, `--danger`, `--neutral`; gunakan `kpi_icon()` SVG lokal, bukan CDN.
 - **Card:** `.card`, `.dash-card`, `.dash-table-card`, `.card--job`, `.stat-card`; header memakai `.card-head` dan `.dash-card-title-row`.
 - **KPI:** `.dash-kpi-card`, `.dash-kpi-head`, `.dash-kpi-icon`, `.stat-label`, `.stat-value` (selalu `tabular-nums`).

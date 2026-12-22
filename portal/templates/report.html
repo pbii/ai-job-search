@@ -10,18 +10,18 @@
     {% include "_csrf.html" %}
     <div class="fab" data-fab>
       <nav class="fab-actions" id="fab-actions" data-fab-actions aria-label="Quick actions" aria-hidden="true" inert>
-        <a class="fab-action" href="/report/offline" aria-label="View report" tabindex="-1">
+        <a class="button button--ghost button--sm fab-action" href="/report/offline" aria-label="View report" tabindex="-1">
           <span class="fab-label" aria-hidden="true">View report</span>
           <span class="fab-icon" aria-hidden="true">{{ kpi_icon('visibility') }}</span>
         </a>
-        <button class="fab-action" type="submit" data-busy-label="Regenerating report…" aria-label="Regenerate report" tabindex="-1">
+        <button class="button button--ghost button--sm fab-action" type="submit" data-busy-label="Regenerating report…" aria-label="Regenerate report" tabindex="-1">
           <span class="fab-label" aria-hidden="true">Regenerate report</span>
           <span class="fab-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 20h16"/><path d="M6.5 17v-6M12 17V7M17.5 17v-4"/></svg>
           </span>
         </button>
       </nav>
-      <button class="fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Open quick actions">
+      <button class="button button--fab fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Open quick actions">
         <svg class="fab-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
       </button>
     </div>
@@ -38,7 +38,7 @@
     </div>
     <div class="report-md-actions">
       <span id="md-status" class="report-md-status">{% if report_exists %}Report ready{% else %}No report yet{% endif %}</span>
-      <button class="report-copy-btn" type="button" data-copy-target="report-md-source">
+      <button class="button button--secondary button--sm" type="button" data-copy-target="report-md-source">
         {{ kpi_icon('content_copy') }}<span data-copy-label>Copy Markdown</span>
       </button>
       {% if report_exists %}
