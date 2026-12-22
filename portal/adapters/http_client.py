@@ -310,7 +310,7 @@ class PoliteHttpClient:
                     min(12.0, self.timeout_seconds),
                 )
             except Exception as exc:  # noqa: BLE001
-                return RobotsCheckResult(False, f"Gagal membaca robots.txt ({type(exc).__name__}: {exc})")
+                return RobotsCheckResult(False, f"Failed to read robots.txt ({type(exc).__name__}: {exc})")
 
             if resp.status == 404:
                 self._robots_cache[host_key] = (404, "ALLOWED - no robots.txt published", None)
@@ -534,7 +534,7 @@ class PoliteHttpClient:
             text="",
             robots_allowed=True,
             robots_reason=robots_reason,
-            error="Fetch gagal setelah retry",
+            error="Fetch failed after retries",
             attempts=self.max_retries + 1,
             retry_delays=retry_delays,
             user_agents_used=user_agents_used,

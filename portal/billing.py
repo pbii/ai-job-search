@@ -27,24 +27,24 @@ from . import payment_gateway, saas_db
 PLANS_FILE = Path(__file__).resolve().parent / "plans.json"
 
 UPGRADE_POLICY = (
-    "Upgrade berlaku langsung seketika: kuota lamaran dan batas refresh scrape "
-    "langsung aktif sesuai paket Pro."
+    "Upgrades apply immediately: application quota and scrape refresh limits "
+    "switch to Pro right away."
 )
 DOWNGRADE_POLICY = (
-    "Downgrade & pembatalan berlaku di akhir periode berjalan: akses Pro tetap aktif "
-    "sampai tanggal akhir periode, lalu otomatis turun ke paket Gratis."
+    "Downgrades and cancellations take effect at the end of the current period: "
+    "Pro access stays active until then, then reverts to Free."
 )
 
 _FALLBACK_PLANS: dict[str, dict[str, Any]] = {
     "free": {
         "id": "free",
-        "name": "Gratis",
+        "name": "Free",
         "monthly_price_idr": 0,
         "monthly_applications_limit": 5,
         "portal_sources_limit": 1,
         "scrape_interval_hours": 8,
         "trial_days": 0,
-        "description": "5 lamaran/bulan, 1 sumber lowongan, refresh scrape 8 jam sekali.",
+        "description": "5 applications/month, 1 job source, scrape every 8h.",
     },
     "pro": {
         "id": "pro",
@@ -56,13 +56,13 @@ _FALLBACK_PLANS: dict[str, dict[str, Any]] = {
         "portal_sources_limit": None,
         "scrape_interval_hours": 2,
         "trial_days": 7,
-        "description": "50 lamaran/bulan, semua sumber lowongan, refresh scrape 2 jam sekali.",
+        "description": "50 applications/month, all job sources, scrape every 2h.",
     },
 }
 
 
 def format_plan_price(plan: dict[str, Any]) -> dict[str, Any]:
-    """Format a plan's IDR price from data; returns 'Segera hadir' when unset."""
+    """Format a plan's IDR price from data; returns 'Coming soon' when unset."""
     # TODO(pricing): Begitu monthly_price_idr diisi di portal/plans.json,
     # tampilan harga di /pricing, /, dan /billing otomatis berubah tanpa ubah kode.
     raw = plan.get("monthly_price_idr")
@@ -71,9 +71,9 @@ def format_plan_price(plan: dict[str, Any]) -> dict[str, Any]:
             "amount_idr": None,
             "is_free": False,
             "is_tbd": True,
-            "display": "Segera hadir",
-            "short_display": "Segera hadir",
-            "note": "Harga final menunggu perhitungan HPP LLM + SERP per lamaran.",
+            "display": "Coming soon",
+            "short_display": "Coming soon",
+            "note": "Final pricing pending LLM and SERP cost modeling.",
         }
     amount = max(0, int(raw))
     if amount == 0:
@@ -81,29 +81,29 @@ def format_plan_price(plan: dict[str, Any]) -> dict[str, Any]:
             "amount_idr": 0,
             "is_free": True,
             "is_tbd": False,
-            "display": "Rp 0 / bulan",
-            "short_display": "Gratis",
-            "note": "Gratis selamanya tanpa kartu kredit.",
+            "display": "Rp 0 / month",
+            "short_display": "Free",
+            "note": "Free forever, no credit card required.",
         }
     formatted = f"{amount:,}".replace(",", ".")
     return {
         "amount_idr": amount,
         "is_free": False,
         "is_tbd": False,
-        "display": f"Rp {formatted} / bulan",
+        "display": f"Rp {formatted} / month",
         "short_display": f"Rp {formatted}",
-        "note": "Ditagih per bulan.",
+        "note": "Billed monthly.",
     }
 
 
 def format_portal_sources_label(limit: Any) -> str:
     """Describe portal source count dynamically from plan data."""
     if limit is None:
-        return "Semua sumber lowongan"
+        return "All job sources"
     count = max(1, int(limit))
     if count == 1:
-        return "1 sumber lowongan"
-    return f"{count} sumber lowongan"
+        return "1 job source"
+    return f"{count} job sources"
 
 
 def build_pricing_context(plans_path: str | Path | None = None) -> dict[str, Any]:
@@ -131,38 +131,38 @@ def build_pricing_context(plans_path: str | Path | None = None) -> dict[str, Any
         },
         "comparison_rows": [
             {
-                "label": "Harga per bulan",
+                "label": "Monthly price",
                 "free": free_price["display"],
                 "pro": pro_price["display"],
             },
             {
-                "label": "Kuota lamaran per bulan",
-                "free": f"{int(free_plan.get('monthly_applications_limit') or 0)} lamaran / bulan",
-                "pro": f"{int(pro_plan.get('monthly_applications_limit') or 0)} lamaran / bulan",
+                "label": "Monthly applications",
+                "free": f"{int(free_plan.get('monthly_applications_limit') or 0)} / month",
+                "pro": f"{int(pro_plan.get('monthly_applications_limit') or 0)} / month",
             },
             {
-                "label": "Sumber lowongan",
+                "label": "Job sources",
                 "free": free_sources,
                 "pro": pro_sources,
             },
             {
-                "label": "Refresh scrape otomatis",
-                "free": f"Setiap {int(free_plan.get('scrape_interval_hours') or 8)} jam",
-                "pro": f"Setiap {int(pro_plan.get('scrape_interval_hours') or 2)} jam",
+                "label": "Auto-scrape interval",
+                "free": f"Every {int(free_plan.get('scrape_interval_hours') or 8)}h",
+                "pro": f"Every {int(pro_plan.get('scrape_interval_hours') or 2)}h",
             },
             {
-                "label": "Trial tanpa kartu kredit",
-                "free": "Gratis selamanya",
+                "label": "Trial (no card)",
+                "free": "Free forever",
                 "pro": (
-                    f"{trial_days} hari gratis tanpa kartu kredit"
+                    f"{trial_days}-day free trial"
                     if trial_days > 0
                     else "-"
                 ),
             },
             {
-                "label": "Mode kirim lamaran",
-                "free": "Approve-first (review & setujui dulu)",
-                "pro": "Approve-first (review & setujui dulu)",
+                "label": "Submission mode",
+                "free": "Approve-first",
+                "pro": "Approve-first",
             },
         ],
     }
@@ -591,8 +591,8 @@ def queue_application_for_quota(
     limit = summary["quota"]["applications_limit"]
     used = summary["quota"]["applications_used"]
     msg = reason or (
-        f"Kuota lamaran bulan ini habis ({used}/{limit}). Lamaran masuk antrean "
-        "menunggu upgrade ke Pro atau reset awal bulan berikutnya."
+        f"Monthly application quota reached ({used}/{limit}). "
+        "Queued until you upgrade to Pro or next month's reset."
     )
     with saas_db._connect(root) as conn:
         conn.execute(
@@ -648,12 +648,12 @@ def get_billing_summary(
 
     gateway = payment_gateway.resolve_gateway(sub.get("gateway_provider"))
     invoices = list_invoices(root, uid)
-    display_label = f"Lamaran: {used}/{limit} dipakai bulan ini"
+    display_label = f"Applications: {used}/{limit} used this month"
     quota_banner = None
     if exhausted:
         quota_banner = (
-            f"Kuota lamaran paket {plan['name']} bulan ini habis ({used}/{limit}). "
-            "Lamaran baru masuk antrean menunggu upgrade ke Pro atau reset awal bulan berikutnya."
+            f"{plan['name']} monthly quota reached ({used}/{limit}). "
+            "New applications wait for a Pro upgrade or next month's reset."
         )
 
     return {
@@ -723,7 +723,7 @@ def validate_scrape_interval_for_plan(
     floor_hours = int(plan.get("scrape_interval_hours") or 8)
     if int(requested_hours) < floor_hours:
         raise ValueError(
-            f"Paket {plan['name']} membatasi refresh scrape minimal {floor_hours} jam sekali."
+            f"The {plan['name']} plan requires a minimum scrape interval of {floor_hours} hours."
         )
     return int(requested_hours)
 
@@ -743,8 +743,8 @@ def check_portal_limit(
     if int(current_count) >= int(limit):
         return (
             False,
-            f"Paket {plan['name']} membatasi maksimal {int(limit)} sumber lowongan. "
-            "Upgrade ke Pro untuk memakai semua sumber.",
+            f"The {plan['name']} plan allows up to {int(limit)} job sources. "
+            "Upgrade to Pro to unlock all sources.",
         )
     return True, None
 
@@ -767,8 +767,8 @@ def check_scrape_quota(
     if used >= int(limit):
         return (
             False,
-            f"Kuota scrape paket {plan['name']} bulan ini habis ({used}/{int(limit)}). "
-            "Upgrade ke Pro untuk kuota lebih besar.",
+            f"{plan['name']} monthly scrape quota reached ({used}/{int(limit)}). "
+            "Upgrade to Pro for higher limits.",
         )
     return True, None
 
@@ -899,7 +899,7 @@ def schedule_downgrade_to_free(
     summary = get_billing_summary(root, uid, now=current_dt)
     summary["last_invoice"] = invoice
     summary["message"] = (
-        f"Downgrade ke Gratis dijadwalkan untuk akhir periode ({sub['current_period_end'][:10]})."
+        f"Downgrade to Free scheduled for the end of this period ({sub['current_period_end'][:10]})."
     )
     return summary
 

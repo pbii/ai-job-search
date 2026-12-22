@@ -405,10 +405,10 @@ class PortalSchedulerIntegrationTest(unittest.TestCase):
         # Scrape page renders status, timestamps, and new-job count.
         page = self.client.get("/scrape")
         self.assertEqual(page.status_code, 200)
-        self.assertIn("Penjadwal otomatis", page.text)
-        self.assertIn("1 lowongan baru", page.text)
-        self.assertIn("Jalankan sekarang", page.text)
-        self.assertIn("Hentikan", page.text)
+        self.assertIn("Auto-scheduler", page.text)
+        self.assertIn("1 new jobs", page.text)
+        self.assertIn("Run now", page.text)
+        self.assertIn("Stop", page.text)
 
         # Second run with the same hit must deduplicate cleanly (0 new jobs).
         provider2 = ScriptedProvider(
@@ -444,8 +444,8 @@ class PortalSchedulerIntegrationTest(unittest.TestCase):
             follow_redirects=True,
         )
         self.assertEqual(stopped.status_code, 200)
-        self.assertIn("dihentikan", stopped.text.lower())
-        self.assertIn("Aktifkan", stopped.text)
+        self.assertIn("stopped", stopped.text.lower())
+        self.assertIn("Start", stopped.text)
 
         # Change interval via Settings form.
         saved = post_csrf(
@@ -465,7 +465,7 @@ class PortalSchedulerIntegrationTest(unittest.TestCase):
             follow_redirects=True,
         )
         self.assertEqual(saved.status_code, 200)
-        self.assertIn("Konfigurasi disimpan", saved.text)
+        self.assertIn("Settings saved.", saved.text)
         self.assertIn('value="5"', saved.text)
 
         # Invalid interval in Settings is rejected (400) without changing saved value.
@@ -507,8 +507,8 @@ class PortalSchedulerIntegrationTest(unittest.TestCase):
                 client2, "/scrape/scheduler/start", csrf2, follow_redirects=True
             )
             self.assertEqual(resumed.status_code, 200)
-            self.assertIn("Setiap 5 jam", resumed.text)
-            self.assertIn("Hentikan", resumed.text)
+            self.assertIn("Every 5h", resumed.text)
+            self.assertIn("Stop", resumed.text)
         finally:
             client2.close()
 
@@ -531,7 +531,7 @@ class PortalSchedulerIntegrationTest(unittest.TestCase):
             follow_redirects=True,
         )
         self.assertEqual(saved.status_code, 200)
-        self.assertIn("Konfigurasi disimpan", saved.text)
+        self.assertIn("Settings saved.", saved.text)
         after = self.app.state.scheduler.status()
         self.assertEqual(after["interval_hours"], 4)
         self.assertEqual(after["next_run_at"], before["next_run_at"])

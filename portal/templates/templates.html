@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import kpi_icon %}
 
 {% block title %}Templates — lamarin.ai{% endblock %}
 {% block page_title %}Templates{% endblock %}
@@ -6,18 +7,21 @@
 {% block content %}
 <section class="section card">
   <div class="card-head">
-    <h2>Daftarkan template baru</h2>
+    <div class="dash-card-title-row">
+      <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('post_add') }}</span>
+      <h2>Register template</h2>
+    </div>
   </div>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/templates">
     {% include "_csrf.html" %}
     <div class="field-grid">
       <div class="field">
-        <label for="name">Nama template<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
+        <label for="name">Template name<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
         <input id="name" name="name" placeholder="awesome-cv" required>
       </div>
       <div class="field">
-        <label for="type">Jenis<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
+        <label for="type">Type<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
         <select id="type" name="type">
           <option value="cv">CV</option>
           <option value="cover_letters">Cover letter</option>
@@ -25,38 +29,49 @@
       </div>
     </div>
     <div class="field field--wide">
-      <label for="source">Sumber template<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
-      <input id="source" name="source" placeholder="Path atau URL sumber template" required>
+      <label for="source">Template source<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
+      <input id="source" name="source" placeholder="File path or source URL" required>
     </div>
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Mendaftarkan template…">Daftarkan template</button>
+      <button class="button" type="submit" data-busy-label="Registering…">{{ kpi_icon('add_circle') }}<span>Register template</span></button>
     </div>
   </form>
 </section>
 
 {% include "_job.html" %}
 
-<section class="section card">
-  <div class="card-head">
-    <h2>Template terdaftar</h2>
+<section class="section card" id="template-registered">
+  <div class="card-head template-section-head">
+    <div class="dash-card-title-row">
+      <span class="dash-kpi-icon dash-kpi-icon--surface">{{ kpi_icon('folder_copy') }}</span>
+      <h2>Templates</h2>
+    </div>
+    {% if templates %}
+    <span class="template-count" id="tpl-count">{{ templates|length }} templates</span>
+    {% endif %}
   </div>
   {% if templates %}
-  <div class="table-wrap">
-    <table class="table--compact">
-      <thead><tr><th class="col-prose">Nama</th><th class="col-fit">Jenis</th><th class="col-fit">Aktif</th></tr></thead>
-      <tbody>
-      {% for item in templates %}
-        <tr>
-          <td class="col-prose">{{ item.name }}</td>
-          <td class="col-fit">{% if item.type == 'cover_letters' %}Cover letter{% else %}{{ item.type }}{% endif %}</td>
-          <td class="col-fit">{% if item.active %}Ya{% else %}Tidak{% endif %}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
+  <div class="template-list" id="template-list">
+    {% for item in templates %}
+    {% set is_letter = item.type == 'cover_letters' %}
+    {% set type_label = 'Cover letter' if is_letter else 'CV' %}
+    <article class="template-row">
+      <div class="template-row-left">
+        <span class="template-row-icon" aria-hidden="true">{{ kpi_icon('mail' if is_letter else 'description') }}</span>
+        <div class="template-row-body">
+          <div class="template-row-head">
+            <h3 class="template-row-title">{{ item.name }}</h3>
+            <span class="status-pill status-pill--{{ 'info' if is_letter else 'success' }}">{{ type_label }}</span>
+          </div>
+          <p class="template-row-path">{{ item.path }}</p>
+        </div>
+      </div>
+      <span class="template-row-meta{% if item.active %} is-active{% endif %}">{{ 'Active' if item.active else 'Inactive' }}</span>
+    </article>
+    {% endfor %}
   </div>
   {% else %}
-  <p class="empty">Belum ada template terdaftar.</p>
+  <p class="empty">No templates yet.</p>
   {% endif %}
 </section>
 {% endblock %}

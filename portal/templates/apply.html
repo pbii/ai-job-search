@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import kpi_icon %}
 
 {% block title %}Apply — lamarin.ai{% endblock %}
 {% block page_title %}Apply{% endblock %}
@@ -6,12 +7,15 @@
 {% block content %}
 <section class="section card">
   <div class="card-head">
-    <h2>Siapkan lamaran baru</h2>
+    <div class="dash-card-title-row">
+      <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('link') }}</span>
+      <h2>Prepare application</h2>
+    </div>
   </div>
   {% if billing and billing.quota.quota_exhausted %}
   <p class="alert alert--error" role="status">
-    <strong>{{ billing.plan.name }}:</strong> {{ billing.quota.display_label }} (sisa {{ billing.quota.applications_remaining }}).
-    Kuota habis — lamaran baru masuk antrean menunggu upgrade ke Pro atau awal bulan berikutnya. <a href="/billing">Kelola paket</a>
+    <strong>{{ billing.plan.name }}:</strong> {{ billing.quota.display_label }} ({{ billing.quota.applications_remaining }} left).
+    Quota reached—new applications wait for a Pro upgrade or next month's reset. <a href="/billing">Manage plan</a>
   </p>
   {% endif %}
   {% if message %}<p class="alert alert--success" role="status">{{ message }}</p>{% endif %}
@@ -20,11 +24,11 @@
     {% include "_csrf.html" %}
     <div class="form-row--inline">
       <div class="field">
-        <label for="url">URL lowongan<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
-        <input id="url" name="url" type="url" value="{{ url }}" placeholder="https://..." required>
+        <label for="url">Job URL<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
+        <input id="url" name="url" type="url" value="{{ url|default('', true) }}" placeholder="https://..." required>
       </div>
       <div class="form-actions">
-        <button class="button" type="submit" data-busy-label="Menyiapkan lamaran…">Siapkan lamaran</button>
+        <button class="button" type="submit" data-busy-label="Preparing…">{{ kpi_icon('sparkles') }}<span>Prepare draft</span></button>
       </div>
     </div>
   </form>
@@ -33,177 +37,219 @@
 {% include "_job.html" %}
 
 {% if job and job.status == 'done' and job.result %}
-<section class="section card card--result">
+<section class="section card card--result apply-result-card">
   <div class="card-head">
-    <h2>Hasil penyiapan lamaran</h2>
+    <h2>Application result</h2>
     {% if job.result.approval_status %}
-    <span class="card-meta">Status: {{ job.result.approval_status }}</span>
+    <span class="status-pill status-pill--info">{{ job.result.approval_status }}</span>
     {% endif %}
   </div>
   {% if job.result.decision == 'applied' %}
-  <p>Draf lamaran untuk <strong>{{ job.result.role or '-' }}</strong> di <strong>{{ job.result.company or '-' }}</strong> berhasil disiapkan dan menunggu persetujuan Anda.</p>
+  <p>Draft for <strong>{{ job.result.role or '-' }}</strong> at <strong>{{ job.result.company or '-' }}</strong> is ready for review.</p>
   {% if job.result.tailoring_decisions %}
-  <h3 class="review-subhead">Ringkasan keputusan tailoring</h3>
-  <ul class="review-decisions">
+  <h3 class="apply-tailoring-heading">Tailoring summary</h3>
+  <ul class="apply-tailoring-list">
     {% for decision_item in job.result.tailoring_decisions %}
     <li>{{ decision_item }}</li>
     {% endfor %}
   </ul>
   {% endif %}
   <div class="actions actions--end">
-    {% if job.result.cv_file %}<a class="button" href="/download?path={{ job.result.cv_file|urlencode }}">Unduh CV</a>{% endif %}
-    {% if job.result.cover_letter_file %}<a class="button button--secondary" href="/download?path={{ job.result.cover_letter_file|urlencode }}">Unduh cover letter</a>{% endif %}
-    {% if job.result.app_id %}<a class="button button--secondary" href="#review-{{ job.result.app_id }}">Tinjau &amp; setujui</a>{% endif %}
+    {% if job.result.cv_file %}<a class="button" href="/download?path={{ job.result.cv_file|urlencode }}">Download CV</a>{% endif %}
+    {% if job.result.cover_letter_file %}<a class="button button--secondary" href="/download?path={{ job.result.cover_letter_file|urlencode }}">Download cover letter</a>{% endif %}
+    {% if job.result.app_id %}<a class="button button--secondary" href="#review-{{ job.result.app_id }}">Review &amp; approve</a>{% endif %}
   </div>
   {% elif job.result.decision == 'skipped_not_fit' %}
-  <p>Lowongan ini tidak dilanjutkan karena dinilai kurang cocok.</p>
+  <p>Skipped because this role did not match your criteria.</p>
   {% else %}
-  <p>Proses selesai tanpa keputusan lamaran.</p>
+  <p>Completed with no application decision.</p>
   {% endif %}
 </section>
 {% endif %}
 
-<section class="section card">
-  <div class="card-head">
-    <h2>Tinjau &amp; setujui lamaran</h2>
-    <div class="filter-links">
-      <a class="{% if not status_filter %}is-active{% endif %}" href="/apply">Semua ({{ total_applications }})</a>
-      <a class="{% if status_filter == 'drafted' %}is-active{% endif %}" href="/apply?status=drafted">Draf ({{ counts.drafted }})</a>
-      <a class="{% if status_filter == 'approved' %}is-active{% endif %}" href="/apply?status=approved">Disetujui ({{ counts.approved }})</a>
-      <a class="{% if status_filter == 'applied' %}is-active{% endif %}" href="/apply?status=applied">Terkirim ({{ counts.applied }})</a>
-      <a class="{% if status_filter == 'skipped' %}is-active{% endif %}" href="/apply?status=skipped">Dilewati ({{ counts.skipped }})</a>
+<section class="section dash-table-card apply-queue-card" id="apply-queue">
+  <div class="card-head apply-queue-head">
+    <div class="dash-card-title-row">
+      <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('fact_check') }}</span>
+      <h2>Review &amp; approve</h2>
     </div>
+    <nav class="rank-filter-pills" aria-label="Filter application status">
+      <a class="rank-filter-pill{% if not status_filter %} is-active{% endif %}" href="/apply">All ({{ total_applications }})</a>
+      <a class="rank-filter-pill{% if status_filter == 'drafted' %} is-active{% endif %}" href="/apply?status=drafted">Drafted ({{ counts.drafted }})</a>
+      <a class="rank-filter-pill{% if status_filter == 'approved' %} is-active{% endif %}" href="/apply?status=approved">Approved ({{ counts.approved }})</a>
+      <a class="rank-filter-pill{% if status_filter == 'applied' %} is-active{% endif %}" href="/apply?status=applied">Sent ({{ counts.applied }})</a>
+      <a class="rank-filter-pill{% if status_filter == 'skipped' %} is-active{% endif %}" href="/apply?status=skipped">Skipped ({{ counts.skipped }})</a>
+    </nav>
   </div>
+
   {% if applications %}
-  <div class="review-list">
+  <div class="apply-queue-list">
     {% for item in applications %}
-    <article class="review-card" id="review-{{ item.id }}" data-app-id="{{ item.id }}" data-app-status="{{ item.status }}">
-      <div class="review-head">
+    {% set raw_company = (item.company or '?')|string|trim %}
+    {% set company_words = raw_company.split() %}
+    {% if company_words|length >= 2 %}
+      {% set initials = (company_words[0][:1] ~ company_words[1][:1])|upper %}
+    {% else %}
+      {% set initials = raw_company[:2]|upper %}
+    {% endif %}
+    {% if item.status == 'drafted' %}
+      {% set pill_tone = 'warning' %}
+    {% elif item.status == 'approved' %}
+      {% set pill_tone = 'info' %}
+    {% elif item.status == 'applied' %}
+      {% set pill_tone = 'success' %}
+    {% else %}
+      {% set pill_tone = 'neutral' %}
+    {% endif %}
+    <article class="apply-row" id="review-{{ item.id }}" data-app-id="{{ item.id }}" data-app-status="{{ item.status }}">
+      <div class="apply-row-head">
+        <div class="apply-row-left">
+          <span class="avatar-initials" aria-hidden="true">{{ initials }}</span>
+          <div class="apply-row-heading">
+            <div class="apply-row-title-row">
+              <h3 class="apply-row-title">{{ item.role }} — {{ item.company }}</h3>
+              <span class="status-pill status-pill--{{ pill_tone }}">{{ item.status }}</span>
+              {% if item.fit_rating is not none %}
+              <span class="status-pill status-pill--success">Fit score: {{ item.fit_rating }}</span>
+              {% endif %}
+            </div>
+            <p class="apply-row-meta">
+              <span class="nowrap">Updated {{ item.date_display }}</span>
+              {% if item.url and item.url.startswith(('http://', 'https://')) %} · <a class="scrape-inline-link" href="{{ item.url }}" target="_blank" rel="noopener noreferrer">Open posting</a>{% endif %}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="apply-section-body">
         <div>
-          <h3>{{ item.role }} — {{ item.company }}</h3>
-          <p class="card-meta">
-            Diperbarui: {{ item.date_display }}
-            {% if item.fit_rating is not none %} · Skor fit: {{ item.fit_rating }}{% endif %}
-            {% if item.url and item.url.startswith(('http://', 'https://')) %} · <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">Buka lowongan</a>{% endif %}
-          </p>
+          <h4 class="apply-tailoring-heading">Tailoring decisions</h4>
+          {% if item.tailoring_decisions %}
+          <ul class="apply-tailoring-list">
+            {% for decision_item in item.tailoring_decisions %}
+            <li>{{ decision_item }}</li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <p class="apply-empty-inline">No tailoring notes yet.</p>
+          {% endif %}
         </div>
-        <span class="card-meta">Status: {{ item.status }}</span>
-      </div>
 
-      <h4 class="review-subhead">Keputusan tailoring</h4>
-      {% if item.tailoring_decisions %}
-      <ul class="review-decisions">
-        {% for decision_item in item.tailoring_decisions %}
-        <li>{{ decision_item }}</li>
-        {% endfor %}
-      </ul>
-      {% else %}
-      <p class="empty">Belum ada keputusan tailoring.</p>
-      {% endif %}
-
-      {% if item.queued_for_quota %}
-      <p class="alert alert--error" role="alert"><strong>Antrean kuota habis:</strong> {{ item.quota_reason or 'Menunggu upgrade ke Pro atau reset bulan berikutnya.' }} <a href="/billing">Upgrade sekarang</a></p>
-      {% endif %}
-
-      {% if item.revision_note %}
-      <p class="alert alert--info">Catatan perubahan terakhir: {{ item.revision_note }}</p>
-      {% endif %}
-
-      <div class="actions">
-        {% if item.cv_file and item.cv_exists %}<a class="button button--secondary" href="/download?path={{ item.cv_file|urlencode }}">Unduh CV</a>{% endif %}
-        {% if item.cv_pdf %}<a class="button button--secondary" href="/download?path={{ item.cv_pdf|urlencode }}">Unduh CV (PDF)</a>{% endif %}
-        {% if item.cover_letter_file and item.cover_exists %}<a class="button button--secondary" href="/download?path={{ item.cover_letter_file|urlencode }}">Unduh cover letter</a>{% endif %}
-        {% if item.cover_letter_pdf %}<a class="button button--secondary" href="/download?path={{ item.cover_letter_pdf|urlencode }}">Unduh cover letter (PDF)</a>{% endif %}
-        <a class="button button--secondary" href="/skill-gaps?company={{ item.company|urlencode }}&role={{ item.role|urlencode }}">Analisis Celah Skill</a>
-      </div>
-
-      {% if item.cv_preview or item.cv_preview_note %}
-      <details class="profile-preview">
-        <summary>Pratinjau CV</summary>
-        {% if item.cv_preview %}
-        <pre class="code-block">{{ item.cv_preview }}</pre>
-        {% else %}
-        <p class="card-meta">{{ item.cv_preview_note }}</p>
+        {% if item.queued_for_quota %}
+        <p class="alert alert--error" role="alert"><strong>Queued (quota reached):</strong> {{ item.quota_reason or 'Waiting for a Pro upgrade or next month reset.' }} <a href="/billing">Upgrade</a></p>
         {% endif %}
-      </details>
-      {% endif %}
 
-      {% if item.cover_preview or item.cover_preview_note %}
-      <details class="profile-preview">
-        <summary>Pratinjau cover letter</summary>
-        {% if item.cover_preview %}
-        <pre class="code-block">{{ item.cover_preview }}</pre>
-        {% else %}
-        <p class="card-meta">{{ item.cover_preview_note }}</p>
+        {% if item.revision_note %}
+        <p class="alert alert--info">Last revision note: {{ item.revision_note }}</p>
         {% endif %}
-      </details>
-      {% endif %}
 
-      {% if item.status == 'drafted' %}
-      <form class="form" method="post" action="/apply/{{ item.id }}/revise">
-        {% include "_csrf.html" %}
-        <div class="form-row--inline">
-          <div class="field">
-            <label for="notes-{{ item.id }}">Catatan perubahan</label>
-            <input id="notes-{{ item.id }}" name="notes" type="text" placeholder="Contoh: tekankan pengalaman Python atau rapikan ringkasan pembuka">
-          </div>
-          <div class="form-actions">
-            <button class="button button--secondary" type="submit" data-busy-label="Meminta perubahan…">Minta perubahan</button>
+        <div class="apply-doc-actions">
+          {% if item.cv_file and item.cv_exists %}<a class="button button--secondary button--sm" href="/download?path={{ item.cv_file|urlencode }}">Download CV</a>{% endif %}
+          {% if item.cv_pdf %}<a class="button button--secondary button--sm" href="/download?path={{ item.cv_pdf|urlencode }}">Download CV (PDF)</a>{% endif %}
+          {% if item.cover_letter_file and item.cover_exists %}<a class="button button--secondary button--sm" href="/download?path={{ item.cover_letter_file|urlencode }}">Download cover letter</a>{% endif %}
+          {% if item.cover_letter_pdf %}<a class="button button--secondary button--sm" href="/download?path={{ item.cover_letter_pdf|urlencode }}">Download cover letter (PDF)</a>{% endif %}
+          <a class="button button--secondary button--sm" href="/skill-gaps?company={{ item.company|urlencode }}&role={{ item.role|urlencode }}">Skill gaps</a>
+        </div>
+
+        {% if item.cv_preview or item.cv_preview_note or item.cover_preview or item.cover_preview_note %}
+        <div class="apply-previews">
+          {% if item.cv_preview or item.cv_preview_note %}
+          <details class="profile-preview">
+            <summary>CV preview</summary>
+            {% if item.cv_preview %}
+            <pre class="code-block">{{ item.cv_preview }}</pre>
+            {% else %}
+            <p class="card-meta">{{ item.cv_preview_note }}</p>
+            {% endif %}
+          </details>
+          {% endif %}
+          {% if item.cover_preview or item.cover_preview_note %}
+          <details class="profile-preview">
+            <summary>Cover letter preview</summary>
+            {% if item.cover_preview %}
+            <pre class="code-block">{{ item.cover_preview }}</pre>
+            {% else %}
+            <p class="card-meta">{{ item.cover_preview_note }}</p>
+            {% endif %}
+          </details>
+          {% endif %}
+        </div>
+        {% endif %}
+
+        {% if item.status == 'drafted' %}
+        <div class="apply-controls">
+          <form class="form" method="post" action="/apply/{{ item.id }}/revise">
+            {% include "_csrf.html" %}
+            <div class="form-row--inline">
+              <div class="field">
+                <label for="notes-{{ item.id }}">Revision notes</label>
+                <input id="notes-{{ item.id }}" name="notes" type="text" placeholder="e.g. emphasize Python experience or tighten summary">
+              </div>
+              <div class="form-actions">
+                <button class="button button--secondary" type="submit" data-busy-label="Requesting…">Request changes</button>
+              </div>
+            </div>
+          </form>
+          <div class="apply-decision-bar">
+            <form class="table-action-form" method="post" action="/apply/{{ item.id }}/skip">
+              {% include "_csrf.html" %}
+              <button class="button button--danger-soft" type="submit" data-busy-label="Skipping…">Skip</button>
+            </form>
+            <form class="table-action-form" method="post" action="/apply/{{ item.id }}/approve">
+              {% include "_csrf.html" %}
+              <button class="button" type="submit" data-busy-label="Approving…">{{ kpi_icon('check') }}<span>Approve</span></button>
+            </form>
           </div>
         </div>
-      </form>
-      <div class="actions actions--end">
-        <form class="table-action-form" method="post" action="/apply/{{ item.id }}/skip">
-          {% include "_csrf.html" %}
-          <button class="button button--danger" type="submit" data-busy-label="Melewati…">Lewati</button>
-        </form>
-        <form class="table-action-form" method="post" action="/apply/{{ item.id }}/approve">
-          {% include "_csrf.html" %}
-          <button class="button" type="submit" data-busy-label="Menyetujui…">Setujui draf</button>
-        </form>
-      </div>
-      {% elif item.status == 'approved' %}
-      <form class="form" method="post" action="/apply/{{ item.id }}/revise">
-        {% include "_csrf.html" %}
-        <div class="form-row--inline">
-          <div class="field">
-            <label for="notes-{{ item.id }}">Catatan perubahan</label>
-            <input id="notes-{{ item.id }}" name="notes" type="text" placeholder="Contoh: perbaiki penekanan pengalaman sebelum dikirim">
-          </div>
-          <div class="form-actions">
-            <button class="button button--secondary" type="submit" data-busy-label="Meminta perubahan…">Minta perubahan</button>
+        {% elif item.status == 'approved' %}
+        <div class="apply-controls">
+          <form class="form" method="post" action="/apply/{{ item.id }}/revise">
+            {% include "_csrf.html" %}
+            <div class="form-row--inline">
+              <div class="field">
+                <label for="notes-{{ item.id }}">Revision notes</label>
+                <input id="notes-{{ item.id }}" name="notes" type="text" placeholder="e.g. refine emphasis before sending">
+              </div>
+              <div class="form-actions">
+                <button class="button button--secondary" type="submit" data-busy-label="Requesting…">Request changes</button>
+              </div>
+            </div>
+          </form>
+          <div class="apply-decision-bar">
+            <form class="table-action-form" method="post" action="/apply/{{ item.id }}/skip">
+              {% include "_csrf.html" %}
+              <button class="button button--danger-soft" type="submit" data-busy-label="Skipping…">Skip</button>
+            </form>
+            <form class="table-action-form" method="post" action="/apply/{{ item.id }}/mark-applied">
+              {% include "_csrf.html" %}
+              <button class="button" type="submit" data-busy-label="Saving…">{{ kpi_icon('send') }}<span>Mark sent</span></button>
+            </form>
           </div>
         </div>
-      </form>
-      <div class="actions actions--end">
-        <form class="table-action-form" method="post" action="/apply/{{ item.id }}/skip">
-          {% include "_csrf.html" %}
-          <button class="button button--danger" type="submit" data-busy-label="Melewati…">Lewati</button>
-        </form>
-        <form class="table-action-form" method="post" action="/apply/{{ item.id }}/mark-applied">
-          {% include "_csrf.html" %}
-          <button class="button" type="submit" data-busy-label="Menyimpan…">Tandai terkirim</button>
-        </form>
+        {% elif item.status == 'applied' %}
+        <div class="apply-controls">
+          <p class="apply-status-note">Sent{% if item.applied_at %} ({{ item.applied_at[:10] }}){% endif %}.</p>
+        </div>
+        {% elif item.status == 'skipped' %}
+        <div class="apply-controls">
+          <p class="apply-status-note">Skipped{% if item.skipped_at %} ({{ item.skipped_at[:10] }}){% endif %}.</p>
+          {% if item.url and item.url.startswith(('http://', 'https://')) %}
+          <div class="apply-decision-bar">
+            <form class="table-action-form" method="post" action="/apply">
+              {% include "_csrf.html" %}
+              <input type="hidden" name="url" value="{{ item.url }}">
+              <button class="button button--secondary button--sm" type="submit" data-busy-label="Preparing…">Prepare again</button>
+            </form>
+          </div>
+          {% endif %}
+        </div>
+        {% endif %}
       </div>
-      {% elif item.status == 'applied' %}
-      <p class="card-meta">Terkirim{% if item.applied_at %} ({{ item.applied_at[:10] }}){% endif %}.</p>
-      {% elif item.status == 'skipped' %}
-      <p class="card-meta">Lamaran ini dilewati{% if item.skipped_at %} ({{ item.skipped_at[:10] }}){% endif %}.</p>
-      {% if item.url and item.url.startswith(('http://', 'https://')) %}
-      <div class="actions actions--end">
-        <form class="table-action-form" method="post" action="/apply">
-          {% include "_csrf.html" %}
-          <input type="hidden" name="url" value="{{ item.url }}">
-          <button class="button button--secondary" type="submit" data-busy-label="Menyiapkan lamaran…">Siapkan ulang</button>
-        </form>
-      </div>
-      {% endif %}
-      {% endif %}
     </article>
     {% endfor %}
   </div>
   {% else %}
-  <p class="empty">Belum ada draf lamaran.</p>
+  <p class="empty">No drafts yet.</p>
   {% endif %}
 </section>
 {% endblock %}

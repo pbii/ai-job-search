@@ -233,7 +233,7 @@ class PortalMultiUserIsolationTest(unittest.TestCase):
 
         dash = owner_client.get("/dashboard").text
         self.assertIn("Acme Owner Corp", dash)
-        self.assertIn("Proposal Gmail Sync menunggu: <strong>1</strong>", dash)
+        self.assertIn("Pending Gmail Sync proposals: <strong>1</strong>", dash)
         self.assertEqual(len(owner_client.get("/api/applications").json()["applications"]), 1)
         self.assertEqual(owner_client.get("/api/gmail/proposals").json()["pending_count"], 1)
         self.assertEqual(owner_client.get("/api/notifications").json()["count"], 1)
@@ -363,10 +363,10 @@ class PortalMultiUserIsolationTest(unittest.TestCase):
         siti_dash = siti_client.get("/dashboard").text
         self.assertNotIn("Acme Owner Corp", siti_dash)
         self.assertNotIn("Budi Santoso", siti_dash)
-        self.assertIn("Belum ada draf menunggu persetujuan.", siti_dash)
+        self.assertIn("No drafts awaiting approval.", siti_dash)
         self.assertNotIn("Buka Rank", siti_dash)
         self.assertNotIn("Buka Apply", siti_dash)
-        self.assertNotIn("Proposal Gmail Sync menunggu", siti_dash)
+        self.assertNotIn("Pending Gmail Sync proposals", siti_dash)
 
         self.assertEqual(siti_client.get("/api/applications").json()["applications"], [])
         self.assertEqual(siti_client.get("/api/jobs/scraped").json()["jobs"], [])
@@ -512,7 +512,7 @@ class PortalMultiUserIsolationTest(unittest.TestCase):
 
         # Check /profile HTML transparency page for Siti Dummy.
         prof_html = siti_client.get("/profile").text
-        self.assertIn("Versi v3", prof_html)
+        self.assertIn("Version v3", prof_html)
         self.assertIn("Siti Dummy v3", prof_html)
         self.assertNotIn("Budi Santoso", prof_html)
 

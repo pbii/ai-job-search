@@ -162,7 +162,7 @@ class PortalNotionAdapterTest(unittest.TestCase):
             # Both users initially see disconnected + DUMMY markers on /settings
             settings_a0 = client_a.get("/settings").text
             self.assertIn("belum terhubung", settings_a0)
-            self.assertIn("Hubungkan Notion (Dummy)", settings_a0)
+            self.assertIn("Connect Notion (Dummy)", settings_a0)
             self.assertIn("DUMMY", settings_a0)
 
             # User A connects via /settings/notion/connect
@@ -179,7 +179,7 @@ class PortalNotionAdapterTest(unittest.TestCase):
 
             settings_a1 = client_a.get("/settings").text
             self.assertIn("terhubung (dummy)", settings_a1)
-            self.assertIn("Putuskan Notion", settings_a1)
+            self.assertIn("Disconnect Notion", settings_a1)
             self.assertIn("DUMMY-db-applications", settings_a1)
 
             # API status & database list for User A

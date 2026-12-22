@@ -88,8 +88,8 @@ class PortalAdminSecretsTest(unittest.TestCase):
     def test_owner_sees_admin_page_and_nav_link(self):
         page = self.client.get("/admin")
         self.assertEqual(page.status_code, 200)
-        self.assertIn("Secret global", page.text)
-        self.assertIn("Simpan secret", page.text)
+        self.assertIn("Global secrets", page.text)
+        self.assertIn("Save secrets", page.text)
         dashboard = self.client.get("/dashboard").text
         self.assertIn('href="/admin"', dashboard)
 
@@ -97,7 +97,7 @@ class PortalAdminSecretsTest(unittest.TestCase):
         client, _csrf = self._register_dummy_user()
         page = client.get("/admin")
         self.assertEqual(page.status_code, 404)
-        self.assertNotIn("Secret global", page.text)
+        self.assertNotIn("Global secrets", page.text)
 
     def test_admin_email_allowlist_grants_access(self):
         client, _csrf = self._register_dummy_user()
@@ -108,7 +108,7 @@ class PortalAdminSecretsTest(unittest.TestCase):
         ):
             page = client.get("/admin")
         self.assertEqual(page.status_code, 200)
-        self.assertIn("Secret global", page.text)
+        self.assertIn("Global secrets", page.text)
 
     def test_admin_save_writes_private_file_and_overrides_environment(self):
         with mock.patch.dict(os.environ, {LLM_ENV: "env-key"}, clear=False):

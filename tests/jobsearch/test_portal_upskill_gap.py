@@ -212,7 +212,7 @@ class PortalUpskillGapTest(unittest.TestCase):
         html = client.get("/skill-gaps?gap=pt_nusantara_cloud_senior_backend_engineer").text
         self.assertIn("Kubernetes", html)
         self.assertIn("tidak disebut", html)
-        self.assertIn("Skill yang Sudah Cocok", html)
+        self.assertIn("Matched skills", html)
         self.assertEqual(client.get("/upskill").status_code, 404)
 
     def test_honesty_validator_blocks_guessed_levels_and_hallucinated_matches(self):
@@ -308,7 +308,7 @@ class PortalUpskillGapTest(unittest.TestCase):
         )
         html_b = client_b.get(f"/skill-gaps?gap={gap_key}").text
         self.assertNotIn("PT Nusantara Cloud", html_b)
-        self.assertIn("tidak ditemukan pada akun Anda", html_b)
+        self.assertIn("not found in your account", html_b)
 
 
 if __name__ == "__main__":

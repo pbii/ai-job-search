@@ -328,10 +328,10 @@ class GmailSyncScheduler:
                 "last_run_display": (
                     _format_display_time(snapshot.get("last_run_at"))
                     if snapshot.get("last_run_at")
-                    else "Belum pernah"
+                    else "Never"
                 ),
                 "next_run_display": (
-                    "Nonaktif"
+                    "Off"
                     if not snapshot.get("enabled")
                     else (
                         _format_display_time(snapshot.get("next_run_at"))

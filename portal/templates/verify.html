@@ -1,48 +1,136 @@
 {% extends "base.html" %}
+{% from "_icons.html" import kpi_icon %}
 
 {% block title %}Verify — lamarin.ai{% endblock %}
 {% block page_title %}Verify PDF{% endblock %}
 
 {% block content %}
+{% set sel = selected if selected is defined else none %}
 <section class="section card">
   <div class="card-head">
-    <h2>Pilih atau unggah PDF</h2>
+    <div class="dash-card-title-row">
+      <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('file_pdf') }}</span>
+      <h2>Verify PDF</h2>
+    </div>
   </div>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/verify" enctype="multipart/form-data">
     {% include "_csrf.html" %}
     <div class="field-grid">
       <div class="field">
-        <label for="upload">Unggah PDF</label>
-        <input id="upload" name="upload" type="file" accept="application/pdf,.pdf" aria-describedby="upload-help">
-        <p class="field-help" id="upload-help">Maksimal 10 MB, hanya file .pdf.</p>
+        <label for="upload">Upload PDF</label>
+        <label class="file-dropzone" for="upload">
+          <span class="file-dropzone-left">
+            <span class="file-dropzone-btn">Choose file</span>
+            <span class="file-dropzone-name" id="verify-file-name">No file selected</span>
+          </span>
+          <span class="file-dropzone-icon" aria-hidden="true">{{ kpi_icon('upload') }}</span>
+        </label>
+        <input class="sr-only" id="upload" name="upload" type="file" accept="application/pdf,.pdf" aria-describedby="upload-help">
+        <p class="field-help" id="upload-help">Max 10 MB, .pdf only.</p>
       </div>
       <div class="field">
-        <label for="existing">Pilih PDF yang sudah ada</label>
+        <label for="existing">Select PDF</label>
         <select id="existing" name="existing">
-          <option value="">-- Pilih PDF --</option>
+          <option value="">-- Select PDF --</option>
           {% for option in options %}
-          <option value="{{ option.path }}">{{ option.path.split('/')|last }}</option>
+          <option value="{{ option.path }}"{% if sel and sel.path == option.path %} selected{% endif %}>{{ option.name }}</option>
           {% endfor %}
         </select>
       </div>
     </div>
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Memeriksa PDF…">Periksa PDF</button>
+      <button class="button" type="submit" data-busy-label="Verifying…">{{ kpi_icon('fact_check') }}<span>Verify PDF</span></button>
     </div>
   </form>
 </section>
 
-{% if result %}
-<section class="section card card--result">
-  <div class="card-head">
-    <h2>Hasil verifikasi</h2>
-  </div>
-  {% if result.returncode == 0 %}
-  <p class="alert alert--success" role="status">PDF lolos pemeriksaan dan siap digunakan.</p>
-  {% else %}
-  <p class="alert alert--error" role="alert">PDF belum lolos pemeriksaan. Periksa kembali tata letak dokumen Anda lalu unggah ulang.</p>
-  {% endif %}
+<section class="section dash-split">
+  <article class="card card--result dash-card" id="verify-result">
+    <div class="card-head">
+      <div class="dash-card-title-row">
+        <h2>Result</h2>
+      </div>
+      {% if result %}
+        {% if result.returncode == 0 %}
+        <span class="status-pill status-pill--success"><span class="scrape-status-dot" aria-hidden="true"></span>Passed</span>
+        {% else %}
+        <span class="status-pill status-pill--danger"><span class="scrape-status-dot" aria-hidden="true"></span>Needs fixes</span>
+        {% endif %}
+      {% endif %}
+    </div>
+
+    {% if result %}
+      {% if result.returncode == 0 %}
+      <div class="verify-verdict verify-verdict--pass" role="status">
+        <span class="verify-verdict-icon">{{ kpi_icon('check_circle') }}</span>
+        <div class="verify-verdict-copy">
+          <strong>PDF passed verification and is ready to use.</strong>
+          {% if sel %}
+          <span class="verify-verdict-meta">{{ sel.name }}{% if sel.size_label %} · {{ sel.size_label }}{% endif %}{% if sel.pages %} · {{ sel.pages }} pages{% endif %}</span>
+          {% endif %}
+        </div>
+      </div>
+      {% else %}
+      <div class="verify-verdict verify-verdict--fail" role="alert">
+        <span class="verify-verdict-icon">{{ kpi_icon('alert_circle') }}</span>
+        <div class="verify-verdict-copy">
+          <strong>PDF failed verification. Review the document layout and upload it again.</strong>
+          {% if sel %}
+          <span class="verify-verdict-meta">{{ sel.name }}{% if sel.size_label %} · {{ sel.size_label }}{% endif %}{% if sel.pages %} · {{ sel.pages }} pages{% endif %}</span>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+
+      {% set diag_text = ((result.stdout or '') ~ ('\n' ~ result.stderr if result.stderr else ''))|trim %}
+      {% if diag_text %}
+      <details class="rank-row-details salary-raw-details"{% if result.returncode != 0 %} open{% endif %}>
+        <summary>Technical details</summary>
+        <pre class="code-block code-block--dark salary-stdout">{{ diag_text }}</pre>
+      </details>
+      {% endif %}
+    {% else %}
+    <p class="empty">Select or upload a PDF.</p>
+    {% endif %}
+  </article>
+
+  <article class="dash-card" id="verify-library">
+    <div class="card-head">
+      <h2>Saved PDFs</h2>
+      {% if options %}
+      <span class="funnel-tag">{{ options|length }} files</span>
+      {% endif %}
+    </div>
+
+    {% if options %}
+    <ul class="salary-peer-list">
+      {% for option in options %}
+      <li class="salary-peer-item">
+        <button
+          class="salary-peer-btn verify-lib-btn{% if sel and sel.path == option.path %} is-active{% endif %}"
+          type="button"
+          data-verify-select="{{ option.path }}"
+        >
+          <span class="salary-peer-left">
+            <span class="verify-lib-icon{% if option.folder != 'CV' %} verify-lib-icon--muted{% endif %}" aria-hidden="true">{{ kpi_icon('file_pdf') }}</span>
+            <span class="salary-peer-copy">
+              <span class="verify-lib-name">{{ option.name }}</span>
+              <span class="salary-peer-city">{{ option.size_label or '-' }}{% if option.pages %} · {{ option.pages }} pages{% endif %}</span>
+            </span>
+          </span>
+          <span class="verify-lib-folder">{{ option.folder }}</span>
+        </button>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">No saved PDFs yet.</p>
+    {% endif %}
+  </article>
 </section>
-{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='verify.js') }}" defer></script>
 {% endblock %}

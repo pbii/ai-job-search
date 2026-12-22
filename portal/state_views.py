@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from jobsearch import tracker, workflow_state
+from jobsearch import history, tracker, workflow_state
 from jobsearch.errors import JobSearchError
 
 from . import approvals, billing, gmail_proposals, saas_db
@@ -70,12 +70,237 @@ def _parse_iso_date(value: Any) -> date | None:
     if not isinstance(value, str):
         return None
     text = value.strip()
+    if len(text) >= 10 and _ISO_DATE_RE.fullmatch(text[:10]):
+        text = text[:10]
     if not _ISO_DATE_RE.fullmatch(text):
         return None
     try:
         return date.fromisoformat(text)
     except ValueError:
         return None
+
+
+def _company_initials(company: object) -> str:
+    text = re.sub(r"[^A-Za-z0-9\s]", " ", str(company or "")).strip()
+    parts = [part for part in text.split() if part]
+    if not parts:
+        return "?"
+    if len(parts) == 1:
+        return parts[0][:2].upper()
+    return (parts[0][0] + parts[1][0]).upper()
+
+
+def _fit_tone(rating: Any) -> str:
+    if rating is None:
+        return "neutral"
+    text = str(rating).strip().rstrip("%")
+    match = re.search(r"\d+(?:\.\d+)?", text)
+    if not match:
+        return "neutral"
+    try:
+        value = float(match.group(0))
+    except ValueError:
+        return "neutral"
+    if value > 10:
+        if value >= 85:
+            return "success"
+        if value >= 70:
+            return "warning"
+        return "neutral"
+    if value >= 4:
+        return "success"
+    if value >= 3:
+        return "warning"
+    return "neutral"
+
+
+def _status_tone(status: str) -> str:
+    slug = str(status or "").strip().casefold()
+    if slug in {"offer", "hired", "approved"}:
+        return "success"
+    if slug == "interview":
+        return "info"
+    if slug in {"drafted", "applied"}:
+        return "warning"
+    if slug == "rejected":
+        return "danger"
+    return "neutral"
+
+
+def _seen_entry_date(entry: dict) -> date | None:
+    for key in ("date_found", "first_seen", "scored_at", "updated_at", "created_at", "date"):
+        parsed = _parse_iso_date(entry.get(key))
+        if parsed is not None:
+            return parsed
+    return None
+
+
+def _approval_item_date(item: dict) -> date | None:
+    for key in ("updated_at", "created_at"):
+        parsed = _parse_iso_date(item.get(key))
+        if parsed is not None:
+            return parsed
+    return None
+
+
+def _compute_funnel(
+    seen: dict,
+    rows: list[dict],
+    *,
+    cutoff: date | None = None,
+) -> dict[str, int]:
+    scraped = 0
+    ranked = 0
+    for entry in seen.values():
+        if not isinstance(entry, dict):
+            continue
+        if cutoff is not None:
+            dt = _seen_entry_date(entry)
+            if dt is not None and dt < cutoff:
+                continue
+        scraped += 1
+        if entry.get("status") == "ranked":
+            ranked += 1
+
+    sent_statuses = {"applied", "interview", "offer", "hired", "rejected", "no_response"}
+    interview_statuses = {"interview", "offer", "hired"}
+    applied = 0
+    interviews = 0
+    for row in rows:
+        if cutoff is not None:
+            dt = _parse_iso_date(row.get("date"))
+            if dt is not None and dt < cutoff:
+                continue
+        st = _tracker_status(row)
+        if st in sent_statuses:
+            applied += 1
+        if st in interview_statuses:
+            interviews += 1
+
+    def _pct(num: int, denom: int) -> int:
+        if denom <= 0 or num <= 0:
+            return 0
+        return min(100, max(1, round((num / denom) * 100)))
+
+    return {
+        "scraped": scraped,
+        "scraped_pct": 100 if scraped > 0 else 0,
+        "ranked": ranked,
+        "ranked_pct": _pct(ranked, scraped),
+        "applied": applied,
+        "applied_pct": _pct(applied, scraped if scraped >= applied else applied),
+        "interviews": interviews,
+        "interviews_pct": _pct(interviews, applied if applied >= interviews else interviews),
+    }
+
+
+def _compute_period_kpis(
+    seen: dict,
+    rows: list[dict],
+    approval_items: list[dict],
+    *,
+    cutoff: date | None = None,
+) -> dict[str, int]:
+    new_jobs = 0
+    ranked = 0
+    shortlisted = 0
+    for entry in seen.values():
+        if not isinstance(entry, dict):
+            continue
+        if cutoff is not None:
+            dt = _seen_entry_date(entry)
+            if dt is not None and dt < cutoff:
+                continue
+        status = entry.get("status")
+        if status == "new":
+            new_jobs += 1
+        elif status == "ranked":
+            ranked += 1
+            if entry.get("score_shortlisted") is True:
+                shortlisted += 1
+
+    drafted = 0
+    approved = 0
+    for item in approval_items:
+        if cutoff is not None:
+            dt = _approval_item_date(item)
+            if dt is not None and dt < cutoff:
+                continue
+        status = item.get("status")
+        if status == "drafted":
+            drafted += 1
+        elif status == "approved":
+            approved += 1
+
+    applied = 0
+    interview = 0
+    offer = 0
+    hired = 0
+    rejected = 0
+    no_response = 0
+    for row in rows:
+        if cutoff is not None:
+            dt = _parse_iso_date(row.get("date"))
+            if dt is not None and dt < cutoff:
+                continue
+        st = _tracker_status(row)
+        if st == "applied":
+            applied += 1
+        elif st == "interview":
+            interview += 1
+        elif st == "offer":
+            offer += 1
+        elif st == "hired":
+            hired += 1
+        elif st == "rejected":
+            rejected += 1
+        elif st == "no_response":
+            no_response += 1
+
+    sent_total = applied + interview + offer + hired + rejected + no_response
+    responded = interview + offer + hired
+    response_rate = round((responded / sent_total) * 100) if sent_total > 0 else 0
+
+    return {
+        "new_jobs": new_jobs,
+        "ranked": ranked,
+        "shortlisted": shortlisted,
+        "pending_review": drafted,
+        "approved": approved,
+        "active_applications": applied + interview,
+        "applied": applied,
+        "interview": interview,
+        "positive_outcomes": offer + hired,
+        "response_rate": response_rate,
+        "sent_total": sent_total,
+    }
+
+
+def _connected_portals(store_root: Path, user_id: str) -> list[dict[str, Any]]:
+    short_labels = {
+        "serp_dork": "SERP Dork",
+        "linkedin_public": "LinkedIn",
+        "remotive": "Remotive",
+    }
+    try:
+        from .adapters import registry as adapter_registry
+
+        catalog = adapter_registry.adapter_catalog(store_root, user_id)
+    except Exception:  # noqa: BLE001
+        return []
+    portals: list[dict[str, Any]] = []
+    for meta in catalog:
+        name = str(meta.get("name") or "")
+        label = short_labels.get(name) or str(meta.get("display_name") or name)
+        portals.append(
+            {
+                "name": name,
+                "label": label,
+                "allowed": bool(meta.get("allowed_for_plan", True)),
+                "enabled": bool(meta.get("enabled", True)),
+            }
+        )
+    return portals
 
 
 def _format_activity_time(raw: str | None) -> str:
@@ -96,13 +321,13 @@ def _default_scrape_status() -> dict[str, Any]:
         "enabled": True,
         "interval_hours": 3,
         "badge_status": "active",
-        "badge_label": "aktif",
+        "badge_label": "active",
         "last_status": "idle",
-        "last_status_label": "belum pernah",
-        "last_run_display": "Belum pernah",
+        "last_status_label": "never",
+        "last_run_display": "Never",
         "next_run_display": "-",
-        "next_run_relative": "dalam ~3 jam",
-        "last_result_display": "Belum ada hasil",
+        "next_run_relative": "in ~3 hours",
+        "last_result_display": "No results yet",
         "last_new_count": None,
         "last_run_at": None,
     }
@@ -146,16 +371,16 @@ def _attention_items(
         remaining = FRESH_WINDOW_DAYS - age_days
         if remaining > 0:
             badge_status = "medium"
-            badge_label = f"sisa {remaining} hari"
-            detail = f"Mendekati batas fresh 14 hari (diposting {posted_raw})"
+            badge_label = f"{remaining}d left"
+            detail = f"Approaching 14-day freshness limit (posted {posted_raw})"
         elif remaining == 0:
             badge_status = "medium"
-            badge_label = "hari terakhir"
-            detail = f"Tepat 14 hari sejak diposting ({posted_raw})"
+            badge_label = "last day"
+            detail = f"14 days since posted ({posted_raw})"
         else:
             badge_status = "expired"
-            badge_label = f"lewat {-remaining} hari"
-            detail = f"Melewati batas fresh 14 hari (diposting {posted_raw})"
+            badge_label = f"{-remaining}d overdue"
+            detail = f"Past 14-day freshness limit (posted {posted_raw})"
 
         items.append(
             (
@@ -167,7 +392,7 @@ def _attention_items(
                     "badge_status": badge_status,
                     "badge_label": badge_label,
                     "href": "/rank" if status == "ranked" else "/scrape",
-                    "action_label": "Lihat di Rank" if status == "ranked" else "Lihat di Scrape",
+                    "action_label": "View in Rank" if status == "ranked" else "View in Scrape",
                 },
             )
         )
@@ -188,11 +413,11 @@ def _attention_items(
                 {
                     "kind": "stale_draft",
                     "title": f"{draft.get('role') or '-'} — {draft.get('company') or '-'}",
-                    "detail": f"Draf menunggu review selama {wait_days} hari",
+                    "detail": f"Draft waiting for review ({wait_days} days)",
                     "badge_status": "drafted",
-                    "badge_label": f"tunggu {wait_days}h",
+                    "badge_label": f"waiting {wait_days}d",
                     "href": f"/apply#review-{draft['id']}",
-                    "action_label": "Review draf",
+                    "action_label": "Review draft",
                 },
             )
         )
@@ -214,10 +439,10 @@ def _recent_activity(
     last_status = scrape_status.get("last_status")
     if isinstance(last_run_at, str) and last_run_at.strip() and last_status != "idle":
         title_map = {
-            "done": "Scrape selesai",
-            "error": "Scrape gagal",
-            "rate_limited": "Scrape rate-limit",
-            "running": "Scrape berjalan",
+            "done": "Scrape finished",
+            "error": "Scrape failed",
+            "rate_limited": "Scrape rate-limited",
+            "running": "Scrape running",
         }
         events.append(
             (
@@ -247,10 +472,10 @@ def _recent_activity(
         if not stamp:
             continue
         label_map = {
-            "drafted": "Draf dibuat",
-            "approved": "Draf disetujui",
-            "applied": "Lamaran dikirim manual",
-            "skipped": "Lamaran dilewati",
+            "drafted": "Draft created",
+            "approved": "Draft approved",
+            "applied": "Marked sent",
+            "skipped": "Application skipped",
         }
         events.append(
             (
@@ -379,6 +604,21 @@ def dashboard(
     }
 
     by_url, by_pair = _approval_index(root)
+    seen_by_url: dict[str, dict] = {}
+    seen_by_pair: dict[tuple[str, str], dict] = {}
+    new_today = 0
+    for entry in seen.values():
+        if not isinstance(entry, dict):
+            continue
+        url_key = str(entry.get("url") or "").strip().rstrip("/")
+        if url_key and url_key not in seen_by_url:
+            seen_by_url[url_key] = entry
+        pair_key = _norm_pair(entry.get("company"), entry.get("title"))
+        if pair_key != ("", "") and pair_key not in seen_by_pair:
+            seen_by_pair[pair_key] = entry
+        if entry.get("status") == "new" and _seen_entry_date(entry) == current_day:
+            new_today += 1
+
     latest_raw = sorted(
         rows,
         key=lambda row: (str(row.get("date") or ""), str(row.get("company") or "")),
@@ -387,31 +627,80 @@ def dashboard(
     latest = []
     for row in latest_raw:
         item = dict(row)
-        matched = by_pair.get(_norm_pair(item.get("company"), item.get("role")))
+        pair_key = _norm_pair(item.get("company"), item.get("role"))
+        matched = by_pair.get(pair_key)
+        seen_match = seen_by_pair.get(pair_key)
         if matched is not None:
             raw_status = str(item.get("status") or "").strip().casefold()
             if (raw_status == "drafted" and matched["status"] == "approved") or (
                 raw_status in {"drafted", "withdrawn"} and matched["status"] == "skipped"
             ):
                 item["status"] = matched["status"]
+        item["status_tone"] = _status_tone(str(item.get("status") or ""))
+        item["portal"] = str((seen_match or {}).get("portal") or "")
+        item["fit_rating"] = (
+            matched.get("fit_rating") if matched is not None else None
+        ) or (seen_match or {}).get("rank_score")
+        item["fit_tone"] = _fit_tone(item["fit_rating"])
         latest.append(item)
 
     scrape_status = scheduler_status or _default_scrape_status()
-    approval_queue = [
-        {
-            "id": item["id"],
-            "company": item["company"],
-            "role": item["role"],
-            "fit_rating": item.get("fit_rating"),
-            "date_display": str(
-                item.get("updated_at") or item.get("created_at") or ""
-            )[:10]
-            or "-",
-            "href": f"/apply#review-{item['id']}",
-        }
-        for item in approval_items
-        if item.get("status") == "drafted"
-    ]
+    approval_queue = []
+    for item in approval_items:
+        if item.get("status") != "drafted":
+            continue
+        url_key = str(item.get("url") or "").strip().rstrip("/")
+        pair_key = _norm_pair(item.get("company"), item.get("role"))
+        seen_match = (seen_by_url.get(url_key) if url_key else None) or seen_by_pair.get(pair_key)
+        fit_val = item.get("fit_rating")
+        approval_queue.append(
+            {
+                "id": item["id"],
+                "company": item["company"],
+                "role": item["role"],
+                "initials": _company_initials(item.get("company")),
+                "fit_rating": fit_val,
+                "fit_tone": _fit_tone(fit_val),
+                "portal": str((seen_match or {}).get("portal") or ""),
+                "location": str((seen_match or {}).get("location") or ""),
+                "date_display": str(
+                    item.get("updated_at") or item.get("created_at") or ""
+                )[:10]
+                or "-",
+                "href": f"/apply#review-{item['id']}",
+            }
+        )
+
+    sent_total = (
+        counts["applied"]
+        + counts["interview"]
+        + counts["offer"]
+        + counts["hired"]
+        + counts["rejected"]
+        + counts["no_response"]
+    )
+    responded_total = counts["interview"] + counts["offer"] + counts["hired"]
+    response_rate = round((responded_total / sent_total) * 100) if sent_total > 0 else None
+
+    top_offer_company = ""
+    for row in sorted(rows, key=lambda r: str(r.get("date") or ""), reverse=True):
+        if _tracker_status(row) in {"offer", "hired"} and row.get("company"):
+            top_offer_company = str(row["company"])
+            break
+
+    cutoff_7d = current_day - timedelta(days=6)
+    cutoff_30d = current_day - timedelta(days=29)
+    funnel = {
+        "all": _compute_funnel(seen, rows, cutoff=None),
+        "30d": _compute_funnel(seen, rows, cutoff=cutoff_30d),
+        "7d": _compute_funnel(seen, rows, cutoff=cutoff_7d),
+    }
+    period_kpis = {
+        "all": _compute_period_kpis(seen, rows, approval_items, cutoff=None),
+        "30d": _compute_period_kpis(seen, rows, approval_items, cutoff=cutoff_30d),
+        "7d": _compute_period_kpis(seen, rows, approval_items, cutoff=cutoff_7d),
+    }
+    connected_portals = _connected_portals(store_root, user_id)
     attention_items = _attention_items(
         seen,
         approval_items,
@@ -427,12 +716,12 @@ def dashboard(
             0,
             {
                 "kind": "gmail_proposals",
-                "title": "Proposal Gmail Sync menunggu review",
-                "detail": f"{gmail_pending} pembaruan status dari Gmail belum disetujui",
+                "title": "Gmail Sync proposals pending review",
+                "detail": f"{gmail_pending} status updates from Gmail need approval",
                 "badge_status": "drafted",
-                "badge_label": "perlu tinjau",
+                "badge_label": "needs review",
                 "href": "/integrations#gmail-proposals",
-                "action_label": "Tinjau proposal",
+                "action_label": "Review proposals",
             },
         )
     recent_activity = _recent_activity(scrape_status, approval_items, rows)
@@ -445,38 +734,38 @@ def dashboard(
                 0,
                 {
                     "kind": "quota_exhausted",
-                    "title": "Kuota lamaran bulanan habis",
+                    "title": "Monthly application quota reached",
                     "detail": billing_summary["quota"]["quota_banner"],
                     "badge_status": "rejected",
-                    "badge_label": "kuota penuh",
+                    "badge_label": "quota full",
                     "href": "/billing",
-                    "action_label": "Kelola kuota",
+                    "action_label": "Manage quota",
                 },
             )
 
     if len(approval_queue) > 0:
         next_action = {
-            "label": "Tinjau antrean persetujuan",
+            "label": "Review approval queue",
             "href": "/apply?status=drafted",
-            "badge": f"{len(approval_queue)} menunggu",
+            "badge": f"{len(approval_queue)} pending",
         }
     elif not scrape_status.get("last_run_at") and len(seen) == 0:
         next_action = {
-            "label": "Cari lowongan",
+            "label": "Find jobs",
             "href": "/scrape",
-            "badge": "Belum scrape",
+            "badge": "Not scraped yet",
         }
     elif counts["new"] > 0 and counts["ranked"] == 0:
         next_action = {
-            "label": "Nilai lowongan",
+            "label": "Rank jobs",
             "href": "/rank",
-            "badge": f"{counts['new']} baru",
+            "badge": f"{counts['new']} new",
         }
     else:
         next_action = {
-            "label": "Siapkan lamaran",
+            "label": "Prepare application",
             "href": "/apply",
-            "badge": "Siap dilamar",
+            "badge": "Ready",
         }
 
     return {
@@ -491,15 +780,105 @@ def dashboard(
         "gmail_conflicts_count": gmail_conflicts,
         "billing": billing_summary,
         "next_action": next_action,
+        "funnel": funnel,
+        "period_kpis": period_kpis,
+        "new_today": new_today,
+        "response_rate": response_rate,
+        "top_offer_company": top_offer_company,
+        "connected_portals": connected_portals,
     }
 
 
-def scrape_rows(root: Path) -> list[dict]:
+def scrape_rows(
+    root: Path,
+    *,
+    owner_root: Path | None = None,
+    user_id: str | None = None,
+) -> list[dict]:
     seen = load_seen(root)
+    by_url_app, by_pair_app = _approval_index(root)
+    tracked_pairs, tracked_urls = history.tracked_identities(root)
+    act_by_key: dict[str, dict] = {}
+    act_by_url: dict[str, dict] = {}
+    if owner_root is not None and user_id:
+        try:
+            if saas_db.get_user(owner_root, user_id) is not None:
+                act_by_key, act_by_url = saas_db.latest_activities_by_job_key(
+                    owner_root, user_id
+                )
+        except Exception:  # noqa: BLE001
+            act_by_key, act_by_url = {}, {}
+
     rows = []
     for key, entry in seen.items():
         if not isinstance(entry, dict):
             continue
+        url = str(entry.get("url") or "").strip()
+        norm_url = url.rstrip("/")
+        title = entry.get("title") or "-"
+        company = entry.get("company") or "-"
+        raw_status = str(entry.get("status") or "-")
+        matched_app = by_url_app.get(norm_url) if norm_url else None
+        if matched_app is None:
+            matched_app = by_pair_app.get(_norm_pair(company, title))
+        act = act_by_key.get(key) or (act_by_url.get(norm_url) if norm_url else None)
+        shortlisted = entry.get("score_shortlisted") is True
+
+        if act and act.get("status") in ("queued", "running"):
+            display_status = f"{act['status']} ({act['name']})"
+            status_reason = act.get("last_message") or ""
+        elif matched_app and matched_app.get("status") in ("drafted", "approved", "applied"):
+            display_status = str(matched_app["status"])
+            score = entry.get("rank_score")
+            status_reason = f"Score {score}" if score is not None else ""
+        elif (
+            act
+            and act.get("status") == "failed"
+            and act.get("name") in ("process_job", "apply", "rank")
+        ):
+            res_obj = act.get("result") if isinstance(act.get("result"), dict) else {}
+            failed_stage = str(res_obj.get("failed_stage") or res_obj.get("stage") or act.get("name"))
+            display_status = f"failed ({failed_stage})"
+            status_reason = str(act.get("last_message") or entry.get("last_fetch_error") or "")
+        elif raw_status == "ranked" and shortlisted:
+            display_status = "shortlisted"
+            score = entry.get("rank_score")
+            verdict = entry.get("rank_verdict") or "-"
+            status_reason = f"Score {score} · {verdict}" if score is not None else verdict
+        elif raw_status == "ranked":
+            display_status = "ranked"
+            res_obj = act.get("result") if (act and isinstance(act.get("result"), dict)) else {}
+            if res_obj.get("outcome") == "not_shortlisted":
+                status_reason = str(res_obj.get("reason") or act.get("last_message") or "")
+            else:
+                score = entry.get("rank_score")
+                status_reason = (
+                    f"Score {score} · not shortlisted"
+                    if score is not None
+                    else "Not shortlisted"
+                )
+        else:
+            display_status = raw_status
+            status_reason = str(
+                entry.get("last_fetch_error") or entry.get("manual_reason") or ""
+            )
+
+        in_progress = bool(act and act.get("status") in ("queued", "running"))
+        already_drafted = bool(
+            matched_app and matched_app.get("status") in ("drafted", "approved", "applied")
+        )
+        can_process = raw_status in ("new", "ranked", "unreachable") and not already_drafted and not in_progress
+        tracker_protected = history.is_entry_tracked(entry, tracked_pairs, tracked_urls)
+        delete_confirm = (
+            f"Delete history for '{title}' ({company})? "
+            "This cannot be undone."
+        )
+        if tracker_protected:
+            delete_confirm += (
+                " This job is linked to a tracker entry or draft; "
+                "those records are kept."
+            )
+
         rows.append(
             {
                 "key": key,
@@ -507,20 +886,71 @@ def scrape_rows(root: Path) -> list[dict]:
                 "source": entry.get("source") or "-",
                 "sources": entry.get("sources") or ([entry["portal"]] if entry.get("portal") else []),
                 "also_found_on": entry.get("also_found_on") or [],
-                "title": entry.get("title") or "-",
-                "company": entry.get("company") or "-",
+                "title": title,
+                "company": company,
                 "posted_date": entry.get("posted_date") or "-",
                 "fit": entry.get("fit") or "-",
-                "status": entry.get("status") or "-",
+                "status": display_status,
+                "raw_status": raw_status,
+                "status_reason": status_reason,
                 "manual_reason": entry.get("manual_reason") or "",
                 "raw_capture_path": entry.get("raw_capture_path") or "",
-                "url": entry.get("url") or "",
+                "url": url,
+                "shortlisted": shortlisted,
+                "rank_score": entry.get("rank_score"),
+                "activity_id": act["id"] if act else None,
+                "activity_status": act["status"] if act else None,
+                "app_id": matched_app["id"] if matched_app else None,
+                "app_status": matched_app["status"] if matched_app else None,
+                "can_process": can_process,
+                "tracker_protected": tracker_protected,
+                "delete_confirm": delete_confirm,
             }
         )
     rows.sort(
-        key=lambda row: (str(row.get("status")), str(row.get("title")).casefold())
+        key=lambda row: (str(row.get("raw_status")), str(row.get("title")).casefold())
     )
     return rows
+
+
+def rank_summary(root: Path) -> dict[str, Any]:
+    seen = load_seen(root)
+    total = 0
+    shortlisted = 0
+    high_fit = 0
+    scores: list[float] = []
+    for entry in seen.values():
+        if not isinstance(entry, dict) or entry.get("status") != "ranked":
+            continue
+        total += 1
+        if entry.get("score_shortlisted") is True:
+            shortlisted += 1
+        raw_score = entry.get("rank_score")
+        if isinstance(raw_score, (int, float)):
+            scores.append(float(raw_score))
+            if raw_score >= 80:
+                high_fit += 1
+    avg_score = round(sum(scores) / len(scores)) if scores else None
+    if avg_score is None:
+        avg_tone = "neutral"
+        avg_label = ""
+    elif avg_score >= 80:
+        avg_tone = "success"
+        avg_label = "Strong fit"
+    elif avg_score >= 60:
+        avg_tone = "warning"
+        avg_label = "Moderate fit"
+    else:
+        avg_tone = "neutral"
+        avg_label = "Low fit"
+    return {
+        "total": total,
+        "shortlisted": shortlisted,
+        "high_fit": high_fit,
+        "avg_score": avg_score,
+        "avg_tone": avg_tone,
+        "avg_label": avg_label,
+    }
 
 
 def rank_rows(root: Path, shortlisted_only: bool = False) -> list[dict]:
@@ -536,18 +966,37 @@ def rank_rows(root: Path, shortlisted_only: bool = False) -> list[dict]:
         url = str(entry.get("url") or "").strip()
         title = entry.get("title") or "-"
         company = entry.get("company") or "-"
+        raw_score = entry.get("rank_score")
+        veto_reasons = entry.get("score_veto_reasons") or []
         matched = by_url.get(url.rstrip("/")) if url else None
         if matched is None:
             matched = by_pair.get(_norm_pair(company, title))
+        if isinstance(raw_score, (int, float)):
+            score_pct = max(0, min(100, round(float(raw_score))))
+        else:
+            score_pct = 0
+        if veto_reasons:
+            score_tone = "danger"
+        elif isinstance(raw_score, (int, float)) and raw_score >= 80:
+            score_tone = "success"
+        elif isinstance(raw_score, (int, float)) and raw_score >= 60:
+            score_tone = "warning"
+        else:
+            score_tone = "neutral"
         rows.append(
             {
                 "key": key,
                 "title": title,
                 "company": company,
-                "score": entry.get("rank_score"),
+                "initials": _company_initials(company),
+                "portal": str(entry.get("portal") or ""),
+                "location": str(entry.get("location") or ""),
+                "score": raw_score,
+                "score_pct": score_pct,
+                "score_tone": score_tone,
                 "verdict": entry.get("rank_verdict") or "-",
                 "reasons": entry.get("score_reasons") or {},
-                "veto_reasons": entry.get("score_veto_reasons") or [],
+                "veto_reasons": veto_reasons,
                 "shortlisted": shortlisted,
                 "url": url,
                 "app_id": matched["id"] if matched else None,
@@ -572,20 +1021,20 @@ def _preview_text(path: Path | None) -> tuple[str, str]:
             text = "\n".join((page.extract_text() or "") for page in reader.pages).strip()
             if text:
                 if len(text) > PREVIEW_MAX_CHARS:
-                    text = text[:PREVIEW_MAX_CHARS] + "\n… [dipotong]"
+                    text = text[:PREVIEW_MAX_CHARS] + "\n… [truncated]"
                 return text, ""
         except Exception:  # noqa: BLE001 - graceful fallback when pypdf unavailable/unreadable
             pass
-        return "", "Pratinjau teks PDF tidak tersedia; gunakan tombol unduh atau Verify."
+        return "", "PDF text preview unavailable; use Download or Verify."
     try:
         data = path.read_bytes()
     except OSError:
-        return "", "File tidak dapat dibaca."
+        return "", "File could not be read."
     if b"\x00" in data[:4096]:
-        return "", "Pratinjau tidak tersedia untuk file biner."
+        return "", "Preview unavailable for binary files."
     text = data.decode("utf-8", errors="replace").strip()
     if len(text) > PREVIEW_MAX_CHARS:
-        text = text[:PREVIEW_MAX_CHARS] + "\n… [dipotong]"
+        text = text[:PREVIEW_MAX_CHARS] + "\n… [truncated]"
     return text, ""
 
 
@@ -659,17 +1108,47 @@ def outcome_history(root: Path, limit: int = 8) -> list[dict]:
     return rows[: max(0, limit)]
 
 
+def _format_file_size(size_bytes: int) -> str:
+    if size_bytes < 1024:
+        return f"{size_bytes} B"
+    kb = size_bytes / 1024
+    if kb < 1024:
+        return f"{round(kb)} KB"
+    return f"{kb / 1024:.1f} MB"
+
+
+def _pdf_page_count(path: Path) -> int | None:
+    try:
+        import pypdf  # type: ignore
+
+        reader = pypdf.PdfReader(str(path))
+        return len(reader.pages)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def pdf_options(root: Path) -> list[dict]:
     options = []
     for directory in ("cv", "cover_letters"):
         base = root / directory
         if not base.is_dir():
             continue
+        folder_label = "CV" if directory == "cv" else "Cover letter"
         for path in sorted(base.glob("*.pdf")):
+            try:
+                size_bytes = path.stat().st_size
+                size_label = _format_file_size(size_bytes)
+            except OSError:
+                size_bytes = 0
+                size_label = ""
             options.append(
                 {
                     "path": path.relative_to(root).as_posix(),
                     "name": path.name,
+                    "folder": folder_label,
+                    "size_bytes": size_bytes,
+                    "size_label": size_label,
+                    "pages": _pdf_page_count(path),
                 }
             )
     return options
@@ -703,7 +1182,10 @@ def _frontmatter_value(text: str, key: str) -> str:
         return ""
     for line in text.split("---", 2)[1].splitlines():
         if line.strip().startswith(f"{key}:"):
-            return line.split(":", 1)[1].strip()
+            val = line.split(":", 1)[1].strip()
+            if val in {">", ">-", "|", "|-"}:
+                return ""
+            return val
     return ""
 
 
@@ -736,6 +1218,113 @@ def template_manifests(root: Path) -> list[dict]:
             }
         )
     return rows
+
+
+def salary_overview(root: Path, *, company: str = "", city: str = "") -> dict[str, Any]:
+    """Read real metadata and companies from salary_data.json without fabricating benchmarks."""
+    import json
+
+    path = root / "salary_data.json"
+    if not path.is_file():
+        return {
+            "has_dataset": False,
+            "baseline": None,
+            "index_label": "Index",
+            "total_companies": 0,
+            "peers": [],
+            "matched": None,
+        }
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {
+            "has_dataset": False,
+            "baseline": None,
+            "index_label": "Index",
+            "total_companies": 0,
+            "peers": [],
+            "matched": None,
+        }
+    if not isinstance(raw, dict):
+        return {
+            "has_dataset": False,
+            "baseline": None,
+            "index_label": "Index",
+            "total_companies": 0,
+            "peers": [],
+            "matched": None,
+        }
+    meta = raw.get("metadata") if isinstance(raw.get("metadata"), dict) else {}
+    baseline = meta.get("index_baseline")
+    index_label = str(meta.get("index_label") or "Index").strip() or "Index"
+    companies = raw.get("companies") if isinstance(raw.get("companies"), list) else []
+
+    peers: list[dict[str, Any]] = []
+    matched: dict[str, Any] | None = None
+    target_c = company.strip().casefold()
+    target_city = city.strip().casefold()
+
+    for entry in companies:
+        if not isinstance(entry, dict):
+            continue
+        c_name = str(entry.get("company") or "").strip()
+        if not c_name:
+            continue
+        c_city = str(entry.get("city") or "").strip()
+        cats = entry.get("categories") if isinstance(entry.get("categories"), dict) else {}
+        primary_cat = cats.get("all_employees") if isinstance(cats.get("all_employees"), dict) else None
+        if primary_cat is None and cats:
+            first_val = next(iter(cats.values()), None)
+            if isinstance(first_val, dict):
+                primary_cat = first_val
+        idx_val = primary_cat.get("index") if primary_cat else None
+        cnt_val = primary_cat.get("count") if primary_cat else None
+        cat_rows: list[dict[str, Any]] = []
+        for cat_key, cat_data in cats.items():
+            if not isinstance(cat_data, dict):
+                continue
+            c_idx = cat_data.get("index")
+            c_cnt = cat_data.get("count")
+            pct = 0
+            if isinstance(c_idx, (int, float)) and isinstance(baseline, (int, float)) and baseline > 0:
+                # Center baseline at ~60% so above-baseline indices show clearly within 0..100
+                pct = max(8, min(100, round((float(c_idx) / (float(baseline) * 1.4)) * 100)))
+            cat_rows.append(
+                {
+                    "key": str(cat_key).replace("_", " ").capitalize(),
+                    "index": c_idx,
+                    "count": c_cnt,
+                    "pct": pct,
+                    "tone": (
+                        "success"
+                        if isinstance(c_idx, (int, float))
+                        and isinstance(baseline, (int, float))
+                        and c_idx >= baseline
+                        else "neutral"
+                    ),
+                }
+            )
+        item = {
+            "company": c_name,
+            "initials": _company_initials(c_name),
+            "city": c_city,
+            "index": idx_val,
+            "count": cnt_val,
+            "categories": cat_rows,
+        }
+        peers.append(item)
+        if target_c and (target_c in c_name.casefold() or c_name.casefold() in target_c):
+            if not target_city or target_city in c_city.casefold() or matched is None:
+                matched = item
+
+    return {
+        "has_dataset": True,
+        "baseline": baseline,
+        "index_label": index_label,
+        "total_companies": len(peers),
+        "peers": peers[:6],
+        "matched": matched,
+    }
 
 
 def integration_status(cfg) -> dict:

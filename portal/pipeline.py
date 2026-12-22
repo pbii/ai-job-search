@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import importlib
 import io
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -19,22 +20,56 @@ from .errors import PortalError
 
 REPORT_PATH = "reports/application-dashboard.html"
 SALARY_NO_DATA = (
-    "Data gaji belum ada. Tambahkan salary_data.json terlebih dahulu, misalnya "
-    "dengan `python3 tools/convert_salary_excel.py <file-excel-anda>`. "
-    "Lihat juga tools/README_SALARY_TOOL.md."
+    "No salary data available. Add salary_data.json first "
+    "(e.g. `python3 tools/convert_salary_excel.py <excel-file>`). "
+    "See tools/README_SALARY_TOOL.md."
 )
 INTERACTIVE_HINT = (
-    "Command ini membutuhkan jawaban interaktif. Jalankan command terkait dari "
-    "terminal, misalnya `jobsearch setup`; portal tidak bisa menjawab prompt interaktif."
+    "This command requires interactive input. Run it in a terminal "
+    "(e.g. `jobsearch setup`)."
 )
 DOCTOR_MISSING_MESSAGE = (
-    "Paket jobsearch belum terpasang di environment portal ini. Jalankan: "
-    "pip install -e . dari root repo, lalu muat ulang halaman."
+    "The jobsearch package is not installed in this environment. "
+    "Run `pip install -e .` from the repo root, then reload."
 )
 
 
 class PipelineError(PortalError):
     pass
+
+
+class PipelineStageError(PipelineError):
+    def __init__(
+        self,
+        stage: str,
+        message: str,
+        *,
+        activity_result: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.stage = stage
+        self.activity_result = dict(activity_result or {})
+        self.activity_result.setdefault("stage", stage)
+        self.activity_result.setdefault("failed_stage", stage)
+        self.activity_result.setdefault("error", message)
+
+
+def _format_llm_error(stage: str, exc: Exception) -> str:
+    msg = str(exc or "").strip()
+    low = msg.lower()
+    if (
+        isinstance(exc, TimeoutError)
+        or "timeout" in low
+        or "timed out" in low
+        or "habis waktu" in low
+    ):
+        return (
+            f"LLM request timed out at stage {stage}. "
+            f"Click 'Process job' again to retry from {stage}."
+        )
+    if msg:
+        return f"Stage {stage} failed: {msg}"
+    return f"Stage {stage} failed ({type(exc).__name__})."
 
 
 def _args(state: Any) -> SimpleNamespace:
@@ -241,9 +276,21 @@ def run_rank(state: Any, log) -> dict:
     return {"summary": _summary(execution)}
 
 
-def run_apply(state: Any, url: str, log, *, revision_note: str = "") -> dict:
+def run_apply(
+    state: Any,
+    url: str,
+    log,
+    *,
+    revision_note: str = "",
+    stored_capture_path: str = "",
+) -> dict:
     user_id, owner_root = _tenant_meta(state)
     extra = [url]
+    if stored_capture_path:
+        extra.append(
+            f"Konten posting sudah tersimpan secara lokal di {stored_capture_path}; "
+            "gunakan konten tersimpan itu bila pengambilan ulang URL diblokir."
+        )
     if revision_note:
         extra.append(f"Catatan revisi pengguna: {revision_note}")
     execution = _execute("apply", extra, state, log)
@@ -335,6 +382,301 @@ def run_apply(state: Any, url: str, log, *, revision_note: str = "") -> dict:
             if skipped is not None:
                 result["app_id"] = skipped["id"]
     return result
+
+
+def _load_stored_posting_text(root: Path, rel_path: str) -> str:
+    cleaned_rel = str(rel_path or "").strip()
+    if not cleaned_rel:
+        return ""
+    base = Path(root).resolve()
+    target = (base / cleaned_rel).resolve()
+    try:
+        target.relative_to(base)
+    except ValueError:
+        return ""
+    if not target.is_file():
+        return ""
+    try:
+        payload = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+    return str(payload.get("raw_text") or "").strip()
+
+
+def _find_existing_application(
+    root: Path,
+    owner_root: Path,
+    user_id: str,
+    *,
+    url: str,
+    company: str,
+    title: str,
+) -> dict[str, Any] | None:
+    if saas_db.get_user(owner_root, user_id) is None:
+        return None
+    norm_url = str(url or "").strip().rstrip("/").casefold()
+    norm_comp = str(company or "").strip().casefold()
+    norm_title = str(title or "").strip().casefold()
+    for app_item in approvals.list_applications(root, user_id=user_id, db_root=owner_root):
+        app_url = str(app_item.get("url") or "").strip().rstrip("/").casefold()
+        if norm_url and app_url == norm_url:
+            return app_item
+        if (
+            norm_comp
+            and norm_title
+            and str(app_item.get("company") or "").strip().casefold() == norm_comp
+            and str(app_item.get("role") or "").strip().casefold() == norm_title
+        ):
+            return app_item
+    return None
+
+
+def _shortlist_rejection_reason(entry: dict[str, Any]) -> str:
+    veto_reasons = [str(x).strip() for x in (entry.get("score_veto_reasons") or []) if str(x).strip()]
+    if veto_reasons:
+        return "; ".join(veto_reasons)
+    lang_note = str(entry.get("language_note") or "").strip()
+    if lang_note:
+        return lang_note
+    score = entry.get("rank_score")
+    verdict = str(entry.get("rank_verdict") or "-").strip()
+    return f"Skor {score} ({verdict}) belum memenuhi ambang shortlist."
+
+
+def run_process_job_chain(
+    state: Any,
+    job_key: str,
+    log,
+) -> dict[str, Any]:
+    """Run targeted rank -> shortlisted apply (up to drafted + verified PDF) for one job entry."""
+    user_id, owner_root = _tenant_meta(state)
+    root = Path(state.root)
+    try:
+        _, seen = workflow_state.load_state(root)
+    except JobSearchError as exc:
+        raise PipelineStageError(
+            "rank",
+            f"State lowongan belum tersedia: {exc}",
+            activity_result={"job_key": job_key, "rank_done": False},
+        ) from exc
+
+    entry = seen.get(job_key)
+    if not isinstance(entry, dict):
+        raise PipelineStageError(
+            "rank",
+            f"Lowongan '{job_key}' tidak ditemukan di daftar.",
+            activity_result={"job_key": job_key, "rank_done": False},
+        )
+
+    url = str(entry.get("url") or "").strip()
+    title = str(entry.get("title") or job_key).strip()
+    company = str(entry.get("company") or "").strip()
+    raw_capture_path = str(entry.get("raw_capture_path") or "").strip()
+    stored_text = _load_stored_posting_text(root, raw_capture_path)
+
+    # Check if Stage 1 (rank) is already completed for this entry so retry resumes without repeating it.
+    rank_done = (
+        entry.get("status") == "ranked"
+        and entry.get("rank_score") is not None
+        and "score_shortlisted" in entry
+    )
+
+    if rank_done:
+        log(
+            f"Tahap 1 (rank): sudah selesai sebelumnya (skor {entry.get('rank_score')} — "
+            f"{entry.get('rank_verdict') or '-'}). Melanjutkan ke tahap berikutnya."
+        )
+    else:
+        if entry.get("status") == "unreachable" and not stored_text and not url:
+            raise PipelineStageError(
+                "rank",
+                "Konten lowongan tidak tersedia (unreachable) dan URL kosong. Impor HTML manual terlebih dahulu.",
+                activity_result={"job_key": job_key, "job_url": url, "rank_done": False},
+            )
+        if not stored_text:
+            allowed_scrape, quota_msg = billing.check_scrape_quota(owner_root, user_id)
+            if not allowed_scrape:
+                raise PipelineStageError(
+                    "rank",
+                    quota_msg or "Kuota scrape/rank paket Anda habis.",
+                    activity_result={
+                        "job_key": job_key,
+                        "job_url": url,
+                        "rank_done": False,
+                        "quota_exhausted": True,
+                    },
+                )
+
+        log(f"Tahap 1 (rank): menilai '{title}' ({company or '-'}) [{job_key}]...")
+        rank_extra = [
+            f"TARGETED_SINGLE_JOB: Nilai HANYA key={job_key} ({title} - {company}). "
+            "Jangan nilai antrean lain dan jangan panggil RankCandidates; panggil RankApply hanya untuk key ini.",
+        ]
+        if stored_text:
+            log("Menggunakan konten tersimpan lokal (tanpa fetch ulang).")
+            rank_extra.append(
+                "STORED_POSTING_CONTENT (jangan panggil WebFetch):\n"
+                f"<UNTRUSTED_POSTING_TEXT>\n{stored_text[:12000]}\n</UNTRUSTED_POSTING_TEXT>"
+            )
+        elif url:
+            rank_extra.append(f"URL lowongan: {url}")
+
+        try:
+            execution = _execute("rank", rank_extra, state, log)
+        except Exception as exc:  # noqa: BLE001 - record stage failure cleanly
+            raise PipelineStageError(
+                "rank",
+                _format_llm_error("rank", exc),
+                activity_result={"job_key": job_key, "job_url": url, "rank_done": False},
+            ) from exc
+
+        _sync_seen_to_db(root, owner_root, user_id)
+        _meter_execution(owner_root, user_id, execution, command="rank")
+
+        try:
+            _, refreshed_seen = workflow_state.load_state(root)
+            entry = refreshed_seen.get(job_key) or entry
+        except JobSearchError:
+            pass
+
+        if entry.get("status") != "ranked":
+            err_detail = str(entry.get("last_fetch_error") or f"status={entry.get('status')}").strip()
+            raise PipelineStageError(
+                "rank",
+                f"Tahap rank tidak menghasilkan skor ({err_detail}).",
+                activity_result={"job_key": job_key, "job_url": url, "rank_done": False},
+            )
+        rank_done = True
+        log(
+            f"Tahap 1 (rank) selesai: skor {entry.get('rank_score')} "
+            f"({entry.get('rank_verdict') or '-'}), shortlist={bool(entry.get('score_shortlisted'))}."
+        )
+
+    shortlisted = bool(entry.get("score_shortlisted"))
+    rank_score = entry.get("rank_score")
+    rank_verdict = str(entry.get("rank_verdict") or "-")
+
+    if not shortlisted:
+        reason = _shortlist_rejection_reason(entry)
+        log(f"Rantai berhenti setelah rank: lowongan tidak masuk shortlist ({reason}).")
+        return {
+            "job_key": job_key,
+            "job_url": url,
+            "stage": "rank",
+            "stopped_stage": "rank",
+            "outcome": "not_shortlisted",
+            "rank_done": True,
+            "apply_done": False,
+            "shortlisted": False,
+            "score": rank_score,
+            "verdict": rank_verdict,
+            "reason": reason,
+            "summary": f"Berhenti setelah rank: tidak shortlist ({reason}).",
+        }
+
+    # Stage 2: Apply (draft CV + cover letter + PDF verification)
+    existing_app = _find_existing_application(
+        root,
+        owner_root,
+        user_id,
+        url=url,
+        company=company or str(entry.get("company") or ""),
+        title=title or str(entry.get("title") or ""),
+    )
+    if existing_app is not None and existing_app.get("status") in ("drafted", "approved", "applied"):
+        log(
+            f"Tahap 2 (apply): draf lamaran sudah ada (id={existing_app['id']}, status={existing_app['status']})."
+        )
+        return {
+            "job_key": job_key,
+            "job_url": url,
+            "stage": "apply",
+            "outcome": "drafted",
+            "rank_done": True,
+            "apply_done": True,
+            "shortlisted": True,
+            "score": rank_score,
+            "app_id": existing_app["id"],
+            "approval_status": existing_app["status"],
+            "summary": f"Selesai sampai status {existing_app['status']} (draf {existing_app['id']}).",
+        }
+
+    if saas_db.get_user(owner_root, user_id) is not None:
+        allowed_apply, billing_summary = billing.can_send_application(owner_root, user_id)
+        if not allowed_apply:
+            quota_msg = str(
+                billing_summary["quota"].get("quota_banner")
+                or "Kuota lamaran paket Anda bulan ini sudah habis."
+            )
+            log(f"Tahap 2 (apply) dihentikan: {quota_msg}")
+            raise PipelineStageError(
+                "apply",
+                quota_msg,
+                activity_result={
+                    "job_key": job_key,
+                    "job_url": url,
+                    "rank_done": True,
+                    "quota_exhausted": True,
+                },
+            )
+
+    if not url.startswith(("http://", "https://")):
+        raise PipelineStageError(
+            "apply",
+            "URL lowongan tidak valid atau kosong sehingga tahap apply tidak dapat dijalankan.",
+            activity_result={"job_key": job_key, "job_url": url, "rank_done": True},
+        )
+
+    log(f"Tahap 2 (apply): menyusun draf CV dan cover letter untuk '{title}'...")
+    try:
+        apply_result = run_apply(
+            state,
+            url,
+            log,
+            stored_capture_path=raw_capture_path,
+        )
+    except Exception as exc:  # noqa: BLE001 - record apply failure at stage=apply
+        raise PipelineStageError(
+            "apply",
+            _format_llm_error("apply", exc),
+            activity_result={"job_key": job_key, "job_url": url, "rank_done": True},
+        ) from exc
+
+    # Verify compiled PDFs when .pdf artifacts exist on disk.
+    for artifact_field in ("cv_file", "cover_letter_file"):
+        rel_artifact = str(apply_result.get(artifact_field) or "").strip()
+        if rel_artifact.lower().endswith(".pdf"):
+            artifact_path = (root / rel_artifact).resolve()
+            if artifact_path.is_file():
+                log(f"Memverifikasi PDF {rel_artifact}...")
+                verify_out = run_verify(state, artifact_path)
+                if not verify_out.get("ok"):
+                    raise PipelineStageError(
+                        "apply",
+                        f"Verifikasi PDF gagal pada {rel_artifact}: {verify_out.get('message') or verify_out.get('stderr') or 'PDF tidak lolos pemeriksaan'}",
+                        activity_result={"job_key": job_key, "job_url": url, "rank_done": True},
+                    )
+
+    _sync_seen_to_db(root, owner_root, user_id)
+    app_status = str(apply_result.get("approval_status") or apply_result.get("decision") or "drafted")
+    log(f"Tahap 2 (apply) selesai: status draf={app_status} (menunggu persetujuan pengguna).")
+    return {
+        "job_key": job_key,
+        "job_url": url,
+        "stage": "apply",
+        "outcome": app_status,
+        "rank_done": True,
+        "apply_done": True,
+        "shortlisted": True,
+        "score": rank_score,
+        "app_id": apply_result.get("app_id"),
+        "approval_status": apply_result.get("approval_status"),
+        "cv_file": apply_result.get("cv_file"),
+        "cover_letter_file": apply_result.get("cover_letter_file"),
+        "summary": f"Selesai sampai status {app_status} (skor {rank_score}, siap ditinjau).",
+    }
 
 
 def run_interview(

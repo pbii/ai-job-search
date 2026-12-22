@@ -12,6 +12,7 @@ import secrets
 import shutil
 import tempfile
 import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote, urlencode
@@ -269,8 +270,8 @@ def create_app(
     else:
         if not password.strip():
             raise PortalPasswordError(
-                "JOBSEARCH_PORTAL_PASSWORD belum diset. Set password portal yang "
-                "tidak kosong sebelum menjalankan server."
+                "JOBSEARCH_PORTAL_PASSWORD is not set. Set a non-empty password "
+                "before starting the server."
             )
         password_value = password
     salt, digest = auth.hash_password(password_value)
@@ -321,8 +322,10 @@ def create_app(
                     sched.stop_worker()
                 for g_sched in current_app.state.tenant_gmail_schedulers.values():
                     g_sched.stop_worker()
+            current_app.state.jobs.shutdown(timeout=2.0)
 
     saas_db.ensure_owner(root_value, password=password_value)
+    saas_db.mark_interrupted_activities(root_value)
 
     app = FastAPI(
         title="lamarin.ai",
@@ -339,7 +342,7 @@ def create_app(
     app.state.root = root_value
     app.state.config_path = resolved_config_path
     app.state.admin_secrets_path = admin_secrets_path
-    app.state.jobs = JobRunner()
+    app.state.jobs = JobRunner(db_root=root_value)
     app.state.tenant_lock = threading.RLock()
     app.state.tenant_schedulers = {}
     app.state.tenant_gmail_schedulers = {}
@@ -560,7 +563,7 @@ def create_app(
         ip = request.client.host if request.client else "unknown"
         if limiter.is_blocked(ip):
             return PlainTextResponse(
-                "Terlalu banyak percobaan masuk. Coba lagi nanti.",
+                "Too many sign-in attempts. Try again later.",
                 status_code=429,
                 headers={"Retry-After": str(limiter.retry_after(ip))},
             )
@@ -569,7 +572,7 @@ def create_app(
         )
         if user is None:
             limiter.record_failure(ip)
-            msg = "Email atau kata sandi salah." if email.strip() else "Kata sandi salah."
+            msg = "Incorrect email or password." if email.strip() else "Incorrect password."
             return _render_login(request, error=msg, email=email.strip())
         limiter.reset(ip)
         _set_authenticated_session(
@@ -685,14 +688,14 @@ def create_app(
         if cfg is None:
             raise HTTPException(
                 status_code=404,
-                detail="Provider OAuth belum dikonfigurasi.",
+                detail="OAuth provider is not configured.",
             )
         expected_state = str(request.session.pop("oauth_state", ""))
         expected_provider = str(request.session.pop("oauth_provider", ""))
         if error:
             return _render_login(
                 request,
-                error="Login melalui penyedia dibatalkan atau gagal.",
+                error="Provider sign-in was canceled or failed.",
                 status_code=400,
             )
         if (
@@ -703,13 +706,13 @@ def create_app(
         ):
             return _render_login(
                 request,
-                error="Sesi otorisasi tidak valid. Silakan coba masuk kembali.",
+                error="Invalid authorization session. Try signing in again.",
                 status_code=403,
             )
         if not code.strip():
             return _render_login(
                 request,
-                error="Kode otorisasi OAuth tidak ditemukan.",
+                error="OAuth authorization code missing.",
                 status_code=400,
             )
         try:
@@ -956,9 +959,9 @@ def create_app(
         try:
             payload = await request.json()
         except Exception as exc:
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+            raise HTTPException(status_code=400, detail="Invalid JSON body.") from exc
         if not isinstance(payload, dict):
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+            raise HTTPException(status_code=400, detail="Invalid JSON body.")
         try:
             user = saas_db.register_user(
                 app.state.root,
@@ -992,9 +995,9 @@ def create_app(
         try:
             payload = await request.json()
         except Exception as exc:
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+            raise HTTPException(status_code=400, detail="Invalid JSON body.") from exc
         if not isinstance(payload, dict):
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+            raise HTTPException(status_code=400, detail="Invalid JSON body.")
         user = saas_db.authenticate_user(
             app.state.root,
             email=str(payload.get("email") or ""),
@@ -1002,7 +1005,7 @@ def create_app(
         )
         if user is None:
             limiter.record_failure(ip)
-            raise HTTPException(status_code=401, detail="Email atau password salah.")
+            raise HTTPException(status_code=401, detail="Incorrect email or password.")
         limiter.reset(ip)
         request.session["authenticated"] = True
         request.session["user_id"] = user["id"]
@@ -1057,14 +1060,14 @@ def create_app(
     def billing_upgrade_form(request: Request) -> RedirectResponse:
         uid = _current_user_id(request)
         result = billing.upgrade_to_pro(app.state.root, uid)
-        msg = result.get("message") or "Upgrade ke Pro berhasil."
+        msg = result.get("message") or "Upgraded to Pro."
         return RedirectResponse(f"/billing?message={quote(msg)}", status_code=303)
 
     @app.post("/billing/downgrade")
     def billing_downgrade_form(request: Request) -> RedirectResponse:
         uid = _current_user_id(request)
         result = billing.schedule_downgrade_to_free(app.state.root, uid)
-        msg = result.get("message") or "Downgrade dijadwalkan untuk akhir periode."
+        msg = result.get("message") or "Downgrade scheduled for the end of this period."
         return RedirectResponse(f"/billing?message={quote(msg)}", status_code=303)
 
     @app.post("/billing/cancel")
@@ -1100,6 +1103,7 @@ def create_app(
         *,
         profile_override: dict | None = None,
         changed_fields: set[str] | None = None,
+        empty_fields: set[str] | None = None,
         cv_preview: bool = False,
         cv_filename: str = "",
         cv_sanitizations: list[str] | None = None,
@@ -1133,6 +1137,7 @@ def create_app(
                 "experience_json": json.dumps(prof["experience"], indent=2, ensure_ascii=False),
                 "education_json": json.dumps(prof["education"], indent=2, ensure_ascii=False),
                 "changed_fields": changed_fields or set(),
+                "empty_fields": empty_fields or set(),
                 "cv_preview": cv_preview,
                 "cv_filename": cv_filename,
                 "cv_sanitizations": cv_sanitizations or [],
@@ -1157,21 +1162,48 @@ def create_app(
         cv_file: UploadFile | None = File(None),
     ) -> HTMLResponse:
         uid = _current_user_id(request)
+        started_mono = time.monotonic()
+
+        def _record_cv_activity(
+            status: str,
+            *,
+            log_lines: list[str],
+            result_data: dict | None = None,
+            last_msg: str = "",
+        ) -> None:
+            if saas_db.get_user(app.state.root, uid) is None:
+                return
+            elapsed = max(0, int((time.monotonic() - started_mono) * 1000))
+            saas_db.record_instant_activity(
+                app.state.root,
+                uid,
+                name="cv_upload",
+                status=status,
+                log_lines=log_lines,
+                result=result_data,
+                duration_ms=elapsed,
+                last_message=last_msg,
+            )
+
         if cv_file is None or not (cv_file.filename or "").strip():
+            err_msg = "Select a CV file (.pdf or .docx) before uploading."
+            _record_cv_activity("failed", log_lines=[f"FAILED: {err_msg}"], result_data={"error": err_msg}, last_msg=err_msg)
             return _render_profile_page(
                 request,
                 uid,
-                error="Pilih file CV (.pdf atau .docx) sebelum mengunggah.",
+                error=err_msg,
                 status_code=400,
             )
         filename = Path(cv_file.filename or "cv").name
         try:
             ext = Path(filename).suffix.lower()
             if ext not in cv_profile.ALLOWED_EXTENSIONS:
+                err_msg = "Unsupported file format. Upload one .pdf or .docx file."
+                _record_cv_activity("failed", log_lines=[f"File: {filename}", f"FAILED: {err_msg}"], result_data={"error": err_msg}, last_msg=err_msg)
                 return _render_profile_page(
                     request,
                     uid,
-                    error="Format file tidak didukung. Unggah satu file .pdf atau .docx.",
+                    error=err_msg,
                     status_code=400,
                 )
             chunks: list[bytes] = []
@@ -1182,19 +1214,23 @@ def create_app(
                     break
                 total += len(chunk)
                 if total > cv_profile.MAX_CV_BYTES:
+                    err_msg = "CV file exceeds 10 MB. Compress it or upload a smaller file."
+                    _record_cv_activity("failed", log_lines=[f"File: {filename}", f"FAILED: {err_msg}"], result_data={"error": err_msg}, last_msg=err_msg)
                     return _render_profile_page(
                         request,
                         uid,
-                        error="Ukuran file CV melebihi batas 10 MB. Kompres atau unggah file yang lebih kecil.",
+                        error=err_msg,
                         status_code=400,
                     )
                 chunks.append(chunk)
             raw_bytes = b"".join(chunks)
             if not raw_bytes:
+                err_msg = "Uploaded CV file is empty."
+                _record_cv_activity("failed", log_lines=[f"File: {filename}", f"FAILED: {err_msg}"], result_data={"error": err_msg}, last_msg=err_msg)
                 return _render_profile_page(
                     request,
                     uid,
-                    error="File CV yang diunggah kosong.",
+                    error=err_msg,
                     status_code=400,
                 )
         finally:
@@ -1208,27 +1244,45 @@ def create_app(
                 user_id=uid,
                 raw_bytes=raw_bytes,
                 filename=filename,
-                config_path=getattr(app.state, "config_path", None),
-                provider=getattr(app.state, "cv_llm_provider", None),
             )
         except (cv_profile.CvScanUnsupportedError, cv_profile.CvProfileError) as exc:
+            err_msg = str(exc)
+            _record_cv_activity("failed", log_lines=[f"File: {filename}", f"FAILED: {err_msg}"], result_data={"error": err_msg}, last_msg=err_msg)
             return _render_profile_page(
                 request,
                 uid,
-                error=str(exc),
+                error=err_msg,
                 status_code=400,
             )
 
         changed_count = len(result["changed_fields"])
+        empty_count = len(result["empty_fields"])
         preview_msg = (
-            f"Pratinjau profil dari CV '{filename}' siap ({changed_count} field berubah). "
-            "Periksa dan sunting bila perlu, lalu klik Simpan untuk menyimpan perubahan."
+            f"Pratinjau profil dari CV '{filename}' siap ({changed_count} field berubah, "
+            f"{empty_count} empty fields to fill manually). "
+            "Review any changes and click Save to keep them."
+        )
+        _record_cv_activity(
+            "succeeded",
+            log_lines=[
+                f"Unggah CV: {filename}",
+                f"Local extraction done: {changed_count} changed, {empty_count} empty.",
+                f"Dokumen tersimpan: {result.get('document_path') or '-'}",
+            ],
+            result_data={
+                "filename": filename,
+                "changed_fields": sorted(result["changed_fields"]),
+                "empty_fields": sorted(result["empty_fields"]),
+                "document_path": result.get("document_path"),
+            },
+            last_msg=preview_msg,
         )
         return _render_profile_page(
             request,
             uid,
             profile_override=result["preview_profile"],
             changed_fields=result["changed_fields"],
+            empty_fields=result["empty_fields"],
             cv_preview=True,
             cv_filename=filename,
             cv_sanitizations=result["trust_sanitizations"],
@@ -1297,16 +1351,16 @@ def create_app(
         uid = _current_user_id(request)
         cleaned_key = preset_key.strip()
         if not cleaned_key:
-            msg = "Tidak ada preset dipilih; kriteria tetap seperti semula."
-            return RedirectResponse(f"/profile?message={quote(msg)}#kriteria", status_code=303)
+            msg = "No preset selected; criteria unchanged."
+            return RedirectResponse(f"/profile?message={quote(msg)}#criteria", status_code=303)
         try:
             updated = saas_db.apply_criteria_preset(
                 app.state.root, uid, cleaned_key
             )
         except ValueError as exc:
-            return RedirectResponse(f"/profile?error={quote(str(exc))}#kriteria", status_code=303)
-        msg = f"Preset '{updated['preset_name']}' diterapkan untuk scrape berikutnya."
-        return RedirectResponse(f"/profile?message={quote(msg)}#kriteria", status_code=303)
+            return RedirectResponse(f"/profile?error={quote(str(exc))}#criteria", status_code=303)
+        msg = f"Preset '{updated['preset_name']}' applied for the next scrape."
+        return RedirectResponse(f"/profile?message={quote(msg)}#criteria", status_code=303)
 
     @app.post("/profile/criteria")
     def profile_criteria_form(
@@ -1339,9 +1393,9 @@ def create_app(
                 },
             )
         except ValueError as exc:
-            return RedirectResponse(f"/profile?error={quote(str(exc))}#kriteria", status_code=303)
-        msg = f"Kriteria '{updated['preset_name']}' disimpan untuk scrape berikutnya."
-        return RedirectResponse(f"/profile?message={quote(msg)}#kriteria", status_code=303)
+            return RedirectResponse(f"/profile?error={quote(str(exc))}#criteria", status_code=303)
+        msg = f"Criteria '{updated['preset_name']}' saved for the next scrape."
+        return RedirectResponse(f"/profile?message={quote(msg)}#criteria", status_code=303)
 
     @app.post("/account/delete")
     def account_delete_form(
@@ -1349,9 +1403,9 @@ def create_app(
         confirm: str = Form(""),
     ) -> RedirectResponse:
         uid = _current_user_id(request)
-        if confirm.strip() != "HAPUS AKUN":
+        if confirm.strip() != "DELETE ACCOUNT":
             return RedirectResponse(
-                f"/profile?error={quote('Ketik literal HAPUS AKUN untuk menghapus akun.')}#hapus-akun",
+                f"/profile?error={quote('Type DELETE ACCOUNT to delete this account.')}#delete-account",
                 status_code=303,
             )
         with app.state.tenant_lock:
@@ -1380,7 +1434,7 @@ def create_app(
         deleted = saas_db.delete_user_account(app.state.root, uid)
         request.session.clear()
         if not deleted:
-            raise HTTPException(status_code=404, detail="akun tidak ditemukan")
+            raise HTTPException(status_code=404, detail="Account not found.")
         return {"ok": True, "deleted_user_id": uid}
 
     @app.get("/api/me")
@@ -1388,7 +1442,7 @@ def create_app(
         uid = _current_user_id(request)
         user = saas_db.get_user(app.state.root, uid)
         if user is None:
-            raise HTTPException(status_code=404, detail="akun tidak ditemukan")
+            raise HTTPException(status_code=404, detail="Account not found.")
         return {
             "user": user,
             "profile": saas_db.get_profile(app.state.root, uid),
@@ -1411,9 +1465,9 @@ def create_app(
         try:
             payload = await request.json()
         except Exception as exc:
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+            raise HTTPException(status_code=400, detail="Invalid JSON body.") from exc
         if not isinstance(payload, dict):
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+            raise HTTPException(status_code=400, detail="Invalid JSON body.")
         updated = saas_db.update_profile(app.state.root, uid, payload)
         tenants.sync_profile_files_from_db(app.state.root, uid)
         if updated.get("name"):
@@ -1431,9 +1485,9 @@ def create_app(
         try:
             payload = await request.json()
         except Exception as exc:
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+            raise HTTPException(status_code=400, detail="Invalid JSON body.") from exc
         if not isinstance(payload, dict):
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+            raise HTTPException(status_code=400, detail="Invalid JSON body.")
         try:
             updated = saas_db.update_criteria(app.state.root, uid, payload)
         except ValueError as exc:
@@ -1451,7 +1505,7 @@ def create_app(
         uid = _current_user_id(request)
         item = saas_db.get_scraped_job(app.state.root, uid, job_key)
         if item is None:
-            raise HTTPException(status_code=404, detail="lowongan tidak ditemukan")
+            raise HTTPException(status_code=404, detail="Job not found.")
         return item
 
     @app.get("/api/notifications")
@@ -1478,7 +1532,7 @@ def create_app(
             if value
         }
         query = f"?{urlencode(params)}" if params else ""
-        return RedirectResponse(f"/settings{query}#profil", status_code=303)
+        return RedirectResponse(f"/settings{query}#profile", status_code=303)
 
     @app.post("/setup/run")
     def setup_run(request: Request) -> RedirectResponse:
@@ -1487,7 +1541,7 @@ def create_app(
         job_id = app.state.jobs.submit(
             "setup", lambda log: pipeline.run_setup(ctx, log), user_id=uid
         )
-        return RedirectResponse(f"/settings?job={job_id}#profil", status_code=303)
+        return RedirectResponse(f"/settings?job={job_id}#profile", status_code=303)
 
     @app.post("/setup/profile")
     def setup_profile(
@@ -1505,11 +1559,11 @@ def create_app(
             raise HTTPException(status_code=404, detail="file not found") from exc
         except ValueError as exc:
             return RedirectResponse(
-                f"/settings?edit={quote(file)}&error={quote(str(exc))}#profil",
+                f"/settings?edit={quote(file)}&error={quote(str(exc))}#profile",
                 status_code=303,
             )
         return RedirectResponse(
-            f"/settings?edit={quote(file)}&message={quote(message)}#profil",
+            f"/settings?edit={quote(file)}&message={quote(message)}#profile",
             status_code=303,
         )
 
@@ -1569,8 +1623,8 @@ def create_app(
             config_path=app.state.config_path,
         )
         msg = (
-            f"Pemindaian selesai ({len(saved['competency_map'])} usulan baru ditemukan, "
-            "menunggu konfirmasi Anda sebelum profil diubah)."
+            f"Scan complete ({len(saved['competency_map'])} proposed item(s); "
+            "waiting for confirmation before updating your profile)."
         )
         return RedirectResponse(
             f"/expand?run={quote(saved['id'])}&message={quote(msg)}",
@@ -1600,7 +1654,7 @@ def create_app(
             return RedirectResponse(f"/expand?error={quote(str(exc))}", status_code=303)
         report = updated.get("summary_report") or {}
         if updated["status"] == "skipped":
-            msg = "Expand dibatalkan — tidak ada perubahan yang ditulis ke profil Anda."
+            msg = "Expand skipped — no changes made to your profile."
         else:
             msg = f"Profil diperbarui secara aditif (+{report.get('total_added', 0)} item)."
         return RedirectResponse(
@@ -1626,7 +1680,7 @@ def create_app(
         except Exception:
             payload = {}
         if not isinstance(payload, dict):
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+            raise HTTPException(status_code=400, detail="Invalid JSON body.")
         github_username = str(payload.get("github_username") or "").strip()
         raw_urls = payload.get("extra_urls") or []
         extra_urls = (
@@ -1649,9 +1703,9 @@ def create_app(
         try:
             payload = await request.json()
         except Exception as exc:
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+            raise HTTPException(status_code=400, detail="Invalid JSON body.") from exc
         if not isinstance(payload, dict):
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+            raise HTTPException(status_code=400, detail="Invalid JSON body.")
         decision = str(payload.get("decision") or "").strip().lower()
         try:
             updated = profile_expand.confirm_profile_expansion(
@@ -1718,7 +1772,7 @@ def create_app(
         url = url.strip()
         if not url:
             return RedirectResponse(
-                f"/portals?error={quote('URL portal wajib diisi. Tempel URL halaman pencarian portal terlebih dahulu.')}", status_code=303
+                f"/portals?error={quote('Portal URL is required. Paste a portal search URL first.')}", status_code=303
             )
         uid = _current_user_id(request)
         ctx = _ctx(request)
@@ -1757,12 +1811,12 @@ def create_app(
     ) -> RedirectResponse:
         if not name.strip() or not source.strip():
             return RedirectResponse(
-                f"/templates?error={quote('Nama dan sumber template wajib diisi. Lengkapi kedua kolom tersebut lalu kirim ulang.')}",
+                f"/templates?error={quote('Template name and source are required. Fill both fields and try again.')}",
                 status_code=303,
             )
         if template_type not in {"cv", "cover_letters"}:
             return RedirectResponse(
-                f"/templates?error={quote('Tipe template tidak valid. Pilih CV atau Cover letter.')}",
+                f"/templates?error={quote('Invalid template type. Choose CV or Cover letter.')}",
                 status_code=303,
             )
         uid = _current_user_id(request)
@@ -1874,7 +1928,7 @@ def create_app(
     def integrations_run(request: Request, action: str = Form("")) -> RedirectResponse:
         if action not in {"gmail-sync", "notion-sync"}:
             return RedirectResponse(
-                f"/integrations?error={quote('Aksi sinkronisasi tidak dikenal. Pilih Gmail atau Notion.')}",
+                f"/integrations?error={quote('Unknown sync action. Choose Gmail or Notion.')}",
                 status_code=303,
             )
         uid = _current_user_id(request)
@@ -1902,14 +1956,14 @@ def create_app(
             )
         except LookupError as exc:
             raise HTTPException(
-                status_code=404, detail="proposal gmail-sync tidak ditemukan"
+                status_code=404, detail="Gmail Sync proposal not found."
             ) from exc
         except ValueError as exc:
             return RedirectResponse(
                 f"/integrations?error={quote(str(exc))}#gmail-proposals",
                 status_code=303,
             )
-        msg = f"Proposal disetujui dan disimpan untuk {approved['role']} — {approved['company']}."
+        msg = f"Proposal approved and saved for {approved['role']} — {approved['company']}."
         return RedirectResponse(
             f"/integrations?message={quote(msg)}#gmail-proposals",
             status_code=303,
@@ -1925,14 +1979,14 @@ def create_app(
             )
         except LookupError as exc:
             raise HTTPException(
-                status_code=404, detail="proposal gmail-sync tidak ditemukan"
+                status_code=404, detail="Gmail Sync proposal not found."
             ) from exc
         except ValueError as exc:
             return RedirectResponse(
                 f"/integrations?error={quote(str(exc))}#gmail-proposals",
                 status_code=303,
             )
-        msg = f"Proposal dilewati untuk {skipped['role']} — {skipped['company']}."
+        msg = f"Proposal skipped for {skipped['role']} — {skipped['company']}."
         return RedirectResponse(
             f"/integrations?message={quote(msg)}#gmail-proposals",
             status_code=303,
@@ -2011,7 +2065,7 @@ def create_app(
                 status_code=400,
             )
         return RedirectResponse(
-            f"/admin?message={quote('Secret global disimpan')}", status_code=303
+            f"/admin?message={quote('Global secrets saved.')}", status_code=303
         )
 
     @app.post("/admin/clear")
@@ -2027,7 +2081,7 @@ def create_app(
             if name:
                 os.environ.pop(name, None)
         return RedirectResponse(
-            f"/admin?message={quote('Secret tersimpan dihapus')}", status_code=303
+            f"/admin?message={quote('Stored secret deleted.')}", status_code=303
         )
 
     @app.get("/settings", response_class=HTMLResponse)
@@ -2075,12 +2129,11 @@ def create_app(
             cfg = config_module.load(app.state.config_path)
             if send_temperature not in {"true", "false"}:
                 raise ConfigError(
-                    "Pilihan pengaturan suhu tidak valid. Pilih Aktif atau Nonaktif."
+                    "Invalid temperature option. Choose On or Off."
                 )
             if send_max_tokens not in {"true", "false"}:
                 raise ConfigError(
-                    "Pilihan batas panjang jawaban tidak valid. "
-                    "Pilih Aktif atau Nonaktif."
+                    "Invalid max tokens option. Choose On or Off."
                 )
             raw_completion = max_completion_tokens.strip()
             completion = None
@@ -2101,7 +2154,7 @@ def create_app(
             if gmail_sync_enabled is not None:
                 if gmail_sync_enabled not in {"true", "false"}:
                     raise ConfigError(
-                        "Pilihan jadwal gmail-sync tidak valid. Pilih Aktif atau Nonaktif."
+                        "Invalid Gmail Sync schedule option. Choose On or Off."
                     )
                 cfg.schedule.gmail_sync_enabled = gmail_sync_enabled == "true"
             if gmail_sync_interval_hours is not None:
@@ -2116,15 +2169,15 @@ def create_app(
             if notify_recipient_email is not None:
                 cfg.notifications.recipient_email = notify_recipient_email.strip()
             for attr, raw_val, label in (
-                ("notify_new_jobs", notify_new_jobs, "lowongan baru"),
-                ("notify_draft_ready", notify_draft_ready, "draf siap direview"),
-                ("notify_scrape_error", notify_scrape_error, "scrape gagal"),
-                ("notify_gmail_proposals", notify_gmail_proposals, "proposal gmail-sync"),
+                ("notify_new_jobs", notify_new_jobs, "new jobs"),
+                ("notify_draft_ready", notify_draft_ready, "draft ready"),
+                ("notify_scrape_error", notify_scrape_error, "scrape error"),
+                ("notify_gmail_proposals", notify_gmail_proposals, "Gmail Sync proposals"),
             ):
                 if raw_val is not None:
                     if raw_val not in {"true", "false"}:
                         raise ConfigError(
-                            f"Pilihan notifikasi {label} tidak valid. Pilih Aktif atau Nonaktif."
+                            f"Invalid {label} notification option. Choose On or Off."
                         )
                     setattr(cfg.notifications, attr, raw_val == "true")
             if (
@@ -2187,7 +2240,7 @@ def create_app(
                 status_code=400,
             )
         return RedirectResponse(
-            f"/settings?message={quote('Konfigurasi disimpan')}", status_code=303
+            f"/settings?message={quote('Settings saved.')}", status_code=303
         )
 
     @app.post("/settings/tokens")
@@ -2218,9 +2271,9 @@ def create_app(
         if not tokens.revoke_token(
             ctx.root, token_id, user_id=uid, db_root=app.state.root
         ):
-            raise HTTPException(status_code=404, detail="token extension tidak ditemukan")
+            raise HTTPException(status_code=404, detail="Extension token not found.")
         return RedirectResponse(
-            f"/settings?message={quote('Token API extension dicabut.')}#extension-tokens",
+            f"/settings?message={quote('Extension API token revoked.')}#extension-tokens",
             status_code=303,
         )
 
@@ -2236,8 +2289,8 @@ def create_app(
             database_id=database_id.strip() or adapters.DUMMY_NOTION_DATABASE_ID,
         )
         msg = (
-            f"Notion terhubung dalam mode dummy ({conn.get('databases_count', 0)} "
-            "database contoh tersedia; tidak ada koneksi jaringan)."
+            f"Notion connected in dummy mode ({conn.get('databases_count', 0)} "
+            "sample database(s); no network call)."
         )
         return RedirectResponse(
             f"/settings?message={quote(msg)}#notion-connection",
@@ -2315,8 +2368,8 @@ def create_app(
         )
         if res["ok"]:
             msg = (
-                f"Sinkronisasi Notion selesai: {res['synced_count']} "
-                "lamaran disinkronkan ke tampilan read-only."
+                f"Notion sync complete: {res['synced_count']} "
+                "application(s) synced to read-only view."
             )
             return RedirectResponse(
                 f"/settings?message={quote(msg)}#notion-connection",
@@ -2378,7 +2431,7 @@ def create_app(
         if record is None:
             raise HTTPException(
                 status_code=401,
-                detail="Token API extension tidak valid atau telah dicabut.",
+                detail="Extension API token is invalid or revoked.",
             )
         return record
 
@@ -2397,7 +2450,7 @@ def create_app(
         try:
             payload = await request.json()
         except Exception as exc:
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+            raise HTTPException(status_code=400, detail="Invalid JSON body.") from exc
         try:
             return extension_api.record_submission(
                 ctx.root, payload, user_id=token_uid, db_root=app.state.root
@@ -2424,7 +2477,7 @@ def create_app(
                 "settings.html",
                 _settings_context(
                     user_id=uid,
-                    error="Reset dibatalkan: ketik literal RESET untuk konfirmasi."
+                    error="Reset canceled: type RESET to confirm."
                 ),
                 status_code=400,
             )
@@ -2434,7 +2487,7 @@ def create_app(
                 "settings.html",
                 _settings_context(
                     user_id=uid,
-                    error="Cakupan reset tidak valid. Pilih profil, dokumen, atau keduanya."
+                    error="Invalid reset scope. Choose profile, documents, or both."
                 ),
                 status_code=400,
             )
@@ -2454,6 +2507,7 @@ def create_app(
     ) -> HTMLResponse:
         uid = _current_user_id(request)
         ctx = _ctx(request)
+        profile_data = saas_db.get_profile(app.state.root, uid)
         apps = interview_prep.list_preparable_applications(app.state.root, ctx.root, uid)
         saved_preps = saas_db.list_interview_preps(app.state.root, uid)
         if prep is not None and prep.strip():
@@ -2507,11 +2561,48 @@ def create_app(
                 "active_mock": active_mock,
                 "mock_history": mock_history,
                 "aspect_labels": interview_practice.ASPECT_LABELS,
+                "salary_expectation": str(profile_data.get("salary_expectation") or "").strip(),
                 "job": _job_record(app, request),
                 "error": error,
                 "message": message,
             },
         )
+
+    @app.post("/interview/notes")
+    def interview_notes_form(
+        request: Request,
+        prep_key: str = Form(""),
+        notes: str = Form(""),
+    ) -> RedirectResponse:
+        uid = _current_user_id(request)
+        updated = saas_db.update_interview_prep_notes(
+            app.state.root, uid, prep_key.strip(), notes
+        )
+        if updated is None:
+            return RedirectResponse(
+                f"/interview?error={quote('Interview guide not found.')}",
+                status_code=303,
+            )
+        return RedirectResponse(
+            f"/interview?prep={quote(updated['prep_key'])}&message={quote('Catatan persiapan tersimpan.')}#interview-session-panel",
+            status_code=303,
+        )
+
+    @app.post("/api/interview/prep/{prep_key}/notes")
+    async def api_interview_prep_notes(request: Request, prep_key: str) -> dict:
+        uid = _current_user_id(request)
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = {}
+        if not isinstance(payload, dict):
+            payload = {}
+        updated = saas_db.update_interview_prep_notes(
+            app.state.root, uid, prep_key.strip(), str(payload.get("notes") or "")
+        )
+        if updated is None:
+            raise HTTPException(status_code=404, detail="Interview guide not found.")
+        return {"ok": True, "notes": updated.get("notes") or ""}
 
     @app.post("/interview/generate")
     def interview_generate_form(
@@ -2531,7 +2622,7 @@ def create_app(
             selected = apps[index]
         except (ValueError, IndexError):
             return RedirectResponse(
-                f"/interview?error={quote('Lamaran yang dipilih tidak valid. Pilih salah satu lamaran dari daftar.')}", status_code=303
+                f"/interview?error={quote('Invalid selection. Choose an item from the list.')}", status_code=303
             )
         pack = interview_prep.generate_interview_prep(
             app.state.root,
@@ -2563,7 +2654,7 @@ def create_app(
         uid = _current_user_id(request)
         item = saas_db.get_interview_prep(app.state.root, uid, prep_key)
         if item is None:
-            raise HTTPException(status_code=404, detail="Materi interview tidak ditemukan.")
+            raise HTTPException(status_code=404, detail="Interview guide not found.")
         return item
 
     @app.post("/api/interview/prep/generate")
@@ -2573,26 +2664,26 @@ def create_app(
         try:
             payload = await request.json()
         except Exception as exc:
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+            raise HTTPException(status_code=400, detail="Invalid JSON body.") from exc
         if not isinstance(payload, dict):
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+            raise HTTPException(status_code=400, detail="Invalid JSON body.")
         apps = interview_prep.list_preparable_applications(app.state.root, ctx.root, uid)
         selected = None
         if payload.get("app_id"):
             target_id = str(payload["app_id"]).strip()
             selected = next((a for a in apps if a.get("app_id") == target_id), None)
             if selected is None:
-                raise HTTPException(status_code=404, detail="Lamaran tidak ditemukan untuk akun ini.")
+                raise HTTPException(status_code=404, detail="Application not found in this account.")
         elif payload.get("prep_key"):
             target_key = str(payload["prep_key"]).strip()
             selected = next((a for a in apps if a.get("prep_key") == target_key), None)
             if selected is None:
-                raise HTTPException(status_code=404, detail="Lowongan tidak ditemukan untuk akun ini.")
+                raise HTTPException(status_code=404, detail="Job not found in this account.")
         elif payload.get("application") is not None:
             try:
                 selected = apps[int(payload["application"])]
             except (ValueError, IndexError) as exc:
-                raise HTTPException(status_code=400, detail="Indeks lamaran tidak valid.") from exc
+                raise HTTPException(status_code=400, detail="Invalid application index.") from exc
 
         if selected is None:
             raise HTTPException(status_code=400, detail="Pilih lamaran milik akun Anda terlebih dahulu.")
@@ -2639,7 +2730,7 @@ def create_app(
                 status_code=303,
             )
         return RedirectResponse(
-            f"/interview?prep={quote(attempt['prep_key'])}&q={quote(attempt['question_id'])}&message={quote('Feedback latihan tersimpan.')}#latihan-jawab",
+            f"/interview?prep={quote(attempt['prep_key'])}&q={quote(attempt['question_id'])}&message={quote('Practice feedback saved.')}#practice",
             status_code=303,
         )
 
@@ -2652,11 +2743,11 @@ def create_app(
         updated = saas_db.mark_best_practice_attempt(app.state.root, uid, attempt_id)
         if updated is None:
             return RedirectResponse(
-                f"/interview?error={quote('Percobaan latihan tidak ditemukan.')}",
+                f"/interview?error={quote('Practice attempt not found.')}",
                 status_code=303,
             )
         return RedirectResponse(
-            f"/interview?prep={quote(updated['prep_key'])}&q={quote(updated['question_id'])}&message={quote('Ditandai sebagai jawaban terbaik.')}#latihan-jawab",
+            f"/interview?prep={quote(updated['prep_key'])}&q={quote(updated['question_id'])}&message={quote('Marked as best answer.')}#practice",
             status_code=303,
         )
 
@@ -2726,10 +2817,10 @@ def create_app(
     ) -> dict:
         uid = _current_user_id(request)
         if not prep_key.strip():
-            raise HTTPException(status_code=400, detail="prep_key wajib diisi.")
+            raise HTTPException(status_code=400, detail="prep_key is required.")
         prep = saas_db.get_interview_prep(app.state.root, uid, prep_key.strip())
         if prep is None:
-            raise HTTPException(status_code=404, detail="Materi interview tidak ditemukan.")
+            raise HTTPException(status_code=404, detail="Interview guide not found.")
         items = saas_db.list_practice_attempts(
             app.state.root,
             uid,
@@ -2745,9 +2836,9 @@ def create_app(
         try:
             payload = await request.json()
         except Exception as exc:
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+            raise HTTPException(status_code=400, detail="Invalid JSON body.") from exc
         if not isinstance(payload, dict):
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+            raise HTTPException(status_code=400, detail="Invalid JSON body.")
         try:
             return interview_practice.submit_practice_answer(
                 app.state.root,
@@ -2768,7 +2859,7 @@ def create_app(
         uid = _current_user_id(request)
         updated = saas_db.mark_best_practice_attempt(app.state.root, uid, attempt_id)
         if updated is None:
-            raise HTTPException(status_code=404, detail="Percobaan latihan tidak ditemukan.")
+            raise HTTPException(status_code=404, detail="Practice attempt not found.")
         return updated
 
     @app.post("/api/interview/mock/start")
@@ -2777,9 +2868,9 @@ def create_app(
         try:
             payload = await request.json()
         except Exception as exc:
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+            raise HTTPException(status_code=400, detail="Invalid JSON body.") from exc
         if not isinstance(payload, dict):
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+            raise HTTPException(status_code=400, detail="Invalid JSON body.")
         try:
             return interview_practice.start_mock_interview(
                 app.state.root,
@@ -2797,7 +2888,7 @@ def create_app(
         uid = _current_user_id(request)
         session = saas_db.get_interview_mock_session(app.state.root, uid, session_id)
         if session is None:
-            raise HTTPException(status_code=404, detail="Sesi mock interview tidak ditemukan.")
+            raise HTTPException(status_code=404, detail="Mock interview session not found.")
         attempts = saas_db.list_practice_attempts(
             app.state.root,
             uid,
@@ -2813,9 +2904,9 @@ def create_app(
         try:
             payload = await request.json()
         except Exception as exc:
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+            raise HTTPException(status_code=400, detail="Invalid JSON body.") from exc
         if not isinstance(payload, dict):
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+            raise HTTPException(status_code=400, detail="Invalid JSON body.")
         try:
             return interview_practice.submit_mock_answer(
                 app.state.root,
@@ -2893,7 +2984,7 @@ def create_app(
             selected = jobs[idx]
         except (ValueError, IndexError):
             return RedirectResponse(
-                f"/skill-gaps?error={quote('Lowongan yang dipilih tidak valid. Pilih salah satu lowongan dari daftar.')}",
+                f"/skill-gaps?error={quote('Invalid job selection. Choose a job from the list.')}",
                 status_code=303,
             )
         try:
@@ -2929,7 +3020,7 @@ def create_app(
         uid = _current_user_id(request)
         item = saas_db.get_skill_gap_analysis(app.state.root, uid, gap_key)
         if item is None:
-            raise HTTPException(status_code=404, detail="Analisis celah skill tidak ditemukan.")
+            raise HTTPException(status_code=404, detail="Skill gap analysis not found.")
         return item
 
     @app.post("/api/skill-gaps/analyze")
@@ -2939,26 +3030,26 @@ def create_app(
         try:
             payload = await request.json()
         except Exception as exc:
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+            raise HTTPException(status_code=400, detail="Invalid JSON body.") from exc
         if not isinstance(payload, dict):
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+            raise HTTPException(status_code=400, detail="Invalid JSON body.")
         jobs = upskill_gap.list_analyzable_jobs(app.state.root, ctx.root, uid)
         selected = None
         if payload.get("app_id"):
             target_id = str(payload["app_id"]).strip()
             selected = next((j for j in jobs if j.get("app_id") == target_id), None)
             if selected is None:
-                raise HTTPException(status_code=404, detail="Lamaran tidak ditemukan untuk akun ini.")
+                raise HTTPException(status_code=404, detail="Application not found in this account.")
         elif payload.get("gap_key"):
             target_key = str(payload["gap_key"]).strip()
             selected = next((j for j in jobs if j.get("gap_key") == target_key), None)
             if selected is None:
-                raise HTTPException(status_code=404, detail="Lowongan tidak ditemukan untuk akun ini.")
+                raise HTTPException(status_code=404, detail="Job not found in this account.")
         elif payload.get("job_index") is not None:
             try:
                 selected = jobs[int(payload["job_index"])]
             except (ValueError, IndexError) as exc:
-                raise HTTPException(status_code=400, detail="Indeks lowongan tidak valid.") from exc
+                raise HTTPException(status_code=400, detail="Invalid job index.") from exc
         if selected is None:
             raise HTTPException(status_code=400, detail="Pilih lowongan milik akun Anda terlebih dahulu.")
         try:
@@ -2991,7 +3082,7 @@ def create_app(
                 f"/skill-gaps?error={quote(str(exc))}", status_code=303
             )
         return RedirectResponse(
-            f"/skill-gaps?gap={quote(gap_key)}&message={quote('Rekomendasi belajar per celah dibuat.')}#rencana-belajar",
+            f"/skill-gaps?gap={quote(gap_key)}&message={quote('Learning plan created.')}#learning-plan",
             status_code=303,
         )
 
@@ -3013,11 +3104,11 @@ def create_app(
             )
         except (LookupError, ValueError) as exc:
             return RedirectResponse(
-                f"/skill-gaps?gap={quote(gap_key)}&error={quote(str(exc))}#rencana-belajar",
+                f"/skill-gaps?gap={quote(gap_key)}&error={quote(str(exc))}#learning-plan",
                 status_code=303,
             )
         return RedirectResponse(
-            f"/skill-gaps?gap={quote(gap_key)}&message={quote('Status belajar diperbarui.')}#rencana-belajar",
+            f"/skill-gaps?gap={quote(gap_key)}&message={quote('Learning status updated.')}#learning-plan",
             status_code=303,
         )
 
@@ -3026,10 +3117,10 @@ def create_app(
         uid = _current_user_id(request)
         analysis = saas_db.get_skill_gap_analysis(app.state.root, uid, gap_key)
         if analysis is None:
-            raise HTTPException(status_code=404, detail="Analisis celah skill tidak ditemukan.")
+            raise HTTPException(status_code=404, detail="Skill gap analysis not found.")
         plan = upskill_plan.merge_plan_with_progress(app.state.root, uid, gap_key)
         if plan is None:
-            raise HTTPException(status_code=404, detail="Rekomendasi belajar belum dibuat.")
+            raise HTTPException(status_code=404, detail="Learning plan has not been created yet.")
         return plan
 
     @app.post("/api/skill-gaps/{gap_key}/plan")
@@ -3051,9 +3142,9 @@ def create_app(
         try:
             payload = await request.json()
         except Exception as exc:
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.") from exc
+            raise HTTPException(status_code=400, detail="Invalid JSON body.") from exc
         if not isinstance(payload, dict):
-            raise HTTPException(status_code=400, detail="Body JSON tidak valid.")
+            raise HTTPException(status_code=400, detail="Invalid JSON body.")
         try:
             return upskill_plan.update_gap_progress(
                 app.state.root,
@@ -3084,7 +3175,7 @@ def create_app(
             selected = rows[index]
         except (ValueError, IndexError):
             return RedirectResponse(
-                f"/interview?error={quote('Lamaran yang dipilih tidak valid. Pilih salah satu lamaran dari daftar.')}", status_code=303
+                f"/interview?error={quote('Invalid selection. Choose an item from the list.')}", status_code=303
             )
         job_id = app.state.jobs.submit(
             "interview",
@@ -3204,7 +3295,7 @@ def create_app(
         result = pipeline.run_report(ctx)
         if result.returncode == 0:
             return RedirectResponse("/report/view", status_code=303)
-        message = (result.stderr or result.stdout or "Pembuatan laporan gagal. Periksa data tracker Anda lalu coba lagi.")[:500]
+        message = (result.stderr or result.stdout or "Report generation failed. Check your tracker data and try again.")[:500]
         return RedirectResponse(
             f"/report?error={quote(message)}", status_code=303
         )
@@ -3225,7 +3316,18 @@ def create_app(
 
     @app.get("/salary", response_class=HTMLResponse)
     def salary_page(request: Request, error: str | None = None) -> HTMLResponse:
-        return render(request, "salary.html", {"result": None, "error": error})
+        ctx = _ctx(request)
+        return render(
+            request,
+            "salary.html",
+            {
+                "result": None,
+                "error": error,
+                "company": "",
+                "city": "",
+                "overview": state_views.salary_overview(ctx.root),
+            },
+        )
 
     @app.post("/salary", response_class=HTMLResponse)
     def salary_start(
@@ -3233,13 +3335,33 @@ def create_app(
         company: str = Form(""),
         city: str = Form(""),
     ) -> HTMLResponse:
-        if not company.strip():
-            return render(
-                request, "salary.html", {"result": None, "error": "Perusahaan wajib diisi."}
-            )
         ctx = _ctx(request)
-        result = pipeline.run_salary(ctx, company.strip(), city.strip())
-        return render(request, "salary.html", {"result": result, "error": None})
+        c_val = company.strip()
+        city_val = city.strip()
+        if not c_val:
+            return render(
+                request,
+                "salary.html",
+                {
+                    "result": None,
+                    "error": "Company is required.",
+                    "company": c_val,
+                    "city": city_val,
+                    "overview": state_views.salary_overview(ctx.root),
+                },
+            )
+        result = pipeline.run_salary(ctx, c_val, city_val)
+        return render(
+            request,
+            "salary.html",
+            {
+                "result": result,
+                "error": None,
+                "company": c_val,
+                "city": city_val,
+                "overview": state_views.salary_overview(ctx.root, company=c_val, city=city_val),
+            },
+        )
 
     @app.get("/verify", response_class=HTMLResponse)
     def verify_page(request: Request, error: str | None = None) -> HTMLResponse:
@@ -3251,6 +3373,7 @@ def create_app(
                 "options": state_views.pdf_options(ctx.root),
                 "result": None,
                 "error": error,
+                "selected": None,
             },
         )
 
@@ -3263,11 +3386,12 @@ def create_app(
         ctx = _ctx(request)
         options = state_views.pdf_options(ctx.root)
         temp_dir = None
+        selected: dict[str, Any] | None = None
         try:
             if upload is not None and upload.filename:
                 if not upload.filename.lower().endswith(".pdf"):
                     raise HTTPException(
-                        status_code=400, detail="Hanya file .pdf yang diizinkan."
+                        status_code=400, detail="Only .pdf files are allowed."
                     )
                 temp_dir = tempfile.mkdtemp(prefix="portal-verify-")
                 target = Path(temp_dir) / "candidate.pdf"
@@ -3285,24 +3409,56 @@ def create_app(
                             )
                         handle.write(chunk)
                 if total == 0:
-                    raise HTTPException(status_code=400, detail="File kosong.")
+                    raise HTTPException(status_code=400, detail="File is empty.")
+                selected = {
+                    "name": Path(upload.filename).name,
+                    "path": "",
+                    "folder": "Unggahan",
+                    "size_label": state_views._format_file_size(total),
+                    "pages": state_views._pdf_page_count(target),
+                }
             elif existing:
                 target = resolve_repo_path(
                     ctx.root, existing, allowed_dirs=VERIFY_DIRS
                 )
                 if target is None:
-                    raise HTTPException(status_code=404, detail="PDF tidak ditemukan.")
+                    raise HTTPException(status_code=404, detail="PDF not found.")
+                matched_opt = next((opt for opt in options if opt["path"] == existing), None)
+                if matched_opt is not None:
+                    selected = matched_opt
+                else:
+                    try:
+                        size_label = state_views._format_file_size(target.stat().st_size)
+                    except OSError:
+                        size_label = ""
+                    selected = {
+                        "name": target.name,
+                        "path": existing,
+                        "folder": "Tersimpan",
+                        "size_label": size_label,
+                        "pages": state_views._pdf_page_count(target),
+                    }
             else:
                 return render(
                     request,
                     "verify.html",
-                    {"options": options, "result": None, "error": "Pilih atau upload PDF."},
+                    {
+                        "options": options,
+                        "result": None,
+                        "error": "Select or upload a PDF.",
+                        "selected": None,
+                    },
                 )
             result = pipeline.run_verify(ctx, target)
             return render(
                 request,
                 "verify.html",
-                {"options": options, "result": result, "error": None},
+                {
+                    "options": options,
+                    "result": result,
+                    "error": None,
+                    "selected": selected,
+                },
             )
         finally:
             if temp_dir is not None:
@@ -3314,6 +3470,8 @@ def create_app(
         message: str | None = None,
         ingest_message: str | None = None,
         ingest_error: str | None = None,
+        history_message: str | None = None,
+        history_error: str | None = None,
     ) -> HTMLResponse:
         uid = _current_user_id(request)
         ctx = _ctx(request)
@@ -3322,7 +3480,9 @@ def create_app(
             request,
             "scrape.html",
             {
-                "rows": state_views.scrape_rows(ctx.root),
+                "rows": state_views.scrape_rows(
+                    ctx.root, owner_root=app.state.root, user_id=uid
+                ),
                 "adapters": adapters.adapter_catalog(app.state.root, uid),
                 "plan": summary["plan"],
                 "job": _job_record(app, request),
@@ -3331,6 +3491,8 @@ def create_app(
                 "ingest_message": ingest_message,
                 "ingest_error": ingest_error,
                 "ingest_url": "",
+                "history_message": history_message,
+                "history_error": history_error,
             },
         )
 
@@ -3342,13 +3504,51 @@ def create_app(
         ctx = _ctx(request)
         summary = billing.get_billing_summary(app.state.root, uid)
         submitted_url = ""
+        started_mono = time.monotonic()
+
+        def _record_ingest_activity(
+            status: str,
+            *,
+            log_lines: list[str],
+            job_key: str = "",
+            job_url: str = "",
+            result_data: dict | None = None,
+            last_msg: str = "",
+        ) -> None:
+            if saas_db.get_user(app.state.root, uid) is None:
+                return
+            elapsed = max(0, int((time.monotonic() - started_mono) * 1000))
+            saas_db.record_instant_activity(
+                app.state.root,
+                uid,
+                name="ingest_html",
+                status=status,
+                job_key=job_key,
+                job_url=job_url,
+                log_lines=log_lines,
+                result=result_data,
+                duration_ms=elapsed,
+                last_message=last_msg,
+            )
 
         def _render_error(msg: str, *, status_code: int = 400) -> HTMLResponse:
+            _record_ingest_activity(
+                "failed",
+                job_url=submitted_url,
+                log_lines=[
+                    f"Impor HTML manual (url={submitted_url or '-'})",
+                    f"FAILED: {msg}",
+                ],
+                result_data={"error": msg},
+                last_msg=msg,
+            )
             return render(
                 request,
                 "scrape.html",
                 {
-                    "rows": state_views.scrape_rows(ctx.root),
+                    "rows": state_views.scrape_rows(
+                        ctx.root, owner_root=app.state.root, user_id=uid
+                    ),
                     "adapters": adapters.adapter_catalog(app.state.root, uid),
                     "plan": summary["plan"],
                     "job": _job_record(app, request),
@@ -3357,6 +3557,8 @@ def create_app(
                     "ingest_message": None,
                     "ingest_error": msg,
                     "ingest_url": submitted_url,
+                    "history_message": None,
+                    "history_error": None,
                 },
                 status_code=status_code,
             )
@@ -3379,7 +3581,7 @@ def create_app(
                 filename = str(html_file.filename).strip().lower()
                 if not filename.endswith((".html", ".htm")):
                     return _render_error(
-                        "Format file tidak didukung. Unggah file .html atau .htm."
+                        "Unsupported file format. Upload a .html or .htm file."
                     )
                 chunks: list[bytes] = []
                 total = 0
@@ -3397,7 +3599,7 @@ def create_app(
                 raw_bytes = b"".join(chunks)
                 if not raw_bytes:
                     return _render_error(
-                        "File HTML kosong. Pilih file .html yang berisi halaman lowongan."
+                        "HTML file is empty. Select a .html file containing a job posting."
                     )
             finally:
                 await html_file.close()
@@ -3410,7 +3612,7 @@ def create_app(
                 )
         else:
             return _render_error(
-                "File atau kode HTML wajib diisi. Unggah file .html atau tempel HTML halaman lowongan terlebih dahulu."
+                "HTML file or markup is required. Upload a .html file or paste HTML first."
             )
 
         try:
@@ -3424,13 +3626,97 @@ def create_app(
             return _render_error(str(exc), status_code=status)
 
         if result.get("added"):
-            msg = f"Lowongan '{result.get('title')}' berhasil diimpor dari HTML manual."
+            msg = f"Imported '{result.get('title')}' from manual HTML."
+        elif result.get("updated"):
+            msg = f"Updated '{result.get('title')}' from manual HTML (status reset to new)."
         elif result.get("already_applied"):
-            msg = f"Lowongan '{result.get('title')}' sudah tercatat di tracker lamaran."
+            msg = f"'{result.get('title')}' is already in your application tracker."
         else:
-            msg = f"Lowongan '{result.get('title')}' sudah ada di daftar lowongan ditemukan."
+            msg = f"'{result.get('title')}' is already in your scraped jobs list."
+        _record_ingest_activity(
+            "succeeded",
+            job_key=str(result.get("key") or ""),
+            job_url=str(result.get("url") or submitted_url or ""),
+            log_lines=[
+                f"URL: {result.get('url') or submitted_url or '-'}",
+                f"Judul: {result.get('title') or '-'} ({result.get('company') or '-'})",
+                f"Guard: {result.get('guard') or 'clean'}",
+                msg,
+            ],
+            result_data=result,
+            last_msg=msg,
+        )
         return RedirectResponse(
             f"/scrape?ingest_message={quote(msg)}#manual-html",
+            status_code=303,
+        )
+
+    @app.post("/scrape/jobs/{job_key}/process")
+    def scrape_process_job_chain(request: Request, job_key: str) -> RedirectResponse:
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
+        seen = state_views.load_seen(ctx.root)
+        entry = seen.get(job_key)
+        if not isinstance(entry, dict):
+            return RedirectResponse(
+                f"/scrape?message={quote('Job not found in list.')}",
+                status_code=303,
+            )
+        job_url = str(entry.get("url") or "").strip()
+        job_id = app.state.jobs.submit(
+            "process_job",
+            lambda log: pipeline.run_process_job_chain(ctx, job_key, log),
+            user_id=uid,
+            job_key=job_key,
+            job_url=job_url,
+        )
+        return RedirectResponse(f"/scrape?job={job_id}", status_code=303)
+
+    @app.post("/scrape/jobs/{job_key}/delete")
+    def scrape_delete_job_history(request: Request, job_key: str) -> RedirectResponse:
+        from jobsearch import history as history_mod
+
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
+        try:
+            res = history_mod.forget_job_history(
+                ctx.root,
+                job_key,
+                owner_root=app.state.root,
+                user_id=uid,
+            )
+        except history_mod.HistoryError as exc:
+            return RedirectResponse(
+                f"/scrape?history_error={quote(str(exc))}#jobs-found",
+                status_code=303,
+            )
+        return RedirectResponse(
+            f"/scrape?history_message={quote(res['message'])}#jobs-found",
+            status_code=303,
+        )
+
+    @app.post("/scrape/history/clear")
+    def scrape_clear_job_history(
+        request: Request,
+        confirm_text: str = Form(""),
+    ) -> RedirectResponse:
+        from jobsearch import history as history_mod
+
+        uid = _current_user_id(request)
+        ctx = _ctx(request)
+        if confirm_text.strip().upper() != "DELETE":
+            err = "Confirmation did not match. Type DELETE in the confirmation field first."
+            return RedirectResponse(
+                f"/scrape?history_error={quote(err)}#delete-history",
+                status_code=303,
+            )
+        res = history_mod.clear_job_history(
+            ctx.root,
+            owner_root=app.state.root,
+            user_id=uid,
+        )
+        return RedirectResponse(
+            f"/scrape?history_message={quote(res['message'])}#jobs-found",
             status_code=303,
         )
 
@@ -3537,6 +3823,7 @@ def create_app(
             "rank.html",
             {
                 "rows": state_views.rank_rows(ctx.root, shortlisted_only),
+                "summary": state_views.rank_summary(ctx.root),
                 "shortlisted_only": shortlisted_only,
                 "job": _job_record(app, request),
             },
@@ -3594,12 +3881,22 @@ def create_app(
         url = url.strip()
         if not url.startswith(("http://", "https://")):
             return RedirectResponse(
-                f"/apply?error={quote('URL lowongan harus diawali http:// atau https://. Periksa kembali tautan yang Anda masukkan.')}", status_code=303
+                f"/apply?error={quote('Job URL must start with http:// or https://. Check the URL and try again.')}", status_code=303
             )
         uid = _current_user_id(request)
         ctx = _ctx(request)
+        matched_key = ""
+        norm_target = url.rstrip("/")
+        for k, ent in state_views.load_seen(ctx.root).items():
+            if isinstance(ent, dict) and str(ent.get("url") or "").strip().rstrip("/") == norm_target:
+                matched_key = str(k)
+                break
         job_id = app.state.jobs.submit(
-            "apply", lambda log: pipeline.run_apply(ctx, url, log), user_id=uid
+            "apply",
+            lambda log: pipeline.run_apply(ctx, url, log),
+            user_id=uid,
+            job_key=matched_key,
+            job_url=url,
         )
         return RedirectResponse(f"/apply?job={job_id}", status_code=303)
 
@@ -3612,13 +3909,13 @@ def create_app(
                 ctx.root, app_id, user_id=uid, db_root=app.state.root
             )
         except LookupError as exc:
-            raise HTTPException(status_code=404, detail="lamaran tidak ditemukan") from exc
+            raise HTTPException(status_code=404, detail="Application not found.") from exc
         except ValueError as exc:
             return RedirectResponse(
                 f"/apply?error={quote(str(exc))}#review-{app_id}", status_code=303
             )
         return RedirectResponse(
-            f"/apply?message={quote('Draf disetujui. Kirim lamaran secara manual lalu tandai terkirim.')}#review-{app_id}",
+            f"/apply?message={quote('Draft approved. Submit manually, then mark it sent.')}#review-{app_id}",
             status_code=303,
         )
 
@@ -3631,13 +3928,13 @@ def create_app(
                 ctx.root, app_id, user_id=uid, db_root=app.state.root
             )
         except LookupError as exc:
-            raise HTTPException(status_code=404, detail="lamaran tidak ditemukan") from exc
+            raise HTTPException(status_code=404, detail="Application not found.") from exc
         except ValueError as exc:
             return RedirectResponse(
                 f"/apply?error={quote(str(exc))}#review-{app_id}", status_code=303
             )
         return RedirectResponse(
-            f"/apply?message={quote('Lamaran ditandai dilewati (skipped).')}#review-{app_id}",
+            f"/apply?message={quote('Application skipped.')}#review-{app_id}",
             status_code=303,
         )
 
@@ -3652,7 +3949,7 @@ def create_app(
                 ctx.root, app_id, notes, user_id=uid, db_root=app.state.root
             )
         except LookupError as exc:
-            raise HTTPException(status_code=404, detail="lamaran tidak ditemukan") from exc
+            raise HTTPException(status_code=404, detail="Application not found.") from exc
         except ValueError as exc:
             return RedirectResponse(
                 f"/apply?error={quote(str(exc))}#review-{app_id}", status_code=303
@@ -3669,7 +3966,7 @@ def create_app(
             )
             return RedirectResponse(f"/apply?job={job_id}#review-{app_id}", status_code=303)
         return RedirectResponse(
-            f"/apply?message={quote('Catatan perubahan disimpan pada draf.')}#review-{app_id}",
+            f"/apply?message={quote('Revision note saved on draft.')}#review-{app_id}",
             status_code=303,
         )
 
@@ -3692,13 +3989,13 @@ def create_app(
                 db_root=app.state.root,
             )
         except LookupError as exc:
-            raise HTTPException(status_code=404, detail="lamaran tidak ditemukan") from exc
+            raise HTTPException(status_code=404, detail="Application not found.") from exc
         except ValueError as exc:
             return RedirectResponse(
                 f"/apply?error={quote(str(exc))}#review-{app_id}", status_code=303
             )
         return RedirectResponse(
-            f"/apply?message={quote('Lamaran ditandai terkirim manual (applied).')}#review-{app_id}",
+            f"/apply?message={quote('Application marked sent.')}#review-{app_id}",
             status_code=303,
         )
 
@@ -3727,7 +4024,7 @@ def create_app(
             ctx.root, app_id, user_id=uid, db_root=app.state.root
         )
         if entry is None:
-            raise HTTPException(status_code=404, detail="lamaran tidak ditemukan")
+            raise HTTPException(status_code=404, detail="Application not found.")
         return entry
 
     @app.get("/download")
@@ -3737,6 +4034,87 @@ def create_app(
         if target is None:
             raise HTTPException(status_code=404, detail="file not found")
         return FileResponse(target, filename=target.name)
+
+    @app.get("/activity", response_class=HTMLResponse)
+    def activity_page(
+        request: Request,
+        kind: str = Query(""),
+        status: str = Query(""),
+        id: str = Query(""),
+    ) -> HTMLResponse:
+        uid = _current_user_id(request)
+        cleaned_kind = kind.strip()
+        cleaned_status = status.strip().lower()
+        if cleaned_status not in saas_db.ACTIVITY_STATUSES:
+            cleaned_status = ""
+        activities = saas_db.list_activities(
+            app.state.root,
+            uid,
+            kind=cleaned_kind or None,
+            status=cleaned_status or None,
+            limit=200,
+        )
+        selected = (
+            saas_db.get_activity(app.state.root, uid, id.strip())
+            if id.strip()
+            else None
+        )
+        has_active = any(
+            item.get("status") in ("queued", "running") for item in activities
+        ) or bool(selected and selected.get("status") in ("queued", "running"))
+        return render(
+            request,
+            "activity.html",
+            {
+                "activities": activities,
+                "selected_activity": selected,
+                "kind_filter": cleaned_kind,
+                "status_filter": cleaned_status,
+                "kind_options": saas_db.list_activity_kinds(app.state.root, uid),
+                "status_options": list(saas_db.ACTIVITY_STATUSES),
+                "has_active": has_active,
+            },
+        )
+
+    @app.get("/api/activities")
+    def api_list_activities(
+        request: Request,
+        kind: str = Query(""),
+        status: str = Query(""),
+        id: str = Query(""),
+        limit: int = Query(100),
+    ) -> dict:
+        uid = _current_user_id(request)
+        cleaned_kind = kind.strip() or None
+        cleaned_status = status.strip().lower() or None
+        activities = saas_db.list_activities(
+            app.state.root,
+            uid,
+            kind=cleaned_kind,
+            status=cleaned_status,
+            limit=limit,
+        )
+        selected = (
+            saas_db.get_activity(app.state.root, uid, id.strip())
+            if id.strip()
+            else None
+        )
+        has_active = any(
+            item.get("status") in ("queued", "running") for item in activities
+        ) or bool(selected and selected.get("status") in ("queued", "running"))
+        return {
+            "activities": activities,
+            "selected": selected,
+            "has_active": has_active,
+        }
+
+    @app.get("/api/activities/{activity_id}")
+    def api_get_activity(request: Request, activity_id: str) -> dict:
+        uid = _current_user_id(request)
+        item = saas_db.get_activity(app.state.root, uid, activity_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Activity not found.")
+        return item
 
     @app.get("/api/jobs/latest")
     def latest_job(request: Request, name: str = Query("")) -> dict:

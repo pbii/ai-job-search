@@ -274,6 +274,7 @@ def run_multi_portal_scrape(
     )
 
     added_keys: list[str] = []
+    updated_keys: list[str] = []
     stored_entries: list[dict[str, Any]] = []
     butuh_manual_items: list[dict[str, Any]] = []
     raw_captures: list[dict[str, Any]] = []
@@ -344,17 +345,31 @@ def run_multi_portal_scrape(
             "tos_notice": detail_dict.get("tos_notice") or (adapter.tos_notice if adapter else ""),
         }
 
-        if key not in existing_seen:
+        refresh_key = str(item.get("_refresh_key") or "").strip()
+        target_key = refresh_key or key
+        if target_key in existing_seen and refresh_key:
+            existing_entry = existing_seen[target_key]
+            entry["first_seen"] = existing_entry.get("first_seen") or today_iso
+            raw_capture = (
+                detail_obj.to_raw_capture().to_dict()
+                if detail_obj is not None
+                else raw_capture
+            )
+            raw_rel_path = store_raw_capture(work_root, target_key, raw_capture)
+            entry["raw_capture_path"] = raw_rel_path
+            existing_seen[target_key] = entry
+            updated_keys.append(target_key)
+        elif key not in existing_seen:
             existing_seen[key] = entry
             added_keys.append(key)
-        stored_entries.append({"key": key, **entry})
+        stored_entries.append({"key": target_key, **entry})
         if stored_status == STATUS_MANUAL:
-            butuh_manual_items.append({"key": key, **entry})
+            butuh_manual_items.append({"key": target_key, **entry})
 
         if saas_db.get_user(store_root, user_id) is not None:
-            saas_db.upsert_scraped_job(store_root, user_id, key, entry)
+            saas_db.upsert_scraped_job(store_root, user_id, target_key, entry)
 
-    if added_keys:
+    if added_keys or updated_keys:
         _save_seen_atomic(seen_path, doc)
 
     if serp_calls > 0 and saas_db.get_user(store_root, user_id) is not None:
@@ -373,6 +388,7 @@ def run_multi_portal_scrape(
         "portal_reports": portal_reports,
         "dedup_stats": dedup_stats,
         "added": added_keys,
+        "updated": updated_keys,
         "new_jobs": len(added_keys),
         "entries": stored_entries,
         "butuh_manual_items": butuh_manual_items,

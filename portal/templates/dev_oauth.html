@@ -28,7 +28,7 @@
           {% include "_csrf.html" %}
           <input type="hidden" name="state" value="{{ state }}">
           <div class="field field--wide">
-            <label class="sr-only" for="email">Email address<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
+            <label class="sr-only" for="email">Email address<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
             <input class="auth-input" id="email" name="email" type="email" autocomplete="email" value="{{ email or '' }}" placeholder="Email address" required autofocus>
           </div>
           <div class="field field--wide">

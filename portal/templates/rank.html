@@ -1,22 +1,24 @@
 {% extends "base.html" %}
+{% from "_icons.html" import kpi_icon %}
 
 {% block title %}Rank — lamarin.ai{% endblock %}
 {% block page_title %}Rank{% endblock %}
 
 {% block content %}
+{% set sum = summary if summary is defined and summary else {'total': 0, 'shortlisted': 0, 'high_fit': 0, 'avg_score': none, 'avg_tone': 'neutral', 'avg_label': ''} %}
 <section class="section">
   <form class="form" method="post" action="/rank">
     {% include "_csrf.html" %}
     <div class="fab" data-fab>
-      <nav class="fab-actions" id="fab-actions" data-fab-actions aria-label="Aksi cepat" aria-hidden="true" inert>
-        <button class="fab-action" type="submit" data-busy-label="Menilai lowongan…" aria-label="Nilai lowongan" tabindex="-1">
-          <span class="fab-label" aria-hidden="true">Nilai lowongan</span>
+      <nav class="fab-actions" id="fab-actions" data-fab-actions aria-label="Quick actions" aria-hidden="true" inert>
+        <button class="fab-action" type="submit" data-busy-label="Ranking jobs…" aria-label="Rank jobs" tabindex="-1">
+          <span class="fab-label" aria-hidden="true">Rank jobs</span>
           <span class="fab-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 7h12M4 12h8M4 17h4"/><path d="M17.5 8.5v10"/><path d="M15 16l2.5 2.5L20 16"/></svg>
           </span>
         </button>
       </nav>
-      <button class="fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Buka aksi cepat">
+      <button class="fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Open quick actions">
         <svg class="fab-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
       </button>
     </div>
@@ -25,78 +27,162 @@
 
 {% include "_job.html" %}
 
-<section class="section card">
-  <div class="card-head">
-    <h2>Lowongan dinilai</h2>
-    <div class="filter-links">
-      <a class="{% if shortlisted_only %}is-active{% endif %}" href="/rank?shortlisted=1">Hanya favorit</a>
-      <a class="{% if not shortlisted_only %}is-active{% endif %}" href="/rank">Semua</a>
+<section class="section rank-kpi-grid" aria-label="Ranking score summary">
+  <article class="dash-kpi-card">
+    <div class="dash-kpi-head">
+      <span class="stat-label">Total ranked</span>
+      <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('bars') }}</span>
     </div>
+    <div class="dash-kpi-body">
+      <div class="dash-kpi-value-row">
+        <strong class="stat-value{% if sum.total == 0 %} stat-value--zero{% endif %}">{{ sum.total }}</strong>
+        {% if sum.high_fit > 0 %}
+        <span class="dash-trend">{{ sum.high_fit }} above threshold (≥80)</span>
+        {% endif %}
+      </div>
+      <span class="stat-meta">From scraped listings</span>
+    </div>
+  </article>
+
+  <article class="dash-kpi-card">
+    <div class="dash-kpi-head">
+      <span class="stat-label">Average score</span>
+      <span class="dash-kpi-icon dash-kpi-icon--success">{{ kpi_icon('sparkles') }}</span>
+    </div>
+    <div class="dash-kpi-body">
+      <div class="dash-kpi-value-row">
+        <strong class="stat-value{% if sum.avg_score is none %} stat-value--zero{% endif %}">{% if sum.avg_score is not none %}{{ sum.avg_score }}{% else %}-{% endif %}</strong>
+        {% if sum.avg_label %}
+        <span class="status-pill status-pill--{{ sum.avg_tone }}">{{ sum.avg_label }}</span>
+        {% endif %}
+      </div>
+      <span class="stat-meta">Based on profile &amp; criteria</span>
+    </div>
+  </article>
+
+  <article class="dash-kpi-card">
+    <div class="dash-kpi-head">
+      <span class="stat-label">Shortlist</span>
+      <span class="dash-kpi-icon dash-kpi-icon--warning">{{ kpi_icon('star_fill') }}</span>
+    </div>
+    <div class="dash-kpi-body">
+      <div class="dash-kpi-value-row">
+        <strong class="stat-value{% if sum.shortlisted == 0 %} stat-value--zero{% endif %}">{{ sum.shortlisted }}</strong>
+        {% if sum.shortlisted > 0 %}
+        <span class="stat-meta">Shortlisted</span>
+        {% endif %}
+      </div>
+      <span class="stat-meta">Priority for CV tailoring</span>
+    </div>
+  </article>
+</section>
+
+<section class="section dash-table-card" id="ranked-jobs">
+  <div class="card-head">
+    <div class="dash-card-title-row">
+      <h2>Ranked jobs</h2>
+      <span class="status-pill status-pill--info">{{ rows|length }}</span>
+    </div>
+    <nav class="rank-filter-pills" aria-label="Filter ranked jobs">
+      <a class="rank-filter-pill{% if shortlisted_only %} is-active{% endif %}" href="/rank?shortlisted=1">
+        {{ kpi_icon('star_fill' if shortlisted_only else 'star') }}
+        <span>Shortlist only</span>
+      </a>
+      <a class="rank-filter-pill{% if not shortlisted_only %} is-active{% endif %}" href="/rank">All</a>
+    </nav>
   </div>
+
   {% if rows %}
-  <div class="table-wrap">
-    <table class="table--wide">
-      <thead>
-        <tr>
-          <th class="col-fit">Skor</th>
-          <th class="col-fit">Putusan</th>
-          <th class="col-meta">Posisi</th>
-          <th class="col-meta">Perusahaan</th>
-          <th class="col-prose">Alasan penilaian</th>
-          <th class="col-prose">Alasan tidak lolos</th>
-          <th class="col-fit">Shortlist</th>
-          <th class="col-actions">Aksi</th>
-        </tr>
-      </thead>
-      <tbody>
-      {% for row in rows %}
-        <tr>
-          <td class="col-fit"><strong>{{ row.score if row.score is not none else '-' }}</strong></td>
-          <td class="col-fit">{{ row.verdict }}</td>
-          <td class="col-meta">{{ row.title }}</td>
-          <td class="col-meta">{{ row.company }}</td>
-          <td class="col-prose">
-            {% if row.reasons %}
-            <ul class="reason-list">
-              {% for dimension, reason in row.reasons.items() %}
-              <li><strong>{{ dimension }}</strong>: {{ reason }}</li>
-              {% endfor %}
-            </ul>
-            {% else %}-{% endif %}
-          </td>
-          <td class="col-prose">
+  <div class="rank-list">
+    {% for row in rows %}
+    <article class="rank-row">
+      <div class="rank-row-left">
+        <span class="rank-star{% if row.shortlisted %} rank-star--active{% endif %}" title="{% if row.shortlisted %}Shortlisted{% else %}Not shortlisted{% endif %}">
+          {{ kpi_icon('star_fill' if row.shortlisted else 'star') }}
+        </span>
+        <span class="avatar-initials" aria-hidden="true">{{ row.initials }}</span>
+        <div class="rank-row-info">
+          <div class="rank-row-head">
+            <h3 class="rank-row-title">{{ row.title }}</h3>
+            {% if row.portal %}
+            <span class="rank-portal-tag">{{ row.portal }}</span>
+            {% endif %}
+            {% if row.shortlisted %}
+            <span class="status-pill status-pill--success">Shortlist</span>
+            {% endif %}
             {% if row.veto_reasons %}
-            <ul class="reason-list">{% for reason in row.veto_reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
-            {% else %}-{% endif %}
-          </td>
-          <td class="col-fit">{% if row.shortlisted %}Ya{% else %}Tidak{% endif %}</td>
-          <td class="col-actions">
-            <div class="rank-cell-actions">
-              {% if row.app_status %}
-              <div class="rank-app-meta">
-                <span class="card-meta">{{ row.app_status }}</span>
-                {% if row.app_id %}<a href="/apply#review-{{ row.app_id }}">Tinjau</a>{% endif %}
+            <span class="status-pill status-pill--danger">Disqualified</span>
+            {% elif row.verdict and row.verdict != '-' %}
+            <span class="status-pill status-pill--neutral">{{ row.verdict }}</span>
+            {% endif %}
+          </div>
+          <p class="rank-row-sub">
+            {{ row.company }}{% if row.location %} · {{ row.location }}{% endif %}
+          </p>
+
+          {% if row.reasons or row.veto_reasons %}
+          <details class="rank-row-details">
+            <summary>Score details</summary>
+            <div class="rank-details-body">
+              {% if row.reasons %}
+              <div>
+                <span class="rank-details-heading">Score breakdown</span>
+                <ul class="reason-list">
+                  {% for dimension, reason in row.reasons.items() %}
+                  <li><strong>{{ dimension }}</strong>: {{ reason }}</li>
+                  {% endfor %}
+                </ul>
               </div>
               {% endif %}
-              <a href="/skill-gaps?company={{ row.company|urlencode }}&role={{ row.title|urlencode }}">Analisis celah skill</a>
-              {% if row.url and row.url.startswith(('http://', 'https://')) %}
-              <form class="table-action-form" method="post" action="/apply">
-                {% include "_csrf.html" %}
-                <input type="hidden" name="url" value="{{ row.url }}">
-                <button class="button" type="submit" data-busy-label="Menyiapkan lamaran…">Siapkan lamaran</button>
-              </form>
-              {% elif not row.app_status %}
-              -
+              {% if row.veto_reasons %}
+              <div>
+                <span class="rank-details-heading">Disqualification reasons</span>
+                <ul class="reason-list">
+                  {% for reason in row.veto_reasons %}
+                  <li>{{ reason }}</li>
+                  {% endfor %}
+                </ul>
+              </div>
               {% endif %}
             </div>
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
+          </details>
+          {% endif %}
+        </div>
+      </div>
+
+      <div class="rank-row-right">
+        <div class="rank-score-box">
+          <div class="rank-score-head">
+            <span class="rank-score-label">Score</span>
+            <strong class="rank-score-val rank-score-val--{{ row.score_tone }}">{{ row.score if row.score is not none else '-' }}</strong>
+          </div>
+          <progress class="rank-progress rank-progress--{{ row.score_tone }}" max="100" value="{{ row.score_pct }}"></progress>
+        </div>
+
+        <div class="rank-row-actions">
+          <div class="rank-action-buttons">
+            <a class="button button--secondary button--sm" href="/skill-gaps?company={{ row.company|urlencode }}&role={{ row.title|urlencode }}">Skill gaps</a>
+            {% if row.url and row.url.startswith(('http://', 'https://')) %}
+            <form class="table-action-form" method="post" action="/apply">
+              {% include "_csrf.html" %}
+              <input type="hidden" name="url" value="{{ row.url }}">
+              <button class="button button--sm" type="submit" data-busy-label="Preparing…">Prepare draft</button>
+            </form>
+            {% endif %}
+          </div>
+          {% if row.app_status %}
+          <div class="rank-meta-links">
+            <span class="card-meta">{{ row.app_status }}</span>
+            {% if row.app_id %}<a class="scrape-inline-link" href="/apply#review-{{ row.app_id }}">Review</a>{% endif %}
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </article>
+    {% endfor %}
   </div>
   {% else %}
-  <p class="empty">Belum ada lowongan yang dinilai.</p>
+  <p class="empty">No ranked jobs yet.</p>
   {% endif %}
 </section>
 {% endblock %}

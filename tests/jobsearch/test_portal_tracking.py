@@ -148,9 +148,9 @@ class PortalTrackingTest(unittest.TestCase):
     def test_salary_page_help_and_missing_data(self):
         page = self.client.get("/salary")
         self.assertEqual(page.status_code, 200)
-        self.assertIn("Perusahaan", page.text)
+        self.assertIn("Company", page.text)
         self.assertNotIn("Cari acuan gaji dari data yang Anda simpan.", page.text)
-        self.assertIn("Kota", page.text)
+        self.assertIn("City", page.text)
         self.assertNotIn("(opsional)", page.text)
         self.assertNotIn('for="role"', page.text)
 
@@ -158,7 +158,7 @@ class PortalTrackingTest(unittest.TestCase):
             data={"company": "Acme", "city": "Jakarta"}
         )
         self.assertEqual(response.status_code, 200)
-        self.assertIn("Data gaji belum ada", response.text)
+        self.assertIn("No salary data available", response.text)
         self.assertNotIn("convert_salary_excel.py", response.text)
 
     def test_salary_benchmark_renders(self):
@@ -192,13 +192,13 @@ class PortalTrackingTest(unittest.TestCase):
 
         existing = post_csrf(self.client, "/verify", self.csrf, data={"existing": "cv/dummy.pdf"})
         self.assertEqual(existing.status_code, 200)
-        self.assertIn("Hasil verifikasi", existing.text)
+        self.assertIn("Result", existing.text)
 
         upload = post_csrf(self.client, "/verify", self.csrf,
             files={"upload": ("dummy.pdf", b"%PDF-1.4\n%%EOF\n", "application/pdf")},
         )
         self.assertEqual(upload.status_code, 200)
-        self.assertIn("Hasil verifikasi", upload.text)
+        self.assertIn("Result", upload.text)
 
         bad_upload = post_csrf(self.client, "/verify", self.csrf,
             files={"upload": ("bad.exe", b"MZ", "application/octet-stream")},

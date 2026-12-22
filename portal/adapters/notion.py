@@ -235,8 +235,8 @@ class NotionAdapter(SyncAdapter):
     adapter_tier = 2
     source_type = "notion_dummy"
     tos_notice = (
-        "Mode adapter Notion DUMMY aktif — tidak ada panggilan jaringan ke Notion "
-        "dan kredensial menggunakan placeholder DUMMY."
+        "Notion dummy adapter is active — no network calls are made and "
+        "credentials use a DUMMY placeholder."
     )
 
     def __init__(

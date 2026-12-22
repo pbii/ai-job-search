@@ -47,7 +47,7 @@ class PortalTermsPageTest(unittest.TestCase):
         self.assertIn("lamarin.ai", html)
         self.assertIn("Terms", html)
         self.assertIn("approve-first", html.lower())
-        self.assertIn("server pribadi", html.lower())
+        self.assertIn("server running this portal", html.lower())
         self.assertIn('href="/pricing"', html)
 
         # Must NOT contain invented prices, quota numbers, legal entities, or contacts.

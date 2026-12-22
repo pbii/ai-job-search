@@ -131,6 +131,7 @@ class PortalPipelineTest(unittest.TestCase):
 
     def tearDown(self):
         self.client.close()
+        self.app.state.jobs.shutdown(timeout=2.0)
         self.tmp.cleanup()
 
     def login(self):
@@ -217,7 +218,7 @@ class PortalPipelineTest(unittest.TestCase):
         }.items():
             self.assertIn(f'data-count="{name}">{value}<', report_page.text)
         self.assertIn("Pipeline", report_page.text)
-        self.assertIn("Lamaran", report_page.text)
+        self.assertIn("Applications", report_page.text)
 
     def test_pipeline_pages_render_when_logged_in(self):
         for path in ("/scrape", "/rank", "/apply"):
@@ -342,7 +343,7 @@ class PortalPipelineTest(unittest.TestCase):
             self.assertIn("drafted", handle.read())
         page = self.client.get(f"/apply?job={job}")
         self.assertEqual(page.status_code, 200)
-        self.assertIn("Unduh CV", page.text)
+        self.assertIn("Download CV", page.text)
         self.assertIn("/download?path=", page.text)
         self.assertNotIn(HIDDEN, page.text)
 

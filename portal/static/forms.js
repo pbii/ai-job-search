@@ -100,7 +100,7 @@ window.addEventListener("pageshow", (event) => {
       toggle.setAttribute("aria-expanded", String(open));
       toggle.setAttribute(
         "aria-label",
-        open ? "Tutup navigasi" : "Buka navigasi"
+        open ? "Close navigation" : "Open navigation"
       );
     }
   }
@@ -122,7 +122,7 @@ window.addEventListener("pageshow", (event) => {
       document.body.classList.remove("sidebar-collapsed");
       setOpen(false);
       toggle.setAttribute("aria-expanded", "false");
-      toggle.setAttribute("aria-label", "Buka navigasi");
+      toggle.setAttribute("aria-label", "Open navigation");
       syncLinkTitles(false);
       return;
     }
@@ -130,7 +130,7 @@ window.addEventListener("pageshow", (event) => {
     toggle.setAttribute("aria-expanded", String(!collapsed));
     toggle.setAttribute(
       "aria-label",
-      collapsed ? "Bentangkan navigasi" : "Ciutkan navigasi"
+      collapsed ? "Expand navigation" : "Collapse navigation"
     );
     syncLinkTitles(collapsed);
   }
@@ -285,7 +285,7 @@ window.addEventListener("pageshow", (event) => {
     toggle.setAttribute("aria-expanded", String(open));
     toggle.setAttribute(
       "aria-label",
-      open ? "Tutup aksi cepat" : "Buka aksi cepat"
+      open ? "Close quick actions" : "Open quick actions"
     );
     actions.toggleAttribute("inert", !open);
     actions.setAttribute("aria-hidden", String(!open));
@@ -328,8 +328,8 @@ document.addEventListener("click", (event) => {
   target.setAttribute(
     "aria-label",
     nextVisible
-      ? (target.dataset.hideLabel || "Sembunyikan kata sandi")
-      : (target.dataset.showLabel || "Tampilkan kata sandi")
+      ? (target.dataset.hideLabel || "Hide password")
+      : (target.dataset.showLabel || "Show password")
   );
 });
 

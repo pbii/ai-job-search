@@ -265,12 +265,12 @@ def render_offline_report_html(report_data: dict[str, Any]) -> str:
         )
         apps_section_body = (
             "<table>"
-            "<thead><tr><th>Perusahaan</th><th>Posisi</th><th>Status</th><th>Tanggal</th><th>Sumber</th></tr></thead>"
+            "<thead><tr><th>Company</th><th>Role</th><th>Status</th><th>Date</th><th>Source</th></tr></thead>"
             f"<tbody>{app_rows_html}</tbody>"
             "</table>"
         )
     else:
-        apps_section_body = '<p class="empty">Belum ada data lamaran yang tersimpan.</p>'
+        apps_section_body = '<p class="empty">No applications yet.</p>'
 
     optional_sections: list[str] = []
     if preps:
@@ -348,28 +348,28 @@ def render_offline_report_html(report_data: dict[str, Any]) -> str:
         <strong class="stat-value">{int(stats['shortlisted_jobs'])}</strong>
       </article>
       <article class="stat-card">
-        <span class="stat-label">Variasi status</span>
+        <span class="stat-label">Unique statuses</span>
         <strong class="stat-value">{int(stats['unique_statuses'])}</strong>
       </article>
       <article class="stat-card">
-        <span class="stat-label">Variasi sumber</span>
+        <span class="stat-label">Unique sources</span>
         <strong class="stat-value">{int(stats['unique_sources'])}</strong>
       </article>
     </section>
 
     <section class="grid-2">
       <article class="card">
-        <h2>Statistik Per Status</h2>
-        {_render_kv_table(stats['by_status'], 'Status Pipeline', 'Belum ada status lamaran tersimpan.')}
+        <h2>By status</h2>
+        {_render_kv_table(stats['by_status'], 'Pipeline status', 'No statuses yet.')}
       </article>
       <article class="card">
-        <h2>Statistik Per Sumber</h2>
-        {_render_kv_table(stats['by_source'], 'Sumber', 'Belum ada sumber lamaran tersimpan.')}
+        <h2>By source</h2>
+        {_render_kv_table(stats['by_source'], 'Source', 'No sources yet.')}
       </article>
     </section>
 
     <section class="card" id="applications-table">
-      <h2>Daftar Lamaran</h2>
+      <h2>Applications</h2>
       {apps_section_body}
     </section>
 

@@ -32,19 +32,19 @@ class MicrocopyStaticAuditTest(unittest.TestCase):
         templates = sorted(
             p.name for p in (REPO_ROOT / "portal" / "templates").glob("*.html")
         )
-        self.assertEqual(len(templates), 32)
+        self.assertEqual(len(templates), 33)
 
         guide_path = REPO_ROOT / "portal" / "MICROCOPY.md"
         self.assertTrue(guide_path.is_file())
         guide = guide_path.read_text(encoding="utf-8")
 
         for heading in (
-            "Bahasa dan Tata Bahasa",
-            "Kamus Istilah Baku",
-            "Skala dan Hierarki Teks",
-            "Pola Sistemik",
-            "Inventarisasi Seluruh 32 Template",
-            "Penyimpangan yang Sengaja Dibiarkan",
+            "Language Rules",
+            "Standard Glossary",
+            "Before / After Examples",
+            "Typography Scale",
+            "Layout, Spacing, and Component Proportions",
+            "Template Inventory (All 33 Templates)",
         ):
             self.assertIn(heading, guide)
 
@@ -73,7 +73,7 @@ class MicrocopyStaticAuditTest(unittest.TestCase):
                 block = match.group(1)
                 if " required" in block:
                     self.assertIn(
-                        '<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span>',
+                        '<span class="field-flag" title="Required" aria-hidden="true">*</span>',
                         block,
                         f"Missing required asterisk flag in {path.name}: {block}",
                     )
@@ -135,7 +135,7 @@ class MicrocopyStaticAuditTest(unittest.TestCase):
 
     def test_spacing_symmetry_and_table_proportion_rules_and_guides(self):
         guide = (REPO_ROOT / "portal" / "MICROCOPY.md").read_text(encoding="utf-8")
-        self.assertIn("Tata Letak, Spasi, dan Proporsi Komponen", guide)
+        self.assertIn("Layout, Spacing, and Component Proportions", guide)
         agents_md = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("portal/MICROCOPY.md", agents_md)
 
@@ -208,14 +208,14 @@ class PortalMicrocopyRenderTest(unittest.TestCase):
         )
         self.assertEqual(login_res.status_code, 303)
 
-        self.assertIn("Antrean persetujuan", self.client.get("/dashboard").text)
-        self.assertIn("Lowongan ditemukan", self.client.get("/scrape").text)
+        self.assertIn("Approval queue", self.client.get("/dashboard").text)
+        self.assertIn("Jobs found", self.client.get("/scrape").text)
         rank_html = self.client.get("/rank").text
-        self.assertIn("Belum ada lowongan yang dinilai.", rank_html)
+        self.assertIn("No ranked jobs yet.", rank_html)
         self.assertNotIn("Buka aksi cepat lalu pilih", rank_html)
-        self.assertIn("URL lowongan", self.client.get("/apply").text)
-        self.assertIn("URL halaman portal", self.client.get("/portals").text)
-        self.assertIn("Laporan dashboard offline (HTML mandiri)", self.client.get("/report").text)
+        self.assertIn("Job URL", self.client.get("/apply").text)
+        self.assertIn("Portal URL", self.client.get("/portals").text)
+        self.assertIn("Offline report", self.client.get("/report").text)
 
         # Two-part error validation message on /portals
         csrf_logged = csrf_token(self.client, "/portals")
@@ -228,7 +228,7 @@ class PortalMicrocopyRenderTest(unittest.TestCase):
         )
         self.assertEqual(err_res.status_code, 303)
         portals_err = self.client.get(err_res.headers["location"]).text
-        self.assertIn("URL portal wajib diisi. Tempel URL halaman pencarian portal terlebih dahulu.", portals_err)
+        self.assertIn("Portal URL is required. Paste a portal search URL first.", portals_err)
 
     def test_brand_renders_lamarin_ai_across_surfaces_and_email_alerts(self):
         # Public surfaces: landing page, pricing, login, register, 404

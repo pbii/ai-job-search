@@ -1,289 +1,640 @@
 {% extends "base.html" %}
+{% from "_icons.html" import kpi_icon %}
 
 {% block title %}Interview — lamarin.ai{% endblock %}
 {% block page_title %}Interview{% endblock %}
 
 {% block content %}
+{% set seen_ns = namespace(keys=[]) %}
+{% set total_apps = applications|length %}
+
 <section class="section card">
-  <div class="card-head">
-    <h2>Siapkan materi interview</h2>
-  </div>
-  {% if message %}<p class="alert alert--success" role="status">{{ message }}</p>{% endif %}
-  {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
-  {% if applications %}
-  <form class="form" method="post" action="/interview/generate">
-    {% include "_csrf.html" %}
-    <div class="field field--wide">
-      <label for="application">Lamaran<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
-      <select id="application" name="application" required>
-        {% for row in applications %}
-        <option value="{{ loop.index0 }}"{% if active_prep and active_prep.prep_key == row.prep_key %} selected{% endif %}>
-          {{ row.company or '-' }} — {{ row.role or '-' }} ({{ row.status or '-' }}){% if row.has_prep %} [Materi tersimpan]{% endif %}
-        </option>
-        {% endfor %}
-      </select>
+  <div class="card-head interview-cand-head">
+    <div class="dash-card-title-row">
+      <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('psychology') }}</span>
+      <h2>Interview prep</h2>
     </div>
-    <fieldset>
-      <legend>Detail wawancara</legend>
-      <div class="field-grid">
-        <div class="field">
-          <label for="stage">Tahap wawancara</label>
-          <input id="stage" name="stage" placeholder="phone screen / technical / final">
-        </div>
-        <div class="field">
-          <label for="date">Tanggal wawancara</label>
-          <input id="date" name="date" type="date">
-        </div>
-        <div class="field">
-          <label for="format">Format wawancara</label>
-          <input id="format" name="format" placeholder="video / onsite / telepon">
-        </div>
-        <div class="field">
-          <label for="interviewers">Pewawancara</label>
-          <input id="interviewers" name="interviewers" placeholder="nama dan jabatan (pisahkan dengan koma)">
-        </div>
-        <div class="field field--wide">
-          <label for="posting_text">Deskripsi lowongan tambahan</label>
-          <textarea class="textarea--compact" id="posting_text" name="posting_text" rows="4" placeholder="Tempel deskripsi lowongan bila belum tersimpan di arsip agar pertanyaan &amp; riset perusahaan lebih spesifik."></textarea>
-        </div>
-      </div>
-    </fieldset>
-    <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Menyusun materi…">Generate / Perbarui Materi</button>
-      <button class="button button--secondary" type="submit" formaction="/interview" data-busy-label="Menyiapkan wawancara…">Siapkan via agen CLI</button>
-    </div>
-  </form>
-  {% else %}
-  <p class="empty">Belum ada lamaran untuk dipersiapkan.</p>
-  {% endif %}
-</section>
-
-{% if saved_preps %}
-<section class="section card">
-  <div class="card-head">
-    <h2>Materi Interview Tersimpan</h2>
-    <span class="card-meta">{{ saved_preps|length }} lowongan</span>
-  </div>
-  <ul class="attention-list">
-    {% for item in saved_preps %}
-    <li class="attention-item">
-      <div class="attention-item-body">
-        <strong>{{ item.company }} — {{ item.role }}</strong>
-        <span class="card-meta">Tahap: {{ item.stage or 'general' }} · Diperbarui: {{ item.updated_at[:10] }}</span>
-      </div>
-      <div class="attention-item-actions">
-        <a href="/interview?prep={{ item.prep_key|urlencode }}">Buka materi</a>
-      </div>
-    </li>
-    {% endfor %}
-  </ul>
-</section>
-{% endif %}
-
-{% if requested_prep and not active_prep %}
-<p class="alert alert--error" role="alert">Materi interview untuk lowongan tersebut tidak ditemukan pada akun Anda.</p>
-{% endif %}
-
-{% if active_prep %}
-<section class="section card" id="interview-prep-pack">
-  <div class="card-head">
-    <div>
-      <h2>Materi Interview — {{ active_prep.company }} ({{ active_prep.role }})</h2>
-      <p class="card-meta">
-        Tahap: {{ active_prep.stage or 'general' }}
-        {% if active_prep.interview_date %} · Tanggal: {{ active_prep.interview_date }}{% endif %}
-        {% if active_prep.interview_format %} · Format: {{ active_prep.interview_format }}{% endif %}
-      </p>
-    </div>
-    {% if active_prep.prep_file %}
-    <a class="button button--secondary" href="/download?path={{ active_prep.prep_file|urlencode }}">Unduh Markdown</a>
+    {% if total_apps > 0 or saved_preps %}
+    <span class="status-pill status-pill--neutral interview-count-pill">{{ total_apps if total_apps > 0 else saved_preps|length }} active</span>
     {% endif %}
   </div>
 
-  <section class="section">
-    <h3>1. Ringkasan Riset Perusahaan</h3>
-    <p>{{ active_prep.company_research.summary }}</p>
-    <ul>
-      <li><strong>Proyek / Produk:</strong> {{ active_prep.company_research.projects }}</li>
-      <li><strong>Nilai / Budaya:</strong> {{ active_prep.company_research.values }}</li>
-      <li><strong>Posisi Pasar:</strong> {{ active_prep.company_research.market_position }}</li>
-      <li><strong>Struktur Tim:</strong> {{ active_prep.company_research.team_structure }}</li>
-    </ul>
-  </section>
+  {% if message %}<p class="alert alert--success" role="status">{{ message }}</p>{% endif %}
+  {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
 
-  <section class="section">
-    <h3>2. Pertanyaan yang Mungkin Ditanyakan</h3>
-    <h4>Pertanyaan Teknis</h4>
-    <ul>
-      {% for q in active_prep.questions.technical %}
-      <li>
-        <strong>{{ q.question }}</strong>
-        <div><small>Konteks: {{ q.reason }}</small></div>
-      </li>
-      {% endfor %}
-    </ul>
-
-    <h4>Pertanyaan Behavioral</h4>
-    <ul>
-      {% for q in active_prep.questions.behavioral %}
-      <li>
-        <strong>{{ q.question }}</strong>
-        <div><small>Konteks: {{ q.reason }} · Referensi STAR: {{ q.star_ref }}</small></div>
-      </li>
-      {% endfor %}
-    </ul>
-
-    <h4>Pertanyaan Sulit</h4>
-    <ul>
-      {% for q in active_prep.questions.tough %}
-      <li>
-        <strong>{{ q.question }}</strong>
-        <div><small>Konteks: {{ q.reason }}</small></div>
-        <div><small>Panduan jujur: {{ q.guidance }}</small></div>
-      </li>
-      {% endfor %}
-    </ul>
-  </section>
-
-  <section class="section">
-    <h3>3. STAR Stories (4–6 Contoh, 1–2 Menit)</h3>
-    <div class="review-list">
-      {% for story in active_prep.star_stories %}
-      <article class="review-card">
-        <div class="review-head">
-          <h4>{{ story.number }}. {{ story.title }}</h4>
-          {% if story.is_gap %}
-          <span class="card-meta">Celah kompetensi</span>
-          {% else %}
-          <span class="card-meta">Dari profil nyata</span>
-          {% endif %}
+  {% if applications or saved_preps %}
+  <div class="interview-cand-grid">
+    {% for row in applications %}
+    {% set seen_ns.keys = seen_ns.keys + [row.prep_key] %}
+    {% set saved_ns = namespace(item=none) %}
+    {% for sp in saved_preps %}
+      {% if sp.prep_key == row.prep_key %}
+        {% set saved_ns.item = sp %}
+      {% endif %}
+    {% endfor %}
+    {% set saved = saved_ns.item %}
+    {% set is_active = active_prep and active_prep.prep_key == row.prep_key %}
+    {% set raw_company = (row.company or '?')|string|trim %}
+    {% set company_words = raw_company.split() %}
+    {% if company_words|length >= 2 %}
+      {% set initials = (company_words[0][:1] ~ company_words[1][:1])|upper %}
+    {% else %}
+      {% set initials = raw_company[:2]|upper %}
+    {% endif %}
+    <article class="interview-cand-card{% if is_active %} is-active{% endif %}">
+      <div class="interview-cand-top">
+        <div class="interview-cand-identity">
+          <span class="avatar-initials interview-cand-avatar{% if is_active %} is-active{% elif loop.index0 % 3 == 1 %} is-secondary{% elif loop.index0 % 3 == 2 %} is-tertiary{% endif %}" aria-hidden="true">{{ initials }}</span>
+          <div class="interview-cand-copy">
+            <h3 class="interview-cand-title">{{ row.company or '-' }} · {{ row.role or '-' }}</h3>
+            <p class="interview-cand-sub">
+              {% if saved and saved.stage %}{{ saved.stage|replace('_', ' ')|title }}{% else %}{{ row.status or 'applied' }}{% endif %}
+              {% if saved and saved.interview_date %} · <span class="nowrap">{{ saved.interview_date }}</span>{% elif row.date %} · <span class="nowrap">{{ row.date }}</span>{% endif %}
+            </p>
+          </div>
         </div>
-        <p><strong>S:</strong> {{ story.situation }}</p>
-        <p><strong>T:</strong> {{ story.task }}</p>
-        <p><strong>A:</strong> {{ story.action }}</p>
-        <p><strong>R:</strong> {{ story.result }}</p>
-        <p><small><strong>Pelajaran:</strong> {{ story.lesson }}</small></p>
-        <p><small><strong>Use for:</strong> {{ story.use_for|join(', ') }}</small></p>
-      </article>
-      {% endfor %}
-    </div>
-  </section>
+        {% if is_active %}
+        <span class="status-pill status-pill--surface">Ready</span>
+        {% elif row.has_prep or saved %}
+        <span class="status-pill status-pill--success">Ready</span>
+        {% else %}
+        <span class="status-pill status-pill--warning">Pending</span>
+        {% endif %}
+      </div>
+      <div class="interview-cand-foot">
+        <span class="interview-cand-meta">
+          {% if saved %}
+            {% if saved.interview_format %}{{ saved.interview_format }}{% else %}Updated <span class="nowrap">{{ saved.updated_at[:10] }}</span>{% endif %}{% if saved.interviewers %} · {{ saved.interviewers }}{% endif %}
+          {% else %}
+            Status: {{ row.status or 'applied' }}
+          {% endif %}
+        </span>
+        {% if is_active %}
+        <a class="button button--sm interview-cand-cta-primary" href="#interview-prep-pack">Open guide</a>
+        {% elif row.has_prep or saved %}
+        <a class="button button--secondary button--sm" href="/interview?prep={{ row.prep_key|urlencode }}">Open guide</a>
+        {% else %}
+        <button
+          class="button button--secondary button--sm"
+          type="button"
+          data-interview-fill
+          data-app-index="{{ loop.index0 }}"
+          data-stage=""
+          data-date=""
+          data-format=""
+          data-interviewers=""
+        >Create guide</button>
+        {% endif %}
+      </div>
+    </article>
+    {% endfor %}
 
-  <section class="section">
-    <h3>4. Pertanyaan untuk Ditanyakan ke Interviewer</h3>
-    <ul>
-      {% for item in active_prep.questions_to_ask %}
-      <li><strong>[{{ item.category }}]</strong> {{ item.question }}</li>
-      {% endfor %}
-    </ul>
-  </section>
+    {% for sp in saved_preps %}
+      {% if sp.prep_key not in seen_ns.keys %}
+      {% set is_active = active_prep and active_prep.prep_key == sp.prep_key %}
+      {% set raw_company = (sp.company or '?')|string|trim %}
+      {% set company_words = raw_company.split() %}
+      {% if company_words|length >= 2 %}
+        {% set initials = (company_words[0][:1] ~ company_words[1][:1])|upper %}
+      {% else %}
+        {% set initials = raw_company[:2]|upper %}
+      {% endif %}
+      <article class="interview-cand-card{% if is_active %} is-active{% endif %}">
+        <div class="interview-cand-top">
+          <div class="interview-cand-identity">
+            <span class="avatar-initials interview-cand-avatar{% if is_active %} is-active{% else %} is-secondary{% endif %}" aria-hidden="true">{{ initials }}</span>
+            <div class="interview-cand-copy">
+              <h3 class="interview-cand-title">{{ sp.company or '-' }} · {{ sp.role or '-' }}</h3>
+              <p class="interview-cand-sub">
+                {{ (sp.stage or 'general')|replace('_', ' ')|title }}
+                {% if sp.interview_date %} · <span class="nowrap">{{ sp.interview_date }}</span>{% else %} · <span class="nowrap">{{ sp.updated_at[:10] }}</span>{% endif %}
+              </p>
+            </div>
+          </div>
+          <span class="status-pill {% if is_active %}status-pill--surface{% else %}status-pill--success{% endif %}">Ready</span>
+        </div>
+        <div class="interview-cand-foot">
+          <span class="interview-cand-meta">
+            {% if sp.interview_format %}{{ sp.interview_format }}{% else %}Updated <span class="nowrap">{{ sp.updated_at[:10] }}</span>{% endif %}{% if sp.interviewers %} · {{ sp.interviewers }}{% endif %}
+          </span>
+          <a class="button {% if is_active %}button--sm interview-cand-cta-primary{% else %}button--secondary button--sm{% endif %}" href="{% if is_active %}#interview-prep-pack{% else %}/interview?prep={{ sp.prep_key|urlencode }}{% endif %}">Open guide</a>
+        </div>
+      </article>
+      {% endif %}
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">No applications yet.</p>
+  {% endif %}
+
+  {% if applications %}
+  <details class="interview-gen-details" id="interview-gen-details"{% if not active_prep %} open{% endif %}>
+    <summary class="interview-gen-summary">
+      <span>Create or update interview guide</span>
+      {{ kpi_icon('chevron_down') }}
+    </summary>
+    <form class="form interview-gen-form" method="post" action="/interview/generate">
+      {% include "_csrf.html" %}
+      <div class="field field--wide">
+        <label for="application">Application<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
+        <select id="application" name="application" required>
+          {% for row in applications %}
+          <option value="{{ loop.index0 }}"{% if active_prep and active_prep.prep_key == row.prep_key %} selected{% endif %}>
+            {{ row.company or '-' }} — {{ row.role or '-' }} ({{ row.status or '-' }}){% if row.has_prep %} [Saved]{% endif %}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <fieldset>
+        <legend>Interview details</legend>
+        <div class="field-grid">
+          <div class="field">
+            <label for="stage">Stage</label>
+            <input id="stage" name="stage" placeholder="phone screen / technical / final">
+          </div>
+          <div class="field">
+            <label for="date">Interview date</label>
+            <input id="date" name="date" type="date">
+          </div>
+          <div class="field">
+            <label for="format">Format</label>
+            <input id="format" name="format" placeholder="video / onsite / phone">
+          </div>
+          <div class="field">
+            <label for="interviewers">Interviewers</label>
+            <input id="interviewers" name="interviewers" placeholder="names and titles (comma-separated)">
+          </div>
+          <div class="field field--wide">
+            <label for="posting_text">Extra job description</label>
+            <textarea class="textarea--compact" id="posting_text" name="posting_text" rows="4" placeholder="Paste the posting text if not archived for more specific questions."></textarea>
+          </div>
+        </div>
+      </fieldset>
+      <div class="form-actions">
+        <button class="button" type="submit" data-busy-label="Generating…">{{ kpi_icon('sparkles') }}<span>Generate guide</span></button>
+        <button class="button button--secondary" type="submit" formaction="/interview" data-busy-label="Preparing…">Prepare via CLI</button>
+      </div>
+    </form>
+  </details>
+  {% endif %}
 </section>
 
-<section class="section card" id="latihan-jawab">
+{% if requested_prep and not active_prep %}
+<p class="alert alert--error" role="alert">Interview guide not found in your account. Select an application above to generate one.</p>
+{% endif %}
+
+{% if active_prep %}
+{% set star_ns = namespace(real=0, gap=0) %}
+{% for story in active_prep.star_stories %}
+  {% if story.is_gap %}
+    {% set star_ns.gap = star_ns.gap + 1 %}
+  {% else %}
+    {% set star_ns.real = star_ns.real + 1 %}
+  {% endif %}
+{% endfor %}
+{% set star_total = active_prep.star_stories|length %}
+{% set star_pct = ((star_ns.real * 100) // star_total) if star_total > 0 else 0 %}
+
+{% set mock_ns = namespace(completed=0, score_sum=0) %}
+{% for ms in mock_history %}
+  {% if ms.status == 'completed' and ms.summary %}
+    {% set mock_ns.completed = mock_ns.completed + 1 %}
+    {% set mock_ns.score_sum = mock_ns.score_sum + (ms.summary.average_score|int) %}
+  {% endif %}
+{% endfor %}
+{% set mock_avg = (mock_ns.score_sum // mock_ns.completed) if mock_ns.completed > 0 else none %}
+
+{% set app_match = namespace(idx=none) %}
+{% for row in applications %}
+  {% if row.prep_key == active_prep.prep_key %}
+    {% set app_match.idx = loop.index0 %}
+  {% endif %}
+{% endfor %}
+
+<section class="section dash-split interview-main-split">
+  <article class="dash-card interview-guide-card" id="interview-prep-pack">
+    <header class="interview-guide-head">
+      <div class="interview-guide-title-wrap">
+        <span class="interview-guide-eyebrow">AI interview guide</span>
+        <h2>{{ active_prep.company }} · {{ active_prep.role }}</h2>
+        <p class="interview-guide-sub">
+          Stage: {{ active_prep.stage or 'general' }}
+          {% if active_prep.interview_date %} · <span class="nowrap">{{ active_prep.interview_date }}</span>{% endif %}
+          {% if active_prep.interview_format %} · {{ active_prep.interview_format }}{% endif %}
+        </p>
+      </div>
+      {% if active_prep.prep_file %}
+      <a class="button button--secondary button--sm" href="/download?path={{ active_prep.prep_file|urlencode }}">{{ kpi_icon('download') }}<span>Download Markdown</span></a>
+      {% endif %}
+    </header>
+
+    <div class="interview-tabs" role="tablist" aria-label="Interview guide sections" data-interview-tablist>
+      <button
+        class="interview-tab is-active"
+        type="button"
+        role="tab"
+        id="tab-questions"
+        aria-selected="true"
+        aria-controls="panel-questions"
+        tabindex="0"
+      >Technical</button>
+      <button
+        class="interview-tab"
+        type="button"
+        role="tab"
+        id="tab-star"
+        aria-selected="false"
+        aria-controls="panel-star"
+        tabindex="-1"
+      >STAR stories</button>
+      <button
+        class="interview-tab"
+        type="button"
+        role="tab"
+        id="tab-ask"
+        aria-selected="false"
+        aria-controls="panel-ask"
+        tabindex="-1"
+      >Questions to ask</button>
+      <button
+        class="interview-tab"
+        type="button"
+        role="tab"
+        id="tab-research"
+        aria-selected="false"
+        aria-controls="panel-research"
+        tabindex="-1"
+      >Company research</button>
+    </div>
+
+    <div class="interview-panel" role="tabpanel" id="panel-questions" aria-labelledby="tab-questions">
+      <section class="interview-subsection">
+        <h3>Technical questions</h3>
+        <ol class="interview-q-list">
+          {% for q in active_prep.questions.technical %}
+          <li class="interview-q-item">
+            <div class="interview-q-head">
+              <strong class="interview-q-title">{{ loop.index }}. {{ q.question }}</strong>
+              {% if q.has_evidence is defined %}
+                {% if q.has_evidence %}
+                <span class="status-pill status-pill--info">Priority</span>
+                {% else %}
+                <span class="status-pill status-pill--warning">Practice</span>
+                {% endif %}
+              {% endif %}
+            </div>
+            <p class="interview-q-desc">{{ q.reason }}</p>
+            <div class="interview-q-foot">
+              {% if q.related_skill %}<span class="card-meta">{{ q.related_skill }}</span>{% endif %}
+              <a class="interview-q-link" href="/interview?prep={{ active_prep.prep_key|urlencode }}&q=tech_{{ loop.index0 }}#practice">Practice answer</a>
+            </div>
+          </li>
+          {% endfor %}
+        </ol>
+      </section>
+
+      <section class="interview-subsection">
+        <h3>Behavioral questions</h3>
+        <ol class="interview-q-list">
+          {% for q in active_prep.questions.behavioral %}
+          <li class="interview-q-item">
+            <div class="interview-q-head">
+              <strong class="interview-q-title">{{ loop.index }}. {{ q.question }}</strong>
+              {% if q.competency %}<span class="status-pill status-pill--neutral">{{ q.competency }}</span>{% endif %}
+            </div>
+            <p class="interview-q-desc">{{ q.reason }}</p>
+            <div class="interview-q-foot">
+              {% if q.star_ref %}<span class="card-meta">STAR reference: {{ q.star_ref }}</span>{% endif %}
+              <a class="interview-q-link" href="/interview?prep={{ active_prep.prep_key|urlencode }}&q=behav_{{ loop.index0 }}#practice">Practice answer</a>
+            </div>
+          </li>
+          {% endfor %}
+        </ol>
+      </section>
+
+      <section class="interview-subsection">
+        <h3>Tough questions</h3>
+        <ol class="interview-q-list">
+          {% for q in active_prep.questions.tough %}
+          <li class="interview-q-item">
+            <div class="interview-q-head">
+              <strong class="interview-q-title">{{ loop.index }}. {{ q.question }}</strong>
+            </div>
+            <p class="interview-q-desc">{{ q.reason }}</p>
+            {% if q.guidance %}
+            <p class="interview-q-guidance"><strong>Honest guidance:</strong> {{ q.guidance }}</p>
+            {% endif %}
+            <div class="interview-q-foot">
+              <span></span>
+              <a class="interview-q-link" href="/interview?prep={{ active_prep.prep_key|urlencode }}&q=tough_{{ loop.index0 }}#practice">Practice answer</a>
+            </div>
+          </li>
+          {% endfor %}
+        </ol>
+      </section>
+    </div>
+
+    <div class="interview-panel" role="tabpanel" id="panel-star" aria-labelledby="tab-star">
+      <section class="interview-subsection">
+        <h3>STAR stories (4–6 examples, 1–2 min)</h3>
+        <div class="interview-star-list">
+          {% for story in active_prep.star_stories %}
+          <article class="interview-star-item">
+            <div class="interview-q-head">
+              <strong class="interview-q-title">{{ story.number }}. {{ story.title }}</strong>
+              {% if story.is_gap %}
+              <span class="status-pill status-pill--warning">Skill gap</span>
+              {% else %}
+              <span class="status-pill status-pill--success">From profile</span>
+              {% endif %}
+            </div>
+            <dl class="interview-star-dl">
+              <div><dt>S</dt><dd>{{ story.situation }}</dd></div>
+              <div><dt>T</dt><dd>{{ story.task }}</dd></div>
+              <div><dt>A</dt><dd>{{ story.action }}</dd></div>
+              <div><dt>R</dt><dd>{{ story.result }}</dd></div>
+            </dl>
+            <p class="interview-q-desc"><strong>Takeaway:</strong> {{ story.lesson }}</p>
+            {% if story.use_for %}
+            <div class="interview-tag-row">
+              {% for tag in story.use_for %}
+              <span class="portal-chip">{{ tag }}</span>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </article>
+          {% endfor %}
+        </div>
+      </section>
+    </div>
+
+    <div class="interview-panel" role="tabpanel" id="panel-ask" aria-labelledby="tab-ask">
+      <section class="interview-subsection">
+        <h3>Questions to ask the interviewer</h3>
+        <ul class="interview-q-list">
+          {% for item in active_prep.questions_to_ask %}
+          <li class="interview-q-item">
+            <div class="interview-q-head">
+              <strong class="interview-q-title">{{ item.question }}</strong>
+              <span class="status-pill status-pill--info">{{ item.category }}</span>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+      </section>
+    </div>
+
+    <div class="interview-panel" role="tabpanel" id="panel-research" aria-labelledby="tab-research">
+      <section class="interview-subsection">
+        <h3>Company research summary</h3>
+        <p class="interview-research-summary">{{ active_prep.company_research.summary }}</p>
+        <dl class="interview-session-dl interview-research-dl">
+          <div><dt>Projects / Products</dt><dd>{{ active_prep.company_research.projects }}</dd></div>
+          <div><dt>Values / Culture</dt><dd>{{ active_prep.company_research.values }}</dd></div>
+          <div><dt>Market position</dt><dd>{{ active_prep.company_research.market_position }}</dd></div>
+          <div><dt>Team structure</dt><dd>{{ active_prep.company_research.team_structure }}</dd></div>
+        </dl>
+      </section>
+    </div>
+  </article>
+
+  <aside class="dash-card interview-session-card" id="interview-session-panel" aria-label="Schedule and session notes">
+    <div class="card-head">
+      <h2>Schedule &amp; notes</h2>
+      <span class="interview-session-icon" aria-hidden="true">{{ kpi_icon('calendar') }}</span>
+    </div>
+
+    <dl class="interview-session-dl">
+      <div>
+        <dt>Session date</dt>
+        <dd class="{% if active_prep.interview_date %}dash-mono{% endif %}">{{ active_prep.interview_date or 'Not scheduled' }}</dd>
+      </div>
+      <div>
+        <dt>Interviewers</dt>
+        <dd>{{ active_prep.interviewers or 'Not listed' }}</dd>
+      </div>
+      <div>
+        <dt>Salary expectation</dt>
+        <dd class="{% if salary_expectation %}dash-mono interview-session-salary{% endif %}">{{ salary_expectation or 'Not set in profile' }}</dd>
+      </div>
+    </dl>
+    <p class="interview-session-meta">
+      Stage: {{ (active_prep.stage or 'general')|replace('_', ' ')|title }}
+      {% if active_prep.interview_format %} · Format: {{ active_prep.interview_format }}{% endif %}
+      · Updated <span class="nowrap">{{ active_prep.updated_at[:10] }}</span>
+      · {% if active_prep.generation_source == 'llm' %}AI-generated{% elif active_prep.generation_source == 'deterministic_fallback' %}Local fallback{% else %}Local mode{% endif %}
+    </p>
+
+    <form class="form interview-note-form" method="post" action="/interview/notes" data-interview-note-form data-note-url="/api/interview/prep/{{ active_prep.prep_key|urlencode }}/notes">
+      {% include "_csrf.html" %}
+      <input type="hidden" name="prep_key" value="{{ active_prep.prep_key }}">
+      <div class="field">
+        <label for="interview-notes">Private prep notes</label>
+        <textarea class="textarea--compact" id="interview-notes" name="notes" rows="4" maxlength="4000" placeholder="Key points to mention or ask during the interview.">{{ active_prep.notes or '' }}</textarea>
+      </div>
+      <div class="interview-note-foot">
+        <span class="interview-note-status" id="save-note-status" role="status" data-note-status>Auto-saved</span>
+        <button class="button button--sm interview-note-save" type="submit">Save notes</button>
+      </div>
+    </form>
+
+    <div class="interview-readiness">
+      <div class="funnel-item">
+        <div class="funnel-label-row">
+          <span>STAR stories from profile</span>
+          <span class="funnel-value">{{ star_ns.real }}/{{ star_total }}</span>
+        </div>
+        <progress class="funnel-progress" max="100" value="{{ star_pct }}"></progress>
+      </div>
+      <div class="interview-readiness-metrics">
+        <div class="interview-readiness-stat">
+          <span class="interview-readiness-label">Practice questions</span>
+          <strong class="interview-readiness-val">{{ practice_questions|length }}</strong>
+        </div>
+        <div class="interview-readiness-stat">
+          <span class="interview-readiness-label">Mocks completed</span>
+          <strong class="interview-readiness-val">{{ mock_ns.completed }}{% if mock_avg is not none %} · {{ mock_avg }}/100{% endif %}</strong>
+        </div>
+      </div>
+      {% if star_ns.gap > 0 %}
+      <p class="interview-readiness-note">{{ star_ns.gap }} stories are flagged as skill gaps—prepare honest answers.</p>
+      {% endif %}
+    </div>
+
+    <div class="interview-session-actions">
+      <a class="button" href="#practice">{{ kpi_icon('play') }}<span>Start practice</span></a>
+      <a class="button button--secondary" href="#mock-interview">Mock interview</a>
+      {% if app_match.idx is not none %}
+      <button
+        class="button button--secondary"
+        type="button"
+        data-interview-fill
+        data-app-index="{{ app_match.idx }}"
+        data-stage="{{ active_prep.stage or '' }}"
+        data-date="{{ active_prep.interview_date or '' }}"
+        data-format="{{ active_prep.interview_format or '' }}"
+        data-interviewers="{{ active_prep.interviewers or '' }}"
+      >Edit details</button>
+      {% endif %}
+    </div>
+  </aside>
+</section>
+
+<section class="section dash-card" id="practice">
   <div class="card-head">
-    <h2>Latihan Jawab per Pertanyaan</h2>
-    <span class="card-meta">{{ practice_questions|length }} pertanyaan</span>
+    <div class="dash-card-title-row">
+      <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('history') }}</span>
+      <h2>Answer practice</h2>
+    </div>
+    <span class="funnel-tag">{{ practice_questions|length }} questions</span>
   </div>
+
   {% if practice_questions %}
-  <div class="filter-links" aria-label="Pilih pertanyaan latihan">
+  <nav class="interview-q-chips" aria-label="Choose a practice question">
     {% for pq in practice_questions %}
-    <a class="{% if selected_question and selected_question.question_id == pq.question_id %}is-active{% endif %}" href="/interview?prep={{ active_prep.prep_key|urlencode }}&q={{ pq.question_id|urlencode }}#latihan-jawab">
+    <a class="rank-filter-pill{% if selected_question and selected_question.question_id == pq.question_id %} is-active{% endif %}" href="/interview?prep={{ active_prep.prep_key|urlencode }}&q={{ pq.question_id|urlencode }}#practice">
       [{{ pq.category_label }}] {{ pq.question[:48] }}{% if pq.question|length > 48 %}…{% endif %}
     </a>
     {% endfor %}
-  </div>
+  </nav>
 
   {% if selected_question %}
-  <div class="section">
-    <h3>{{ selected_question.question }}</h3>
-    <p class="source-note">
-      Kategori: <strong>{{ selected_question.category_label }}</strong>
-      {% if selected_question.reason %} · {{ selected_question.reason }}{% endif %}
-      {% if selected_question.star_ref %} · Rujukan STAR: <strong>{{ selected_question.star_ref }}</strong>{% endif %}
-    </p>
+  <div class="interview-practice-composer">
+    <div class="interview-practice-prompt">
+      <span class="status-pill status-pill--info">{{ selected_question.category_label }}</span>
+      <h3>{{ selected_question.question }}</h3>
+      {% if selected_question.reason or selected_question.star_ref %}
+      <p class="source-note">
+        {% if selected_question.reason %}{{ selected_question.reason }}{% endif %}
+        {% if selected_question.star_ref %} · STAR reference: <strong>{{ selected_question.star_ref }}</strong>{% endif %}
+      </p>
+      {% endif %}
+    </div>
     <form class="form" method="post" action="/interview/practice">
       {% include "_csrf.html" %}
       <input type="hidden" name="prep_key" value="{{ active_prep.prep_key }}">
       <input type="hidden" name="question_id" value="{{ selected_question.question_id }}">
       <div class="field field--wide">
-        <label for="answer_text">Jawaban Anda (teks, target bicara 1–2 menit)<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
-        <textarea class="textarea--compact" id="answer_text" name="answer_text" rows="5" required placeholder="Tulis jawaban STAR Anda (Situation, Task, Action, Result)..."></textarea>
+        <label for="answer_text">Your answer (1–2 min spoken target)<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
+        <textarea class="textarea--compact" id="answer_text" name="answer_text" rows="5" required placeholder="Write your STAR answer (Situation, Task, Action, Result)..."></textarea>
       </div>
       <div class="form-actions">
-        <button class="button" type="submit" data-busy-label="Menilai jawaban…">Kirim jawaban &amp; dapatkan umpan balik</button>
+        <button class="button" type="submit" data-busy-label="Scoring…">Get feedback</button>
       </div>
     </form>
   </div>
 
-  <div class="section">
-    <h3>Riwayat Percobaan ({{ practice_history|length }})</h3>
+  <div class="interview-history-wrap">
+    <h3>Attempt history ({{ practice_history|length }})</h3>
     {% if practice_history %}
-    <div class="review-list">
+    <div class="interview-attempt-list">
       {% for att in practice_history %}
-      <article class="review-card">
-        <div class="review-head">
-          <div>
-            <h4>Percobaan #{{ att.attempt_number }} — Skor {{ att.overall_score }}/100</h4>
-            <p class="card-meta">{{ att.created_at[:19]|replace('T', ' ') }} · Sumber: {{ att.feedback_source }}</p>
+      {% set score_tone = 'success' if att.overall_score >= 80 else ('warning' if att.overall_score >= 60 else 'danger') %}
+      <article class="interview-attempt-item">
+        <div class="interview-attempt-head">
+          <div class="interview-attempt-title-wrap">
+            <h4>Attempt #{{ att.attempt_number }} — Score {{ att.overall_score }}/100</h4>
+            <div class="interview-attempt-meta">
+              <span class="status-pill status-pill--{{ score_tone }}">{{ att.overall_score }}/100</span>
+              <span class="dash-mono">{{ att.created_at[:19]|replace('T', ' ') }}</span>
+              <span class="card-meta">Source: {{ att.feedback_source }}</span>
+            </div>
           </div>
           <div class="attention-item-actions">
             {% if att.is_best %}
-            <span class="card-meta">Jawaban terbaik</span>
+            <span class="status-pill status-pill--success">Best answer</span>
             {% else %}
             <form class="table-action-form" method="post" action="/interview/practice/{{ att.id }}/best">
               {% include "_csrf.html" %}
-              <button class="button button--secondary" type="submit">Tandai jawaban terbaik</button>
+              <button class="button button--secondary button--sm" type="submit">Mark best</button>
             </form>
             {% endif %}
           </div>
         </div>
-        <p>{{ att.answer_text }}</p>
-        <p><strong>Ringkasan:</strong> {{ att.feedback.summary }}</p>
-        <ul>
-          <li><strong>Struktur STAR ({{ att.feedback.scores.star_structure.score }}/5):</strong> {{ att.feedback.scores.star_structure.comment }}</li>
-          <li><strong>Panjang ({{ att.feedback.scores.length_pacing.score }}/5):</strong> {{ att.feedback.scores.length_pacing.comment }}</li>
-          <li><strong>Spesifik ({{ att.feedback.scores.specificity.score }}/5):</strong> {{ att.feedback.scores.specificity.comment }}</li>
-          <li><strong>Konsistensi ({{ att.feedback.scores.consistency.score }}/5):</strong> {{ att.feedback.scores.consistency.comment }}</li>
-        </ul>
+
+        <p class="interview-attempt-answer">{{ att.answer_text }}</p>
+        <p class="interview-q-desc"><strong>Summary:</strong> {{ att.feedback.summary }}</p>
+
+        <div class="interview-rubric-grid">
+          <div class="interview-rubric-item">
+            <div class="funnel-label-row">
+              <strong>STAR structure</strong>
+              <span class="funnel-value">{{ att.feedback.scores.star_structure.score }}/5</span>
+            </div>
+            <progress class="rank-progress rank-progress--{{ 'success' if att.feedback.scores.star_structure.score >= 4 else ('warning' if att.feedback.scores.star_structure.score >= 3 else 'danger') }}" max="5" value="{{ att.feedback.scores.star_structure.score }}"></progress>
+            <p class="card-meta">{{ att.feedback.scores.star_structure.comment }}</p>
+          </div>
+          <div class="interview-rubric-item">
+            <div class="funnel-label-row">
+              <strong>Pacing</strong>
+              <span class="funnel-value">{{ att.feedback.scores.length_pacing.score }}/5</span>
+            </div>
+            <progress class="rank-progress rank-progress--{{ 'success' if att.feedback.scores.length_pacing.score >= 4 else ('warning' if att.feedback.scores.length_pacing.score >= 3 else 'danger') }}" max="5" value="{{ att.feedback.scores.length_pacing.score }}"></progress>
+            <p class="card-meta">{{ att.feedback.scores.length_pacing.comment }}</p>
+          </div>
+          <div class="interview-rubric-item">
+            <div class="funnel-label-row">
+              <strong>Specificity</strong>
+              <span class="funnel-value">{{ att.feedback.scores.specificity.score }}/5</span>
+            </div>
+            <progress class="rank-progress rank-progress--{{ 'success' if att.feedback.scores.specificity.score >= 4 else ('warning' if att.feedback.scores.specificity.score >= 3 else 'danger') }}" max="5" value="{{ att.feedback.scores.specificity.score }}"></progress>
+            <p class="card-meta">{{ att.feedback.scores.specificity.comment }}</p>
+          </div>
+          <div class="interview-rubric-item">
+            <div class="funnel-label-row">
+              <strong>Consistency</strong>
+              <span class="funnel-value">{{ att.feedback.scores.consistency.score }}/5</span>
+            </div>
+            <progress class="rank-progress rank-progress--{{ 'success' if att.feedback.scores.consistency.score >= 4 else ('warning' if att.feedback.scores.consistency.score >= 3 else 'danger') }}" max="5" value="{{ att.feedback.scores.consistency.score }}"></progress>
+            <p class="card-meta">{{ att.feedback.scores.consistency.comment }}</p>
+          </div>
+        </div>
+
         {% if att.feedback.suggestions %}
-        <p><strong>Saran perbaikan konkret:</strong></p>
-        <ul class="review-decisions">
-          {% for s in att.feedback.suggestions %}
-          <li>{{ s }}</li>
-          {% endfor %}
-        </ul>
+        <div class="interview-suggestions">
+          <strong>Suggestions:</strong>
+          <ul class="review-decisions">
+            {% for s in att.feedback.suggestions %}
+            <li>{{ s }}</li>
+            {% endfor %}
+          </ul>
+        </div>
         {% endif %}
       </article>
       {% endfor %}
     </div>
     {% else %}
-    <p class="empty">Belum ada percobaan latihan.</p>
+    <p class="empty">No practice attempts yet.</p>
     {% endif %}
   </div>
   {% endif %}
   {% endif %}
 </section>
 
-<section class="section card" id="mock-interview">
+<section class="section dash-card" id="mock-interview">
   <div class="card-head">
-    <h2>Mode Mock Interview (Teks, Tanpa Timer)</h2>
+    <div class="dash-card-title-row">
+      <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('play') }}</span>
+      <h2>Mock interview</h2>
+    </div>
     {% if active_mock %}
-    <span class="card-meta">Status: {{ active_mock.status }}</span>
+    <span class="status-pill {% if active_mock.status == 'completed' %}status-pill--success{% else %}status-pill--info{% endif %}">Status: {{ active_mock.status }}</span>
     {% endif %}
   </div>
+
   <form class="form" method="post" action="/interview/mock/start">
     {% include "_csrf.html" %}
     <input type="hidden" name="prep_key" value="{{ active_prep.prep_key }}">
     <div class="form-row--inline">
       <div class="field">
-        <label for="order_mode">Urutan pertanyaan</label>
+        <label for="order_mode">Question order</label>
         <select id="order_mode" name="order_mode">
-          <option value="sequential">Berurutan (tersimpan)</option>
-          <option value="random">Acak</option>
+          <option value="sequential">Sequential</option>
+          <option value="random">Random</option>
         </select>
       </div>
       <div class="form-actions">
-        <button class="button button--secondary" type="submit" data-busy-label="Memulai…">Mulai Sesi Mock Baru</button>
+        <button class="button button--secondary" type="submit" data-busy-label="Starting…">Start mock</button>
       </div>
     </div>
   </form>
@@ -291,47 +642,57 @@
   {% if active_mock %}
     {% if active_mock.status == 'in_progress' and active_mock.current_index < active_mock.question_order|length %}
       {% set cur_q = active_mock.question_order[active_mock.current_index] %}
-      <div class="section">
-        <p class="card-meta">Pertanyaan {{ active_mock.current_index + 1 }} dari {{ active_mock.question_order|length }} ({{ cur_q.category_label }})</p>
+      {% set mock_total_q = active_mock.question_order|length %}
+      {% set mock_pct = ((active_mock.current_index * 100) // mock_total_q) if mock_total_q > 0 else 0 %}
+      <div class="interview-mock-body">
+        <div class="funnel-item">
+          <div class="funnel-label-row">
+            <span>Question {{ active_mock.current_index + 1 }} of {{ mock_total_q }} ({{ cur_q.category_label }})</span>
+            <span class="funnel-value">{{ mock_pct }}%</span>
+          </div>
+          <progress class="funnel-progress" max="100" value="{{ mock_pct }}"></progress>
+        </div>
         <h3>{{ cur_q.question }}</h3>
-        <p class="source-note">{{ cur_q.reason }}</p>
+        {% if cur_q.reason %}<p class="source-note">{{ cur_q.reason }}</p>{% endif %}
         <form class="form" method="post" action="/interview/mock/{{ active_mock.id }}/answer">
           {% include "_csrf.html" %}
           <div class="field field--wide">
-            <label for="mock_answer_text">Jawaban mock Anda<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
-            <textarea class="textarea--compact" id="mock_answer_text" name="answer_text" rows="5" required placeholder="Tulis jawaban Anda untuk pertanyaan ini..."></textarea>
+            <label for="mock_answer_text">Your mock answer<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
+            <textarea class="textarea--compact" id="mock_answer_text" name="answer_text" rows="5" required placeholder="Write your answer for this question..."></textarea>
           </div>
           <div class="form-actions">
-            <button class="button" type="submit" data-busy-label="Menilai…">Kirim &amp; Lanjut</button>
+            <button class="button" type="submit" data-busy-label="Scoring…">Submit &amp; next</button>
           </div>
         </form>
       </div>
     {% elif active_mock.status == 'completed' and active_mock.summary %}
-      <div class="section">
-        <h3>Ringkasan Mock Interview</h3>
-        <div class="stat-grid">
-          <article class="stat-card">
-            <span class="stat-label">Rata-rata skor</span>
-            <strong class="stat-value">{{ active_mock.summary.average_score }}</strong>
-          </article>
-          <article class="stat-card">
-            <span class="stat-label">Pertanyaan terjawab</span>
-            <strong class="stat-value">{{ active_mock.summary.answered_count }}/{{ active_mock.summary.total_questions }}</strong>
-          </article>
-          <article class="stat-card">
-            <span class="stat-label">Aspek paling sering lemah</span>
-            <strong class="stat-value stat-value--compact">{{ active_mock.summary.most_frequent_weak_aspect_label }}</strong>
+      <div class="interview-mock-body">
+        <h3>Mock interview summary</h3>
+        <div class="salary-stat-row">
+          <div class="salary-stat">
+            <span class="salary-stat-label">Average score</span>
+            <strong class="salary-stat-val salary-stat-val--primary">{{ active_mock.summary.average_score }}</strong>
+          </div>
+          <div class="salary-stat">
+            <span class="salary-stat-label">Answered</span>
+            <strong class="salary-stat-val">{{ active_mock.summary.answered_count }}/{{ active_mock.summary.total_questions }}</strong>
+          </div>
+          <div class="salary-stat">
+            <span class="salary-stat-label">Most frequent weak area</span>
+            <strong class="salary-stat-val interview-stat-text">{{ active_mock.summary.most_frequent_weak_aspect_label }}</strong>
             {% if active_mock.summary.most_missing_star_part %}
-            <span class="stat-delta">{{ active_mock.summary.most_missing_star_part }} paling sering hilang</span>
+            <span class="card-meta">{{ active_mock.summary.most_missing_star_part }} missing most often</span>
             {% endif %}
-          </article>
+          </div>
         </div>
-        {% if active_mock.summary.strongest %}
-        <p><strong>Jawaban terkuat:</strong> {{ active_mock.summary.strongest.question }} (Skor {{ active_mock.summary.strongest.overall_score }}/100)</p>
-        {% endif %}
-        {% if active_mock.summary.weakest %}
-        <p><strong>Perlu latihan lagi:</strong> {{ active_mock.summary.weakest.question }} (Skor {{ active_mock.summary.weakest.overall_score }}/100 — lemah di {{ active_mock.summary.weakest.weakest_aspect_label }})</p>
-        {% endif %}
+        <div class="interview-mock-callouts">
+          {% if active_mock.summary.strongest %}
+          <p class="interview-q-desc"><strong>Strongest answer:</strong> {{ active_mock.summary.strongest.question }} (<span class="dash-mono">{{ active_mock.summary.strongest.overall_score }}/100</span>)</p>
+          {% endif %}
+          {% if active_mock.summary.weakest %}
+          <p class="interview-q-desc"><strong>Needs more practice:</strong> {{ active_mock.summary.weakest.question }} (<span class="dash-mono">{{ active_mock.summary.weakest.overall_score }}/100</span> — weak on {{ active_mock.summary.weakest.weakest_aspect_label }})</p>
+          {% endif %}
+        </div>
       </div>
     {% endif %}
   {% endif %}
@@ -340,17 +701,29 @@
 
 {% include "_job.html" %}
 
+{% if applications %}
+<button class="interview-fab" type="button" data-interview-gen-open aria-label="Create interview guide">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
+</button>
+{% endif %}
+
 {% if job and job.status == 'done' and job.result %}
 <section class="section card card--result">
-  <h2>Paket persiapan</h2>
-  {% if job.result.prep_file %}
-  <p><a href="/download?path={{ job.result.prep_file|urlencode }}">Unduh paket persiapan</a></p>
-  {% endif %}
+  <div class="card-head">
+    <h2>Prep pack</h2>
+    {% if job.result.prep_file %}
+    <a class="button button--secondary button--sm" href="/download?path={{ job.result.prep_file|urlencode }}">Download pack</a>
+    {% endif %}
+  </div>
   {% if job.result.prep_text %}
   <pre class="code-block">{{ job.result.prep_text }}</pre>
   {% else %}
-  <p class="empty">Paket persiapan belum tersedia.</p>
+  <p class="empty">Prep pack not available yet.</p>
   {% endif %}
 </section>
 {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='interview.js') }}" defer></script>
 {% endblock %}

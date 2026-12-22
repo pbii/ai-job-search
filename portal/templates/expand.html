@@ -1,15 +1,15 @@
 {% extends "base.html" %}
 
-{% block title %}Expand Profil — lamarin.ai{% endblock %}
-{% block page_title %}Expand Profil{% endblock %}
+{% block title %}Expand profile — lamarin.ai{% endblock %}
+{% block page_title %}Expand profile{% endblock %}
 
 {% block content %}
 <section class="section card">
   <div class="card-head">
     <div>
-      <h2>1. Pindai sumber profil</h2>
+      <h2>1. Scan profile sources</h2>
     </div>
-    <a class="button button--secondary" href="/profile">Kembali ke Profil</a>
+    <a class="button button--secondary" href="/profile">Back to profile</a>
   </div>
 
   {% if message %}<p class="alert alert--success" role="status">{{ message }}</p>{% endif %}
@@ -19,22 +19,22 @@
     {% include "_csrf.html" %}
     <div class="field-grid">
       <div class="field">
-        <label for="expand-github">Username atau URL GitHub publik</label>
-        <input id="expand-github" name="github_username" value="{{ profile.github_url }}" placeholder="mis. octocat atau https://github.com/octocat">
+        <label for="expand-github">Public GitHub username or URL</label>
+        <input id="expand-github" name="github_username" value="{{ profile.github_url }}" placeholder="e.g. octocat or https://github.com/octocat">
       </div>
       <div class="field">
-        <label for="expand-extra-urls">Tautan publik lain (portofolio, Kaggle, Google Scholar)</label>
-        <textarea class="textarea--compact" id="expand-extra-urls" name="extra_urls" rows="3" placeholder="Satu URL per baris, mis. https://portfolio.example.com">{{ extra_urls_text }}</textarea>
+        <label for="expand-extra-urls">Other public links (portfolio, Kaggle, Google Scholar)</label>
+        <textarea class="textarea--compact" id="expand-extra-urls" name="extra_urls" rows="3" placeholder="One URL per line, e.g. https://portfolio.example.com">{{ extra_urls_text }}</textarea>
       </div>
     </div>
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Memindai sumber…">Mulai Pindai &amp; Buat Peta Kompetensi</button>
+      <button class="button" type="submit" data-busy-label="Scanning sources…">Scan sources</button>
     </div>
   </form>
 </section>
 
 {% if requested_run and not active_run %}
-<p class="alert alert--error" role="alert">Sesi expand profil tersebut tidak ditemukan pada akun Anda.</p>
+<p class="alert alert--error" role="alert">That expand session was not found in your account. Start a new scan above.</p>
 {% endif %}
 
 {% if active_run %}
@@ -43,20 +43,20 @@
     <div>
       <h2>
         {% if active_run.status == "pending_review" %}
-        2. Tinjau Peta Kompetensi Usulan (Belum Ditulis ke Profil)
+        2. Review proposed skills (not saved yet)
         {% elif active_run.status == "applied" %}
-        3. Laporan ringkasan expand profil
+        3. Profile expansion summary
         {% else %}
-        3. Expand profil dibatalkan (skip)
+        3. Profile expansion skipped
         {% endif %}
       </h2>
       <p class="card-meta">
         ID: <code>{{ active_run.id }}</code> · Status: <strong>{{ active_run.status }}</strong>
         {% if active_run.summary_report and active_run.summary_report.enrichment_mode %}
-        · Mode enrichment: <code>{{ active_run.summary_report.enrichment_mode }}</code>
+        · Enrichment mode: <code>{{ active_run.summary_report.enrichment_mode }}</code>
         {% endif %}
         {% if active_run.summary_report and active_run.summary_report.filtered_duplicates %}
-        · Duplikat sudah ada di profil: {{ active_run.summary_report.filtered_duplicates }}
+        · Already in profile: {{ active_run.summary_report.filtered_duplicates }}
         {% endif %}
       </p>
     </div>
@@ -75,7 +75,7 @@
           </div>
           <label class="checkbox-label">
             <input type="checkbox" name="skip_categories" value="{{ group.category }}">
-            Lewati grup ini
+            Skip this group
           </label>
         </div>
         <ul class="attention-list">
@@ -100,30 +100,30 @@
       {% endfor %}
 
       <div class="form-actions">
-        <button class="button" type="submit" name="decision" value="all" data-busy-label="Menambahkan…">Konfirmasi: Tambah Semua (all)</button>
-        <button class="button button--secondary" type="submit" name="decision" value="review" data-busy-label="Menambahkan pilihan…">Simpan Item Terpilih Saja (review)</button>
-        <button class="button button--danger" type="submit" name="decision" value="skip" data-busy-label="Membatalkan…">Batal / Skip (skip)</button>
+        <button class="button" type="submit" name="decision" value="all" data-busy-label="Adding…">Add all</button>
+        <button class="button button--secondary" type="submit" name="decision" value="review" data-busy-label="Saving…">Save selected</button>
+        <button class="button button--danger" type="submit" name="decision" value="skip" data-busy-label="Skipping…">Skip</button>
       </div>
     </form>
     {% else %}
-    <p class="empty">Tidak ada kompetensi baru.</p>
+    <p class="empty">No new skills found. All detected items are already in your profile.</p>
     <form class="form" method="post" action="/expand/confirm">
       {% include "_csrf.html" %}
       <input type="hidden" name="run_id" value="{{ active_run.id }}">
       <div class="form-actions">
-        <button class="button button--secondary" type="submit" name="decision" value="skip">Tandai Selesai (Skip)</button>
+        <button class="button button--secondary" type="submit" name="decision" value="skip">Mark done</button>
       </div>
     </form>
     {% endif %}
   {% else %}
     {% set report = active_run.summary_report or {} %}
     {% if active_run.status == "skipped" %}
-    <p class="empty">Sesi dibatalkan.</p>
+    <p class="empty">Session skipped. No changes were made to your profile.</p>
     {% else %}
-    <p class="alert alert--success"><strong>{{ report.total_added or 0 }}</strong> item ditambahkan secara aditif ke profil Anda (<code>v{{ profile.version }}</code>).</p>
+    <p class="alert alert--success"><strong>{{ report.total_added or 0 }}</strong> items added to your profile (<code>v{{ profile.version }}</code>).</p>
     {% if report.added_by_category %}
     <div class="section">
-      <h3>Item yang Ditambahkan ke Profil</h3>
+      <h3>Items added to profile</h3>
       {% for group in report.added_by_category %}
       <h4>{{ group.label }}</h4>
       <ul>
@@ -143,7 +143,7 @@
 
     {% if report.needs_manual_review %}
     <div class="section">
-      <h3>Perlu Tinjauan Manual Anda</h3>
+      <h3>Needs manual review</h3>
       <ul>
         {% for rev in report.needs_manual_review %}
         <li><strong>{{ rev.name }}</strong> ({{ rev.category_label }}) — {{ rev.reason }}</li>
@@ -155,7 +155,7 @@
 
   <div class="field-grid">
     <div class="section">
-      <h3>Sumber Diproses ({{ active_run.sources|length }})</h3>
+      <h3>Sources processed ({{ active_run.sources|length }})</h3>
       {% if active_run.sources %}
       <ul>
         {% for src in active_run.sources %}
@@ -163,12 +163,12 @@
         {% endfor %}
       </ul>
       {% else %}
-      <p class="empty">Tidak ada sumber diproses.</p>
+      <p class="empty">No sources processed.</p>
       {% endif %}
     </div>
     {% if active_run.skipped_sources %}
     <div class="section">
-      <h3>Sumber Dilewati / Kosong ({{ active_run.skipped_sources|length }})</h3>
+      <h3>Skipped or empty sources ({{ active_run.skipped_sources|length }})</h3>
       <ul>
         {% for src in active_run.skipped_sources %}
         <li><code>{{ src.source }}</code> — {{ src.reason }}</li>
@@ -183,18 +183,18 @@
 {% if runs %}
 <section class="section card">
   <div class="card-head">
-    <h2>Riwayat sesi expand</h2>
-    <span class="card-meta">{{ runs|length }} sesi</span>
+    <h2>Expand history</h2>
+    <span class="card-meta">{{ runs|length }} sessions</span>
   </div>
   <ul class="attention-list">
     {% for item in runs %}
     <li class="attention-item">
       <div class="attention-item-body">
         <strong>{{ item.id }}</strong>
-        <span class="card-meta">Status: {{ item.status }} · Usulan: {{ item.competency_map|length }} · Diperbarui: {{ item.updated_at[:16] }}</span>
+        <span class="card-meta">Status: {{ item.status }} · Proposed: {{ item.competency_map|length }} · Updated: {{ item.updated_at[:16] }}</span>
       </div>
       <div class="attention-item-actions">
-        <a href="/expand?run={{ item.id|urlencode }}">Lihat detail</a>
+        <a href="/expand?run={{ item.id|urlencode }}">View details</a>
       </div>
     </li>
     {% endfor %}

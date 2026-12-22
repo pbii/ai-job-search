@@ -65,7 +65,7 @@ def _sanitize_error(message: str) -> str:
         cleaned = pattern.sub(replacement, cleaned)
     if len(cleaned) > _MAX_ERROR_CHARS:
         cleaned = cleaned[: _MAX_ERROR_CHARS - 1].rstrip() + "…"
-    return cleaned or "Scrape gagal dijalankan."
+    return cleaned or "Scrape failed."
 
 
 def _parse_iso(value: Any) -> datetime | None:
@@ -90,19 +90,19 @@ def _format_display_time(value: str | None) -> str:
 
 
 def format_relative_time(value: str | None, *, now: datetime | None = None) -> str:
-    """Return a concise relative Indonesian schedule label (e.g. 'dalam ~3 jam')."""
+    """Return a concise relative schedule label (e.g. 'in ~3h')."""
     parsed = _parse_iso(value)
     if parsed is None:
         return "-"
     ref = now or datetime.now(timezone.utc)
     diff_sec = (parsed - ref).total_seconds()
     if diff_sec <= 60:
-        return "sebentar lagi"
+        return "soon"
     diff_min = round(diff_sec / 60)
     if diff_min < 60:
-        return f"dalam ~{diff_min} menit"
+        return f"in ~{diff_min}m"
     diff_hours = max(1, round(diff_sec / 3600))
-    return f"dalam ~{diff_hours} jam"
+    return f"in ~{diff_hours}h"
 
 
 def _seen_snapshot(root: Path) -> dict[str, dict[str, Any]]:
@@ -276,7 +276,7 @@ class ScrapeScheduler:
         if last_status == "running":
             last_status = "error" if last_run is not None else "idle"
             if last_run is not None and not last_error_str:
-                last_error_str = "Proses scrape terhenti saat restart."
+                last_error_str = "Scrape interrupted by restart."
             repaired = True
 
         if enabled and next_run is None:
@@ -452,7 +452,7 @@ class ScrapeScheduler:
                 self._data["backoff_until"] = backoff_until.isoformat()
                 self._data["last_status"] = "rate_limited"
                 self._data["last_summary"] = (
-                    f"rate limit; dijadwalkan ulang +{backoff_hours} jam"
+                    f"rate limited; rescheduled +{backoff_hours}h"
                 )
                 self._data["next_run_at"] = (
                     backoff_until.isoformat() if self._data["enabled"] else None
@@ -548,7 +548,8 @@ class ScrapeScheduler:
                     self._release_locks()
 
             try:
-                job_id = self._jobs.submit("scrape", target)
+                sched_uid = str(getattr(self._state, "user_id", "") or "user-1")
+                job_id = self._jobs.submit("scrape", target, user_id=sched_uid)
             except BaseException:
                 self._release_locks()
                 raise
@@ -634,16 +635,16 @@ class ScrapeScheduler:
 
         if running:
             badge_status = "running"
-            badge_label = "berjalan"
+            badge_label = "running"
         elif not enabled:
             badge_status = "stopped"
-            badge_label = "dihentikan"
+            badge_label = "stopped"
         elif in_backoff or snapshot.get("last_status") == "rate_limited":
             badge_status = "rate_limited"
             badge_label = "rate-limit"
         else:
             badge_status = "active"
-            badge_label = "aktif"
+            badge_label = "active"
 
         last_run_at = snapshot.get("last_run_at")
         next_run_at = snapshot.get("next_run_at")
@@ -651,37 +652,37 @@ class ScrapeScheduler:
         last_new_count = snapshot.get("last_new_count")
 
         if last_run_at is None:
-            last_result_display = "Belum ada hasil"
+            last_result_display = "No results yet"
         elif last_status == "done" and last_new_count is not None:
             seen_extra = snapshot.get("last_already_seen")
             if isinstance(seen_extra, int):
-                last_result_display = f"{last_new_count} lowongan baru ({seen_extra} duplikat)"
+                last_result_display = f"{last_new_count} new jobs ({seen_extra} duplicates)"
             else:
-                last_result_display = f"{last_new_count} lowongan baru"
+                last_result_display = f"{last_new_count} new jobs"
         elif last_status == "rate_limited":
-            last_result_display = snapshot.get("last_summary") or "Gagal: rate limit"
+            last_result_display = snapshot.get("last_summary") or "Failed: rate limit"
         elif last_status == "error":
-            last_result_display = f"Gagal: {snapshot.get('last_error') or 'terjadi kesalahan'}"
+            last_result_display = f"Failed: {snapshot.get('last_error') or 'unknown error'}"
         elif last_status == "running":
-            last_result_display = "Sedang berjalan…"
+            last_result_display = "Running…"
         else:
             last_result_display = snapshot.get("last_summary") or "-"
 
         status_labels = {
-            "done": "selesai",
-            "error": "gagal",
+            "done": "done",
+            "error": "failed",
             "rate_limited": "rate-limit",
-            "running": "berjalan",
-            "idle": "belum pernah" if last_run_at is None else "siap",
+            "running": "running",
+            "idle": "never" if last_run_at is None else "ready",
         }
         last_status_label = status_labels.get(str(last_status or "idle"), str(last_status or "idle"))
         next_run_abs = (
-            "Dihentikan"
+            "Stopped"
             if not enabled
             else (_format_display_time(next_run_at) if next_run_at else "-")
         )
         next_run_rel = (
-            "Dihentikan"
+            "Stopped"
             if not enabled
             else format_relative_time(next_run_at, now=now)
         )
@@ -695,7 +696,7 @@ class ScrapeScheduler:
                 "badge_label": badge_label,
                 "last_status_label": last_status_label,
                 "last_run_display": (
-                    _format_display_time(last_run_at) if last_run_at else "Belum pernah"
+                    _format_display_time(last_run_at) if last_run_at else "Never"
                 ),
                 "next_run_display": next_run_abs,
                 "next_run_relative": next_run_rel,

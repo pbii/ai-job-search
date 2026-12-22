@@ -6,45 +6,45 @@
 {% block content %}
 {# TODO(pricing): Isi monthly_price_idr paket Pro di portal/plans.json setelah hitungan HPP LLM + SERP per lamaran final (rencana §3.11/§5). #}
 <section class="hero hero--compact">
-  <h1>Pilih paket</h1>
+  <h1>Choose a plan</h1>
 </section>
 
-<section class="section grid grid--2 pricing-grid" aria-label="Pilihan paket">
+<section class="section grid grid--2 pricing-grid" aria-label="Plan options">
   {% if not current_billing %}
     {% set free_href = '/register' %}
-    {% set free_label = 'Daftar Gratis' %}
+    {% set free_label = 'Sign up free' %}
   {% elif current_billing.plan.id == 'free' %}
     {% set free_href = '/dashboard' %}
-    {% set free_label = 'Paket aktif Anda — Ke Dashboard' %}
+    {% set free_label = 'Current plan — Go to Dashboard' %}
   {% else %}
     {% set free_href = '/billing' %}
-    {% set free_label = 'Atur di Paket & Kuota' %}
+    {% set free_label = 'Manage plan & quota' %}
   {% endif %}
   <a class="card pricing-card card--clickable" data-plan="free" href="{{ free_href }}" aria-label="{{ free_label }}">
     <div class="card-head">
-      <h2>Paket {{ pricing.free.name }}</h2>
+      <h2>{{ pricing.free.name }} plan</h2>
     </div>
     <p class="pricing-price">{{ pricing.free.price.display }}</p>
     <ul class="pricing-features">
-      <li><strong>{{ pricing.free.monthly_applications_limit }}</strong> lamaran / bulan</li>
+      <li><strong>{{ pricing.free.monthly_applications_limit }}</strong> applications / month</li>
       <li><strong>{{ pricing.free.sources_label }}</strong></li>
-      <li>Refresh scrape otomatis setiap <strong>{{ pricing.free.scrape_interval_hours }} jam</strong></li>
-      <li>Mode kirim: <strong>Approve-first</strong> (review &amp; setujui dulu)</li>
+      <li>Auto-scrape every <strong>{{ pricing.free.scrape_interval_hours }} hours</strong></li>
+      <li>Submission mode: <strong>Approve-first</strong></li>
     </ul>
     {% if current_billing and current_billing.plan.id == 'free' %}
-    <p class="card-meta">Paket aktif Anda</p>
+    <p class="card-meta">Current plan</p>
     {% endif %}
   </a>
 
   {% if not current_billing %}
-  <a class="card pricing-card pricing-card--featured card--clickable" data-plan="pro" href="/register?plan=pro" aria-label="{% if pricing.pro.trial_days > 0 %}Mulai Trial {{ pricing.pro.trial_days }} Hari{% else %}Daftar Paket Pro{% endif %}">
+  <a class="card pricing-card pricing-card--featured card--clickable" data-plan="pro" href="/register?plan=pro" aria-label="{% if pricing.pro.trial_days > 0 %}Start {{ pricing.pro.trial_days }}-day trial{% else %}Sign up for Pro{% endif %}">
   {% elif current_billing.plan.id == 'pro' %}
-  <a class="card pricing-card pricing-card--featured card--clickable" data-plan="pro" href="/billing" aria-label="Kelola Paket &amp; Kuota">
+  <a class="card pricing-card pricing-card--featured card--clickable" data-plan="pro" href="/billing" aria-label="Manage plan &amp; quota">
   {% else %}
-  <article class="card pricing-card pricing-card--featured card--clickable" data-plan="pro" data-card-submit="1" role="button" tabindex="0" aria-label="Upgrade ke Pro">
+  <article class="card pricing-card pricing-card--featured card--clickable" data-plan="pro" data-card-submit="1" role="button" tabindex="0" aria-label="Upgrade to Pro">
   {% endif %}
     <div class="card-head">
-      <h2>Paket {{ pricing.pro.name }}</h2>
+      <h2>{{ pricing.pro.name }} plan</h2>
     </div>
     <p class="pricing-price">
       {{ pricing.pro.price.display }}
@@ -53,16 +53,16 @@
     <p class="card-meta">{{ pricing.pro.price.note }}</p>
     {% endif %}
     <ul class="pricing-features">
-      <li><strong>{{ pricing.pro.monthly_applications_limit }}</strong> lamaran / bulan</li>
-      <li><strong>{{ pricing.pro.sources_label }}</strong> (termasuk multi-portal &amp; dedup)</li>
-      <li>Refresh scrape otomatis setiap <strong>{{ pricing.pro.scrape_interval_hours }} jam</strong></li>
-      <li>Mode kirim: <strong>Approve-first</strong> (review &amp; setujui dulu)</li>
+      <li><strong>{{ pricing.pro.monthly_applications_limit }}</strong> applications / month</li>
+      <li><strong>{{ pricing.pro.sources_label }}</strong> (multi-portal &amp; dedup)</li>
+      <li>Auto-scrape every <strong>{{ pricing.pro.scrape_interval_hours }} hours</strong></li>
+      <li>Submission mode: <strong>Approve-first</strong></li>
     </ul>
     {% if current_billing and current_billing.plan.id == 'pro' %}
       {% if current_billing.subscription.status == 'trialing' %}
-        <p class="card-meta">Paket aktif: Pro (Trial {{ current_billing.subscription.trial_days_left }} hari tersisa)</p>
+        <p class="card-meta">Current plan: Pro (Trial, {{ current_billing.subscription.trial_days_left }} days left)</p>
       {% else %}
-        <p class="card-meta">Paket aktif Anda</p>
+        <p class="card-meta">Current plan</p>
       {% endif %}
     {% elif current_billing %}
       <form class="card-hidden-form" method="post" action="/billing/upgrade" hidden>
@@ -78,13 +78,13 @@
 
 <section class="section card">
   <div class="card-head">
-    <h2>Perbandingan paket</h2>
+    <h2>Plan comparison</h2>
   </div>
   <div class="table-wrap">
     <table class="pricing-table">
       <thead>
         <tr>
-          <th>Fitur &amp; kuota</th>
+          <th>Feature &amp; quota</th>
           <th>{{ pricing.free.name }}</th>
           <th>{{ pricing.pro.name }}</th>
         </tr>

@@ -238,7 +238,7 @@ class PortalPasswordResetTest(unittest.TestCase):
                     follow_redirects=False,
                 )
                 self.assertEqual(old_login.status_code, 200)
-                self.assertIn("salah", old_login.text)
+                self.assertIn("Incorrect", old_login.text)
 
                 new_login = post_csrf(
                     client,

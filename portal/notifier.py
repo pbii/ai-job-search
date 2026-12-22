@@ -241,9 +241,9 @@ def _short_score(entry: dict[str, Any]) -> str:
     rank_score = entry.get("rank_score")
     verdict = _clean_text(entry.get("rank_verdict"), max_len=40)
     if isinstance(rank_score, (int, float)) and not isinstance(rank_score, bool):
-        return f"skor {rank_score} ({verdict})" if verdict else f"skor {rank_score}"
+        return f"score {rank_score} ({verdict})" if verdict else f"score {rank_score}"
     fit = _clean_text(entry.get("fit"), max_len=24)
-    return f"kecocokan: {fit}" if fit else "belum dinilai"
+    return f"fit: {fit}" if fit else "unranked"
 
 
 def notify_new_jobs(
@@ -262,25 +262,25 @@ def notify_new_jobs(
         return {"sent": False, "reason": "no_new_jobs"}
     base = resolve_portal_url(portal_url)
     event_key = f"scrape_new:{finished_at}"
-    subject = f"[lamarin.ai] {new_count} lowongan baru ditemukan"
+    subject = f"[lamarin.ai] {new_count} new job(s) found"
 
     lines = [
-        f"Scrape terjadwal selesai dan menemukan {new_count} lowongan baru.",
+        f"Scheduled scrape found {new_count} new job posting(s).",
         "",
     ]
     items = list(new_jobs or [])
     for item in items[:MAX_LISTED_JOBS]:
         title = _clean_text(item.get("title") or "-", max_len=140)
-        company = _clean_text(item.get("company") or "Perusahaan tidak disebut", max_len=100)
+        company = _clean_text(item.get("company") or "Unknown company", max_len=100)
         score = _short_score(item)
         lines.append(f"- {title} — {company} ({score})")
     if len(items) > MAX_LISTED_JOBS:
-        lines.append(f"...dan {len(items) - MAX_LISTED_JOBS} lowongan baru lainnya.")
+        lines.append(f"...and {len(items) - MAX_LISTED_JOBS} more.")
     lines.extend(
         [
             "",
-            f"Lihat kandidat di portal: {base}/scrape",
-            f"Nilai & urutkan di portal: {base}/rank",
+            f"View scraped jobs: {base}/scrape",
+            f"Rank jobs: {base}/rank",
         ]
     )
     return _dispatch(
@@ -317,22 +317,22 @@ def notify_draft_ready(
     base = resolve_portal_url(portal_url)
     review_url = f"{base}/apply#review-{app_id}"
     event_key = f"draft_ready:{app_id}:{stamp}"
-    subject = f"[lamarin.ai] Draf siap direview: {role} — {company}"
+    subject = f"[lamarin.ai] Draft ready for review: {role} — {company}"
     fit_rating = draft.get("fit_rating")
 
     lines = [
-        "Draf lamaran baru sudah disiapkan dan menunggu review Anda.",
+        "A new application draft is ready for review.",
         "",
-        f"Perusahaan: {company}",
-        f"Peran: {role}",
+        f"Company: {company}",
+        f"Role: {role}",
     ]
     if fit_rating is not None and str(fit_rating).strip():
-        lines.append(f"Skor fit: {_clean_text(fit_rating, max_len=32)}")
+        lines.append(f"Fit score: {_clean_text(fit_rating, max_len=32)}")
     lines.extend(
         [
-            f"Tautan review: {review_url}",
+            f"Review link: {review_url}",
             "",
-            "lamarin.ai tidak pernah mengirim lamaran secara otomatis. Setujui draf di lamarin.ai lalu kirim secara manual.",
+            "lamarin.ai never sends applications automatically. Approve the draft first, then submit manually.",
         ]
     )
     return _dispatch(
@@ -363,13 +363,13 @@ def notify_scrape_error(
         return {"sent": False, "reason": "not_error"}
     base = resolve_portal_url(portal_url)
     event_key = f"scrape_error:{finished_at}:{status}"
-    status_text = "terkena rate limit" if status == "rate_limited" else "gagal"
+    status_text = "rate-limited" if status == "rate_limited" else "failed"
     subject = f"[lamarin.ai] Scrape {status_text}"
     lines = [
-        f"Penjadwal scrape berakhir dengan status: {status}.",
-        f"Ringkasan: {_clean_text(summary or 'Terjadi kesalahan saat scrape.')}",
+        f"Scheduled scrape ended with status: {status}.",
+        f"Summary: {_clean_text(summary or 'Scrape failed.')}",
         "",
-        f"Periksa status penjadwal di portal: {base}/scrape#scheduler",
+        f"Check scheduler status: {base}/scrape#scheduler",
     ]
     return _dispatch(
         Path(root),
@@ -401,10 +401,10 @@ def notify_gmail_proposals(
     event_key = f"gmail_proposals:{digest}"
     base = resolve_portal_url(portal_url)
     review_url = f"{base}/integrations#gmail-proposals"
-    subject = f"[lamarin.ai] {len(items)} proposal Gmail Sync menunggu review"
+    subject = f"[lamarin.ai] {len(items)} Gmail Sync proposal(s) pending review"
 
     lines = [
-        f"Gmail Sync menemukan {len(items)} usulan pembaruan status yang menunggu persetujuan Anda.",
+        f"Gmail Sync found {len(items)} status update proposal(s) awaiting approval.",
         "",
     ]
     for item in items[:MAX_LISTED_JOBS]:
@@ -415,13 +415,13 @@ def notify_gmail_proposals(
         prop = _clean_text(item.get("proposed_status") or "-", max_len=32)
         lines.append(f"- {role} — {company}: {signal} ({cur} -> {prop})")
     if len(items) > MAX_LISTED_JOBS:
-        lines.append(f"...dan {len(items) - MAX_LISTED_JOBS} proposal lainnya.")
+        lines.append(f"...and {len(items) - MAX_LISTED_JOBS} more.")
     lines.extend(
         [
             "",
-            f"Review dan setujui di portal: {review_url}",
+            f"Review and approve: {review_url}",
             "",
-            "Tidak ada perubahan yang ditulis ke tracker sebelum Anda menyetujuinya di portal.",
+            "Nothing is written to your tracker until you approve it in the portal.",
         ]
     )
     return _dispatch(
@@ -452,15 +452,15 @@ def send_password_reset_email(
         logger.warning("Permintaan reset kata sandi dilewati: kredensial Gmail SMTP belum lengkap.")
         return {"sent": False, "reason": "missing_smtp_credentials"}
 
-    subject = "[lamarin.ai] Reset kata sandi akun Anda"
+    subject = "[lamarin.ai] Reset your password"
     body = "\n".join(
         [
-            "Anda menerima email ini karena ada permintaan reset kata sandi untuk akun lamarin.ai Anda.",
+            "We received a password reset request for your lamarin.ai account.",
             "",
-            f"Gunakan tautan berikut untuk membuat kata sandi baru (berlaku 1 jam dan hanya sekali pakai):",
+            "Use this one-time link to set a new password (expires in 1 hour):",
             reset_url,
             "",
-            "Abaikan email ini bila Anda tidak mengajukan permintaan reset kata sandi.",
+            "If you did not request this, you can ignore this email.",
         ]
     )
     try:

@@ -347,10 +347,16 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             name TEXT NOT NULL,
             status TEXT NOT NULL,
+            job_key TEXT NOT NULL DEFAULT '',
+            job_url TEXT NOT NULL DEFAULT '',
             started_at TEXT,
             finished_at TEXT,
+            duration_ms INTEGER,
+            last_message TEXT NOT NULL DEFAULT '',
             log_json TEXT NOT NULL DEFAULT '[]',
-            result_json TEXT
+            result_json TEXT,
+            created_at TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL DEFAULT ''
         );
         CREATE INDEX IF NOT EXISTS idx_jobs_log_user ON jobs_log(user_id);
 
@@ -410,6 +416,7 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             interviewers TEXT NOT NULL DEFAULT '',
             posting_hash TEXT NOT NULL DEFAULT '',
             prep_file TEXT NOT NULL DEFAULT '',
+            notes TEXT NOT NULL DEFAULT '',
             payload_json TEXT NOT NULL DEFAULT '{}',
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
@@ -606,6 +613,36 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
         conn.execute(
             "ALTER TABLE notion_connections ADD COLUMN synced_rows_json TEXT NOT NULL DEFAULT '[]'"
         )
+    interview_cols = {
+        str(row["name"])
+        for row in conn.execute("PRAGMA table_info(interview_preps)").fetchall()
+    }
+    if "notes" not in interview_cols:
+        conn.execute(
+            "ALTER TABLE interview_preps ADD COLUMN notes TEXT NOT NULL DEFAULT ''"
+        )
+    jobs_cols = {
+        str(row["name"])
+        for row in conn.execute("PRAGMA table_info(jobs_log)").fetchall()
+    }
+    if "job_key" not in jobs_cols:
+        conn.execute("ALTER TABLE jobs_log ADD COLUMN job_key TEXT NOT NULL DEFAULT ''")
+    if "job_url" not in jobs_cols:
+        conn.execute("ALTER TABLE jobs_log ADD COLUMN job_url TEXT NOT NULL DEFAULT ''")
+    if "duration_ms" not in jobs_cols:
+        conn.execute("ALTER TABLE jobs_log ADD COLUMN duration_ms INTEGER")
+    if "last_message" not in jobs_cols:
+        conn.execute("ALTER TABLE jobs_log ADD COLUMN last_message TEXT NOT NULL DEFAULT ''")
+    if "created_at" not in jobs_cols:
+        conn.execute("ALTER TABLE jobs_log ADD COLUMN created_at TEXT NOT NULL DEFAULT ''")
+    if "updated_at" not in jobs_cols:
+        conn.execute("ALTER TABLE jobs_log ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_jobs_log_user_created ON jobs_log(user_id, created_at DESC)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_jobs_log_user_key ON jobs_log(user_id, job_key)"
+    )
 
 
 def _json_loads(raw: Any, default: Any) -> Any:
@@ -2154,6 +2191,23 @@ def get_scraped_job(root: Path, user_id: str, job_key: str) -> dict[str, Any] | 
     }
 
 
+def delete_scraped_job(root: Path, user_id: str, job_key: str) -> bool:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        cur = conn.execute(
+            "DELETE FROM scraped_jobs WHERE user_id = ? AND job_key = ?",
+            (uid, str(job_key)),
+        )
+        return int(cur.rowcount or 0) > 0
+
+
+def clear_scraped_jobs(root: Path, user_id: str) -> int:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        cur = conn.execute("DELETE FROM scraped_jobs WHERE user_id = ?", (uid,))
+        return int(cur.rowcount or 0)
+
+
 def record_document(
     root: Path,
     user_id: str,
@@ -2246,38 +2300,417 @@ def list_notifications(root: Path, user_id: str) -> list[dict[str, Any]]:
     ]
 
 
-def record_job_log(
+ACTIVITY_RETENTION_LIMIT = 500
+ACTIVITY_STATUSES = ("queued", "running", "succeeded", "failed")
+
+
+def normalize_activity_status(raw: Any) -> str:
+    val = str(raw or "").strip().lower()
+    if val in ("done", "succeeded", "ok", "success"):
+        return "succeeded"
+    if val in ("error", "failed", "fail"):
+        return "failed"
+    if val == "running":
+        return "running"
+    return "queued"
+
+
+def runner_status_from_activity(raw: Any) -> str:
+    norm = normalize_activity_status(raw)
+    if norm == "succeeded":
+        return "done"
+    if norm == "failed":
+        return "error"
+    return norm
+
+
+def _compute_duration_ms(started_at: str | None, finished_at: str | None) -> int | None:
+    if not started_at or not finished_at:
+        return None
+    try:
+        start_dt = datetime.fromisoformat(str(started_at))
+        end_dt = datetime.fromisoformat(str(finished_at))
+        if start_dt.tzinfo is None:
+            start_dt = start_dt.replace(tzinfo=timezone.utc)
+        if end_dt.tzinfo is None:
+            end_dt = end_dt.replace(tzinfo=timezone.utc)
+        return max(0, int((end_dt - start_dt).total_seconds() * 1000))
+    except ValueError:
+        return None
+
+
+def format_duration_display(duration_ms: int | None) -> str:
+    if duration_ms is None:
+        return "-"
+    ms = max(0, int(duration_ms))
+    if ms < 1000:
+        return "<1 dtk"
+    secs = ms // 1000
+    if secs < 60:
+        return f"{secs} dtk"
+    mins, rem = divmod(secs, 60)
+    if mins < 60:
+        return f"{mins} mnt {rem} dtk" if rem else f"{mins} mnt"
+    hours, rem_mins = divmod(mins, 60)
+    return f"{hours} jam {rem_mins} mnt" if rem_mins else f"{hours} jam"
+
+
+def _row_to_activity(row: sqlite3.Row) -> dict[str, Any]:
+    log_lines = _json_loads(row["log_json"], [])
+    if not isinstance(log_lines, list):
+        log_lines = []
+    result = _json_loads(row["result_json"], None) if row["result_json"] is not None else None
+    keys = set(row.keys())
+    started_at = row["started_at"]
+    finished_at = row["finished_at"]
+    raw_duration = row["duration_ms"] if "duration_ms" in keys else None
+    if raw_duration is None:
+        raw_duration = _compute_duration_ms(started_at, finished_at)
+    last_message = str(row["last_message"] or "") if "last_message" in keys else ""
+    if not last_message and log_lines:
+        last_message = str(log_lines[-1])
+    created_at = str(row["created_at"] or "") if "created_at" in keys else ""
+    if not created_at:
+        created_at = str(started_at or finished_at or "")
+    status = normalize_activity_status(row["status"])
+    return {
+        "id": str(row["id"]),
+        "user_id": str(row["user_id"]),
+        "name": str(row["name"]),
+        "status": status,
+        "runner_status": runner_status_from_activity(status),
+        "job_key": str(row["job_key"] or "") if "job_key" in keys else "",
+        "job_url": str(row["job_url"] or "") if "job_url" in keys else "",
+        "started_at": started_at,
+        "finished_at": finished_at,
+        "duration_ms": raw_duration,
+        "duration_display": format_duration_display(raw_duration),
+        "last_message": last_message,
+        "log": [str(item) for item in log_lines],
+        "result": result,
+        "created_at": created_at,
+        "updated_at": str(row["updated_at"] or created_at) if "updated_at" in keys else created_at,
+    }
+
+
+def _prune_activity_retention(
+    conn: sqlite3.Connection,
+    user_id: str,
+    *,
+    limit: int = ACTIVITY_RETENTION_LIMIT,
+) -> None:
+    keep = max(1, int(limit))
+    conn.execute(
+        """
+        DELETE FROM jobs_log
+        WHERE user_id = ?
+          AND id NOT IN (
+              SELECT id FROM jobs_log
+              WHERE user_id = ?
+              ORDER BY COALESCE(NULLIF(created_at, ''), started_at, updated_at, '') DESC, rowid DESC
+              LIMIT ?
+          )
+        """,
+        (user_id, user_id, keep),
+    )
+
+
+def _activity_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def record_activity(
     root: Path,
     user_id: str,
     record: dict[str, Any],
-) -> None:
+    *,
+    retention_limit: int = ACTIVITY_RETENTION_LIMIT,
+) -> dict[str, Any]:
     uid = validate_user_id(user_id)
+    now_iso = _activity_now()
+    log_lines = [str(item) for item in (record.get("log") or [])]
+    status = normalize_activity_status(record.get("status"))
+    started_at = record.get("started_at")
+    finished_at = record.get("finished_at")
+    duration_ms = record.get("duration_ms")
+    if duration_ms is None:
+        duration_ms = _compute_duration_ms(started_at, finished_at)
+    result = record.get("result")
+    last_message = str(record.get("last_message") or "").strip()
+    if not last_message and isinstance(result, dict):
+        last_message = str(
+            result.get("error") or result.get("message") or result.get("summary") or ""
+        ).strip()
+    if not last_message and log_lines:
+        last_message = str(log_lines[-1]).strip()
+    last_message = last_message[:500]
+    created_at = str(record.get("created_at") or started_at or now_iso)
+    job_key = str(record.get("job_key") or "").strip()[:200]
+    job_url = str(record.get("job_url") or "").strip()[:500]
+
     with _connect(root) as conn:
+        existing_created = conn.execute(
+            "SELECT created_at, job_key, job_url FROM jobs_log WHERE id = ?",
+            (str(record["id"]),),
+        ).fetchone()
+        if existing_created is not None:
+            if existing_created["created_at"]:
+                created_at = str(existing_created["created_at"])
+            if not job_key and existing_created["job_key"]:
+                job_key = str(existing_created["job_key"])
+            if not job_url and existing_created["job_url"]:
+                job_url = str(existing_created["job_url"])
         conn.execute(
             """
             INSERT INTO jobs_log (
-                id, user_id, name, status, started_at, finished_at, log_json, result_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                id, user_id, name, status, job_key, job_url,
+                started_at, finished_at, duration_ms, last_message,
+                log_json, result_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
                 status=excluded.status,
-                started_at=excluded.started_at,
-                finished_at=excluded.finished_at,
+                job_key=CASE WHEN excluded.job_key != '' THEN excluded.job_key ELSE jobs_log.job_key END,
+                job_url=CASE WHEN excluded.job_url != '' THEN excluded.job_url ELSE jobs_log.job_url END,
+                started_at=COALESCE(excluded.started_at, jobs_log.started_at),
+                finished_at=COALESCE(excluded.finished_at, jobs_log.finished_at),
+                duration_ms=COALESCE(excluded.duration_ms, jobs_log.duration_ms),
+                last_message=CASE WHEN excluded.last_message != '' THEN excluded.last_message ELSE jobs_log.last_message END,
                 log_json=excluded.log_json,
-                result_json=excluded.result_json
+                result_json=COALESCE(excluded.result_json, jobs_log.result_json),
+                updated_at=excluded.updated_at
             """,
             (
                 str(record["id"]),
                 uid,
                 str(record.get("name") or ""),
-                str(record.get("status") or ""),
-                record.get("started_at"),
-                record.get("finished_at"),
-                json.dumps(record.get("log") or [], ensure_ascii=False),
-                json.dumps(record.get("result"), ensure_ascii=False)
-                if record.get("result") is not None
-                else None,
+                status,
+                job_key,
+                job_url,
+                started_at,
+                finished_at,
+                int(duration_ms) if duration_ms is not None else None,
+                last_message,
+                json.dumps(log_lines, ensure_ascii=False),
+                json.dumps(result, ensure_ascii=False) if result is not None else None,
+                created_at,
+                now_iso,
             ),
         )
+        _prune_activity_retention(conn, uid, limit=retention_limit)
+        row = conn.execute(
+            "SELECT * FROM jobs_log WHERE id = ? AND user_id = ?",
+            (str(record["id"]), uid),
+        ).fetchone()
+    assert row is not None
+    return _row_to_activity(row)
+
+
+def record_job_log(
+    root: Path,
+    user_id: str,
+    record: dict[str, Any],
+) -> None:
+    record_activity(root, user_id, record)
+
+
+def record_instant_activity(
+    root: Path,
+    user_id: str,
+    *,
+    name: str,
+    status: str,
+    job_key: str = "",
+    job_url: str = "",
+    log_lines: list[str] | None = None,
+    result: Any = None,
+    duration_ms: int | None = 0,
+    last_message: str = "",
+    retention_limit: int = ACTIVITY_RETENTION_LIMIT,
+) -> dict[str, Any]:
+    now_iso = _activity_now()
+    return record_activity(
+        root,
+        user_id,
+        {
+            "id": secrets.token_hex(16),
+            "name": name,
+            "status": normalize_activity_status(status),
+            "job_key": job_key,
+            "job_url": job_url,
+            "started_at": now_iso,
+            "finished_at": now_iso,
+            "duration_ms": duration_ms,
+            "last_message": last_message,
+            "log": list(log_lines or []),
+            "result": result,
+            "created_at": now_iso,
+        },
+        retention_limit=retention_limit,
+    )
+
+
+def mark_interrupted_activities(
+    root: Path,
+    *,
+    now: datetime | None = None,
+) -> int:
+    current_dt = now.astimezone(timezone.utc) if now is not None else datetime.now(timezone.utc)
+    now_iso = _iso_from_dt(current_dt)
+    interrupted_msg = "Terputus: server dimatikan atau dimulai ulang sebelum proses selesai."
+    with _connect(root) as conn:
+        rows = conn.execute(
+            "SELECT * FROM jobs_log WHERE status IN ('queued', 'running')"
+        ).fetchall()
+        if not rows:
+            return 0
+        for row in rows:
+            logs = _json_loads(row["log_json"], [])
+            if not isinstance(logs, list):
+                logs = []
+            logs.append(f"TERPUTUS: {interrupted_msg}")
+            result = _json_loads(row["result_json"], {}) if row["result_json"] else {}
+            if not isinstance(result, dict):
+                result = {"previous_result": result}
+            result.update({"error": interrupted_msg, "interrupted": True})
+            duration_ms = _compute_duration_ms(row["started_at"], now_iso)
+            conn.execute(
+                """
+                UPDATE jobs_log
+                SET status = 'failed',
+                    finished_at = ?,
+                    duration_ms = COALESCE(duration_ms, ?),
+                    last_message = ?,
+                    log_json = ?,
+                    result_json = ?,
+                    updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    now_iso,
+                    duration_ms,
+                    interrupted_msg,
+                    json.dumps(logs, ensure_ascii=False),
+                    json.dumps(result, ensure_ascii=False),
+                    now_iso,
+                    str(row["id"]),
+                ),
+            )
+    return len(rows)
+
+
+def get_activity(root: Path, user_id: str, activity_id: str) -> dict[str, Any] | None:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        row = conn.execute(
+            "SELECT * FROM jobs_log WHERE id = ? AND user_id = ?",
+            (str(activity_id or "").strip(), uid),
+        ).fetchone()
+    return _row_to_activity(row) if row is not None else None
+
+
+def latest_activity(
+    root: Path,
+    user_id: str,
+    *,
+    name: str | None = None,
+) -> dict[str, Any] | None:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        if name:
+            row = conn.execute(
+                """
+                SELECT * FROM jobs_log
+                WHERE user_id = ? AND name = ?
+                ORDER BY COALESCE(NULLIF(created_at, ''), started_at, updated_at, '') DESC, rowid DESC
+                LIMIT 1
+                """,
+                (uid, str(name)),
+            ).fetchone()
+        else:
+            row = conn.execute(
+                """
+                SELECT * FROM jobs_log
+                WHERE user_id = ?
+                ORDER BY COALESCE(NULLIF(created_at, ''), started_at, updated_at, '') DESC, rowid DESC
+                LIMIT 1
+                """,
+                (uid,),
+            ).fetchone()
+    return _row_to_activity(row) if row is not None else None
+
+
+def list_activities(
+    root: Path,
+    user_id: str,
+    *,
+    kind: str | None = None,
+    status: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> list[dict[str, Any]]:
+    uid = validate_user_id(user_id)
+    clauses = ["user_id = ?"]
+    params: list[Any] = [uid]
+    if kind and str(kind).strip():
+        clauses.append("name = ?")
+        params.append(str(kind).strip())
+    if status and str(status).strip():
+        norm_status = str(status).strip().lower()
+        if norm_status in ACTIVITY_STATUSES:
+            clauses.append("status = ?")
+            params.append(norm_status)
+    where_sql = " AND ".join(clauses)
+    lim = max(1, min(ACTIVITY_RETENTION_LIMIT, int(limit)))
+    off = max(0, int(offset))
+    with _connect(root) as conn:
+        rows = conn.execute(
+            f"""
+            SELECT * FROM jobs_log
+            WHERE {where_sql}
+            ORDER BY COALESCE(NULLIF(created_at, ''), started_at, updated_at, '') DESC, rowid DESC
+            LIMIT ? OFFSET ?
+            """,
+            (*params, lim, off),
+        ).fetchall()
+    return [_row_to_activity(r) for r in rows]
+
+
+def list_activity_kinds(root: Path, user_id: str) -> list[str]:
+    uid = validate_user_id(user_id)
+    with _connect(root) as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT name FROM jobs_log WHERE user_id = ? AND name != '' ORDER BY name",
+            (uid,),
+        ).fetchall()
+    return [str(r["name"]) for r in rows]
+
+
+def latest_activities_by_job_key(
+    root: Path,
+    user_id: str,
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Return latest activity indexed by ``job_key`` and normalized ``job_url``."""
+    uid = validate_user_id(user_id)
+    by_key: dict[str, dict[str, Any]] = {}
+    by_url: dict[str, dict[str, Any]] = {}
+    with _connect(root) as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM jobs_log
+            WHERE user_id = ? AND (job_key != '' OR job_url != '')
+            ORDER BY COALESCE(NULLIF(created_at, ''), started_at, updated_at, '') DESC, rowid DESC
+            """,
+            (uid,),
+        ).fetchall()
+    for row in rows:
+        item = _row_to_activity(row)
+        k = item.get("job_key") or ""
+        u = (item.get("job_url") or "").strip().rstrip("/")
+        if k and k not in by_key:
+            by_key[k] = item
+        if u and u not in by_url:
+            by_url[u] = item
+    return by_key, by_url
 
 
 def get_user_data_summary(root: Path, user_id: str) -> dict[str, Any]:
@@ -2463,10 +2896,31 @@ def _row_to_interview_prep(row: sqlite3.Row | None) -> dict[str, Any] | None:
         "interviewers": str(row["interviewers"]),
         "posting_hash": str(row["posting_hash"]),
         "prep_file": str(row["prep_file"]),
+        "notes": str(row["notes"] or ""),
         "created_at": str(row["created_at"]),
         "updated_at": str(row["updated_at"]),
     }
 
+def update_interview_prep_notes(
+    root: Path, user_id: str, prep_key: str, notes: str
+) -> dict[str, Any] | None:
+    uid = validate_user_id(user_id)
+    key = str(prep_key or "").strip()
+    if not key:
+        return None
+    cleaned = str(notes or "").strip()[:4000]
+    with _connect(root) as conn:
+        cursor = conn.execute(
+            "UPDATE interview_preps SET notes = ? WHERE user_id = ? AND prep_key = ?",
+            (cleaned, uid, key),
+        )
+        if cursor.rowcount == 0:
+            return None
+        row = conn.execute(
+            "SELECT * FROM interview_preps WHERE user_id = ? AND prep_key = ?",
+            (uid, key),
+        ).fetchone()
+    return _row_to_interview_prep(row)
 
 def upsert_interview_prep(
     root: Path, user_id: str, prep: dict[str, Any]

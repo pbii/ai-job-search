@@ -1,6 +1,6 @@
 {% from "_icons.html" import nav_icon %}
 <!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -21,7 +21,7 @@
     <div class="sidebar-head">
       <a class="sidebar-brand" href="/"><span class="brand-mark" aria-hidden="true"></span><span class="brand-text">lamarin.ai</span></a>
     </div>
-    <nav class="sidebar-nav" aria-label="Navigasi utama">
+    <nav class="sidebar-nav" aria-label="Main navigation">
       <div class="nav-group">
         <p class="nav-heading"><span class="nav-label">Pipeline</span></p>
         {{ nav_link('/dashboard', 'Dashboard', 'dashboard') }}
@@ -30,15 +30,16 @@
         {{ nav_link('/salary', 'Salary', 'salary') }}
         {{ nav_link('/verify', 'Verify', 'verify') }}
         {{ nav_link('/apply', 'Apply', 'apply') }}
+        {{ nav_link('/activity', 'Activity', 'activity') }}
       </div>
       <div class="nav-group">
-        <p class="nav-heading"><span class="nav-label">Lamaran</span></p>
+        <p class="nav-heading"><span class="nav-label">Applications</span></p>
         {{ nav_link('/interview', 'Interview', 'interview') }}
         {{ nav_link('/outcome', 'Outcome', 'outcome') }}
         {{ nav_link('/report', 'Report', 'report') }}
       </div>
       <div class="nav-group">
-        <p class="nav-heading"><span class="nav-label">Pengaturan</span></p>
+        <p class="nav-heading"><span class="nav-label">Settings</span></p>
         {{ nav_link('/portals', 'Portals', 'portals') }}
         {{ nav_link('/templates', 'Templates', 'templates') }}
         {{ nav_link('/integrations', 'Integrations', 'integrations') }}
@@ -47,14 +48,14 @@
       </div>
     </nav>
   </aside>
-  <button class="sidebar-backdrop" type="button" data-sidebar-backdrop aria-label="Tutup navigasi" hidden></button>
+  <button class="sidebar-backdrop" type="button" data-sidebar-backdrop aria-label="Close navigation" hidden></button>
   {% endif %}
 
   <div class="app-main">
     <header class="topbar">
       <div class="topbar-left">
         {% if authenticated %}
-        <button class="nav-toggle" type="button" data-nav-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Buka navigasi">
+        <button class="nav-toggle" type="button" data-nav-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation">
           <span></span><span></span><span></span>
         </button>
         <h1 class="topbar-title">{% block page_title %}lamarin.ai{% endblock %}</h1>
@@ -65,9 +66,9 @@
       <div class="topbar-actions">
         {% if authenticated %}
         {% set display_name = request.session.get('user_name') or 'Administrator' %}
-        {% set display_email = request.session.get('user_email') or 'Portal pribadi' %}
+        {% set display_email = request.session.get('user_email') or 'Personal workspace' %}
         <div class="user-menu" data-user-menu>
-          <button class="user-chip" id="user-chip" type="button" data-user-menu-toggle aria-haspopup="true" aria-expanded="false" aria-controls="user-menu" aria-label="Menu pengguna {{ display_name }}">
+          <button class="user-chip" id="user-chip" type="button" data-user-menu-toggle aria-haspopup="true" aria-expanded="false" aria-controls="user-menu" aria-label="User menu {{ display_name }}">
             <span class="user-avatar" aria-hidden="true">{{ display_name[:1]|upper }}</span>
             <span class="user-chip-label">{{ display_name }}</span>
             <svg class="user-chip-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
@@ -78,22 +79,22 @@
               <p class="user-menu-caption">{{ display_email }}</p>
             </div>
             <div class="user-menu-list" id="user-menu" role="menu" aria-labelledby="user-chip">
-              <a class="user-menu-item" role="menuitem" tabindex="-1" href="/settings#profil">Profil saya</a>
-              <a class="user-menu-item" role="menuitem" tabindex="-1" href="/profile">Data &amp; Kriteria</a>
-              <a class="user-menu-item" role="menuitem" tabindex="-1" href="/billing">Paket &amp; Kuota</a>
+              <a class="user-menu-item" role="menuitem" tabindex="-1" href="/settings#profile">My profile</a>
+              <a class="user-menu-item" role="menuitem" tabindex="-1" href="/profile">Data &amp; criteria</a>
+              <a class="user-menu-item" role="menuitem" tabindex="-1" href="/billing">Plan &amp; quota</a>
               <a class="user-menu-item" role="menuitem" tabindex="-1" href="/pricing">Pricing</a>
-              <a class="user-menu-item" role="menuitem" tabindex="-1" href="/settings">Pengaturan</a>
+              <a class="user-menu-item" role="menuitem" tabindex="-1" href="/settings">Settings</a>
               {% if is_admin %}<a class="user-menu-item" role="menuitem" tabindex="-1" href="/admin">Admin</a>{% endif %}
               <hr class="user-menu-sep">
-              <a class="user-menu-item user-menu-item--danger" role="menuitem" tabindex="-1" href="/logout">Keluar</a>
+              <a class="user-menu-item user-menu-item--danger" role="menuitem" tabindex="-1" href="/logout">Sign out</a>
             </div>
           </div>
         </div>
         {% else %}
         {% block public_nav %}
         {% if request.url.path != '/login' %}
-        <nav class="topbar-public-nav" aria-label="Navigasi publik">
-          <a class="topbar-login" href="/login">Masuk</a>
+        <nav class="topbar-public-nav" aria-label="Public navigation">
+          <a class="topbar-login" href="/login">Sign in</a>
         </nav>
         {% endif %}
         {% endblock %}

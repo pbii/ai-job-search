@@ -280,7 +280,7 @@ def _normalize_proposal(raw: dict[str, Any]) -> tuple[dict[str, Any] | None, dic
     email_subject = _sanitize_text(raw.get("email_subject") or raw.get("subject"), max_len=240)
     email_sender = _sanitize_text(raw.get("email_sender") or raw.get("sender"), max_len=200)
     email_date = _parse_date(raw.get("email_date") or raw.get("date"))
-    summary = _sanitize_text(raw.get("summary") or signal or "Pembaruan status dari Gmail", max_len=300)
+    summary = _sanitize_text(raw.get("summary") or signal or "Status update from Gmail", max_len=300)
     stage = _sanitize_text(raw.get("stage"), max_len=80)
     current_status = _normalize_status(raw.get("current_status"))
 
@@ -292,8 +292,8 @@ def _normalize_proposal(raw: dict[str, Any]) -> tuple[dict[str, Any] | None, dic
             "signal": signal or "offer_decision",
             "current_status": current_status or "offer",
             "reason": (
-                "Keputusan menerima atau menolak tawaran (hired/offer_declined) tidak "
-                "pernah diusulkan otomatis dari email; catat manual lewat Outcome."
+                "Final offer decisions (hired/offer_declined) are never proposed "
+                "automatically from email; log them manually in Outcome."
             ),
             "email_subject": email_subject,
             "email_sender": email_sender,
@@ -350,7 +350,7 @@ def _normalize_conflict(raw: dict[str, Any]) -> dict[str, Any] | None:
         "signal": _sanitize_text(raw.get("signal"), max_len=80),
         "current_status": _normalize_status(raw.get("current_status")),
         "reason": _sanitize_text(
-            raw.get("reason") or "Sinyal bertentangan dengan status tracker saat ini.",
+            raw.get("reason") or "Signal conflicts with current tracker status.",
             max_len=300,
         ),
         "email_subject": _sanitize_text(raw.get("email_subject") or raw.get("subject"), max_len=240),
@@ -371,7 +371,7 @@ def _normalize_unmatched(raw: dict[str, Any]) -> dict[str, Any] | None:
         "email_date": _parse_date(raw.get("email_date") or raw.get("date")),
         "message_id": _sanitize_text(raw.get("message_id"), max_len=240),
         "reason": _sanitize_text(
-            raw.get("reason") or "Tidak cocok dengan lamaran terbuka di tracker.",
+            raw.get("reason") or "No matching open application in tracker.",
             max_len=200,
         ),
     }
@@ -515,8 +515,8 @@ def ingest_proposals(
                     "signal": prop["signal"],
                     "current_status": final_status,
                     "reason": (
-                        f"Sinyal '{prop['signal']}' bertentangan dengan status final "
-                        f"'{final_status}' di tracker; selesaikan manual lewat Outcome."
+                        f"Signal '{prop['signal']}' conflicts with final status "
+                        f"'{final_status}' in tracker; resolve manually in Outcome."
                     ),
                     "email_subject": prop["email_subject"],
                     "email_sender": prop["email_sender"],
@@ -540,8 +540,8 @@ def ingest_proposals(
                     "signal": prop["signal"],
                     "current_status": prop["current_status"],
                     "reason": (
-                        "Sinyal penolakan muncul setelah tawaran (offer) sudah diusulkan "
-                        "untuk lamaran yang sama; periksa manual lewat Outcome."
+                        "Rejection signal arrived after an offer was proposed "
+                        "for the same application; review manually in Outcome."
                     ),
                     "email_subject": prop["email_subject"],
                     "email_sender": prop["email_sender"],
@@ -796,16 +796,16 @@ def approve_proposal(
             None,
         )
         if target is None:
-            raise LookupError("proposal gmail-sync tidak ditemukan")
+            raise LookupError("Gmail Sync proposal not found.")
         if target.get("status") != "pending":
             raise ValueError(
-                f"Proposal sudah diproses (status: {target.get('status')})."
+                f"Proposal already processed (status: {target.get('status')})."
             )
 
         proposed_status = _normalize_status(target.get("proposed_status"))
         if proposed_status not in ALLOWED_PROPOSED_STATUSES:
             raise ValueError(
-                f"Status usulan tidak diizinkan untuk auto-write: {proposed_status!r}."
+                f"Proposed status is not allowed for auto-write: {proposed_status!r}."
             )
 
         rows = _tracker_rows(root_path)
@@ -814,7 +814,7 @@ def approve_proposal(
         )
         if not matched:
             raise ValueError(
-                "Lamaran terkait tidak ditemukan di job_search_tracker.csv; tidak ada baris baru dibuat."
+                "Matching application not found in tracker; no new row was created."
             )
         open_rows = [
             r for r in matched if _normalize_status(r.get("status")) not in FINAL_TRACKER_STATUSES
@@ -836,8 +836,8 @@ def approve_proposal(
                 "signal": target.get("signal"),
                 "current_status": final_status,
                 "reason": (
-                    f"Tracker sudah berstatus final '{final_status}'; "
-                    "selesaikan manual lewat Outcome."
+                    f"Tracker already has final status '{final_status}'; "
+                    "resolve manually in Outcome."
                 ),
                 "email_subject": target.get("email_subject"),
                 "email_sender": target.get("email_sender"),
@@ -854,7 +854,7 @@ def approve_proposal(
         effective_date = email_date
         if previous_status == "drafted" and submitted_date.strip():
             if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", submitted_date.strip()):
-                raise ValueError("Format tanggal pengiriman harus YYYY-MM-DD.")
+                raise ValueError("Sent date must use YYYY-MM-DD format.")
             effective_date = submitted_date.strip()
 
         safe_subject = sanitize_csv_subject(target.get("email_subject"))
@@ -917,10 +917,10 @@ def skip_proposal(
             None,
         )
         if target is None:
-            raise LookupError("proposal gmail-sync tidak ditemukan")
+            raise LookupError("Gmail Sync proposal not found.")
         if target.get("status") != "pending":
             raise ValueError(
-                f"Proposal sudah diproses (status: {target.get('status')})."
+                f"Proposal already processed (status: {target.get('status')})."
             )
         target["status"] = "skipped"
         target["resolved_at"] = _utc_now()

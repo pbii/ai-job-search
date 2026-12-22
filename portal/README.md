@@ -237,7 +237,7 @@ approval before manual submission outside the portal:
   - **Aktivitas terakhir**: recent scrape, approval, and tracker events read
     from existing state files.
 - **Opt-in Email Notifications (`portal/notifier.py`)**: All notification
-  triggers are **OFF by default** and configured in `/settings#notifikasi`
+  triggers are **OFF by default** and configured in `/settings#notifications`
   (`recipient_email`, `notify_new_jobs`, `notify_draft_ready`,
   `notify_scrape_error`).
   - Uses Python stdlib `smtplib` + `email` over `smtp.gmail.com:587` (STARTTLS)

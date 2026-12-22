@@ -164,7 +164,7 @@ class PortalExtensionTests(unittest.TestCase):
                 self.assertIn("Firefox Work", create_resp.text)
 
                 token_match = re.search(
-                    r'Token baru \(Firefox Work\).*?<pre class="code-block"><code>([^<]+)</code></pre>',
+                    r'New token \(Firefox Work\).*?<pre class="code-block"><code>([^<]+)</code></pre>',
                     create_resp.text,
                     re.S,
                 )

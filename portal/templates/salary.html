@@ -1,44 +1,154 @@
 {% extends "base.html" %}
+{% from "_icons.html" import kpi_icon %}
 
 {% block title %}Salary — lamarin.ai{% endblock %}
 {% block page_title %}Salary{% endblock %}
 
 {% block content %}
+{% set ov = overview if overview is defined and overview else {'has_dataset': false, 'baseline': none, 'index_label': 'Index', 'total_companies': 0, 'peers': [], 'matched': none} %}
 <section class="section card">
   <div class="card-head">
-    <h2>Parameter acuan gaji</h2>
+    <div class="dash-card-title-row">
+      <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('sliders') }}</span>
+      <h2>Salary lookup</h2>
+    </div>
   </div>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   <form class="form" method="post" action="/salary">
     {% include "_csrf.html" %}
     <div class="field-grid">
       <div class="field">
-        <label for="company">Perusahaan<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
-        <input id="company" name="company" required>
+        <label for="company">Company<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
+        <input id="company" name="company" value="{{ company|default('', true) }}" placeholder="e.g. Acme, Xendit" required>
       </div>
       <div class="field">
-        <label for="city">Kota</label>
-        <input id="city" name="city">
+        <label for="city">City</label>
+        <input id="city" name="city" value="{{ city|default('', true) }}" placeholder="e.g. Jakarta, Remote">
       </div>
     </div>
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Mencari acuan gaji…">Cari acuan gaji</button>
+      <button class="button" type="submit" data-busy-label="Searching…">{{ kpi_icon('search') }}<span>Look up salary</span></button>
     </div>
+
+    {% if ov.has_dataset and ov.peers %}
+    <div class="salary-quick-chips">
+      <span class="salary-quick-label">Available companies:</span>
+      {% for peer in ov.peers %}
+      <button
+        class="salary-chip-btn{% if company is defined and company and company|lower == peer.company|lower %} is-active{% endif %}"
+        type="button"
+        data-salary-fill
+        data-company="{{ peer.company }}"
+        data-city="{{ peer.city }}"
+      >{{ peer.company }}</button>
+      {% endfor %}
+    </div>
+    {% endif %}
   </form>
 </section>
 
-{% if result %}
-<section class="section card card--result">
-  <div class="card-head">
-    <h2>Acuan gaji</h2>
-  </div>
-  {% if result.no_data %}
-  <p class="alert alert--info" role="status">Data gaji belum ada. Tambahkan data gaji untuk melihat acuan.</p>
-  {% elif result.returncode == 0 %}
-  <pre class="code-block code-block--dark">{{ result.stdout }}</pre>
-  {% else %}
-  <p class="alert alert--error" role="alert">Pencarian acuan gaji gagal. Periksa nama perusahaan lalu coba lagi.</p>
-  {% endif %}
+<section class="section dash-split">
+  <article class="card card--result dash-card" id="salary-result">
+    <div class="card-head">
+      <div class="dash-card-title-row">
+        <h2>{% if ov.matched %}{{ ov.matched.company }}{% if ov.matched.city %} · {{ ov.matched.city }}{% endif %}{% else %}Salary benchmark{% endif %}</h2>
+      </div>
+      {% if ov.matched and ov.baseline is not none %}
+      <span class="status-pill status-pill--info">Baseline {{ ov.baseline }}</span>
+      {% endif %}
+    </div>
+
+    {% if result %}
+      {% if result.no_data %}
+      <p class="alert alert--info" role="status">No salary data available. Add a salary dataset to view benchmarks.</p>
+      {% elif result.returncode == 0 %}
+        {% if ov.matched %}
+        <div class="salary-stat-row">
+          <div class="salary-stat">
+            <span class="salary-stat-label">{{ ov.index_label }}</span>
+            <strong class="salary-stat-val salary-stat-val--primary">{{ ov.matched.index if ov.matched.index is not none else '-' }}</strong>
+          </div>
+          <div class="salary-stat">
+            <span class="salary-stat-label">Market baseline</span>
+            <strong class="salary-stat-val">{{ ov.baseline if ov.baseline is not none else '-' }}</strong>
+          </div>
+          <div class="salary-stat">
+            <span class="salary-stat-label">Samples</span>
+            <strong class="salary-stat-val">{{ ov.matched.count if ov.matched.count is not none else '-' }}</strong>
+          </div>
+        </div>
+
+        {% if ov.matched.categories %}
+        <div class="salary-cat-list">
+          {% for cat in ov.matched.categories %}
+          <div class="funnel-item">
+            <div class="funnel-label-row">
+              <span>{{ cat.key }}{% if cat.count is not none %} · {{ cat.count }} samples{% endif %}</span>
+              <span class="funnel-value{% if cat.tone == 'success' %} funnel-value--accent{% endif %}">{{ cat.index if cat.index is not none else '-' }}</span>
+            </div>
+            <progress class="rank-progress rank-progress--{{ cat.tone }}" max="100" value="{{ cat.pct }}"></progress>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+        {% endif %}
+
+        {% if result.stdout %}
+          {% if ov.matched %}
+          <details class="rank-row-details salary-raw-details">
+            <summary>Full text output</summary>
+            <pre class="code-block code-block--dark salary-stdout">{{ result.stdout }}</pre>
+          </details>
+          {% else %}
+          <pre class="code-block code-block--dark salary-stdout">{{ result.stdout }}</pre>
+          {% endif %}
+        {% endif %}
+      {% else %}
+      <p class="alert alert--error" role="alert">Salary lookup failed. Check the company name and try again.</p>
+      {% endif %}
+    {% else %}
+    <p class="empty">Enter a company name to look up salary data.</p>
+    {% endif %}
+  </article>
+
+  <article class="dash-card" id="salary-peers">
+    <div class="card-head">
+      <h2>Companies</h2>
+      {% if ov.has_dataset %}
+      <span class="funnel-tag">{{ ov.total_companies }} entries</span>
+      {% endif %}
+    </div>
+
+    {% if ov.has_dataset and ov.peers %}
+    <ul class="salary-peer-list">
+      {% for peer in ov.peers %}
+      <li class="salary-peer-item">
+        <button
+          class="salary-peer-btn"
+          type="button"
+          data-salary-fill
+          data-company="{{ peer.company }}"
+          data-city="{{ peer.city }}"
+        >
+          <span class="salary-peer-left">
+            <span class="avatar-initials" aria-hidden="true">{{ peer.initials }}</span>
+            <span class="salary-peer-copy">
+              <span class="salary-peer-name">{{ peer.company }}</span>
+              <span class="salary-peer-city">{{ peer.city or 'Location not listed' }}{% if peer.count is not none %} · {{ peer.count }} samples{% endif %}</span>
+            </span>
+          </span>
+          <span class="salary-peer-index">{{ peer.index if peer.index is not none else '-' }}</span>
+        </button>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">No salary data yet.</p>
+    {% endif %}
+  </article>
 </section>
-{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='salary.js') }}" defer></script>
 {% endblock %}

@@ -87,7 +87,7 @@ class PortalBillingQuotaTest(unittest.TestCase):
 
     def test_plans_loaded_from_data_and_dummy_gateway_marked_clearly(self):
         plans = billing.load_plans()
-        self.assertEqual(plans["free"]["name"], "Gratis")
+        self.assertEqual(plans["free"]["name"], "Free")
         self.assertEqual(plans["free"]["monthly_applications_limit"], 5)
         self.assertEqual(plans["free"]["portal_sources_limit"], 1)
         self.assertEqual(plans["free"]["scrape_interval_hours"], 8)
@@ -119,7 +119,7 @@ class PortalBillingQuotaTest(unittest.TestCase):
         dash = client.get("/dashboard").text
         self.assertNotIn('id="quota-summary"', dash)
         billing_trial = client.get("/billing").text
-        self.assertIn("Langganan saat ini: Pro", billing_trial)
+        self.assertIn("Current plan: Pro", billing_trial)
         self.assertIn("0/50", billing_trial)
         self.assertIn('data-card-submit="1"', billing_trial)
         plan_grid = re.search(
@@ -141,9 +141,9 @@ class PortalBillingQuotaTest(unittest.TestCase):
         dash_after = client.get("/dashboard").text
         self.assertNotIn('id="quota-summary"', dash_after)
         billing_after = client.get("/billing").text
-        self.assertIn("Langganan saat ini: Gratis", billing_after)
+        self.assertIn("Current plan: Free", billing_after)
         self.assertIn("0/5", billing_after)
-        self.assertIn("8 jam", billing_after)
+        self.assertIn("8h", billing_after)
 
     def test_gratis_quota_enforcement_queues_sixth_application_until_upgrade_or_next_month(self):
         client, uid, csrf = self._register_dummy_user("gratis.user@example.test", "Gratis Dummy")
@@ -172,7 +172,7 @@ class PortalBillingQuotaTest(unittest.TestCase):
             },
         )
         self.assertEqual(saved_settings.status_code, 200)
-        self.assertIn("Konfigurasi disimpan", saved_settings.text)
+        self.assertIn("Settings saved.", saved_settings.text)
         self.assertEqual(
             saas_db.get_user_settings(self.root, uid)["scrape_interval_hours"], 2
         )
@@ -197,7 +197,7 @@ class PortalBillingQuotaTest(unittest.TestCase):
                 follow_redirects=False,
             )
             self.assertEqual(res.status_code, 303)
-            self.assertIn("terkirim", res.headers["location"])
+            self.assertIn("sent", res.headers["location"])
 
         # Meter also tracks LLM tokens & SERP queries alongside 5/5 applications.
         billing.record_usage(self.root, uid, llm_tokens=420, serp_queries=3)
@@ -231,7 +231,7 @@ class PortalBillingQuotaTest(unittest.TestCase):
         app6 = client.get(f"/api/applications/{draft6['id']}").json()
         self.assertEqual(app6["status"], "approved")
         self.assertTrue(app6["queued_for_quota"])
-        self.assertIn("Kuota lamaran bulan ini habis", app6["quota_reason"])
+        self.assertIn("Monthly application quota reached", app6["quota_reason"])
 
         _, rows = tracker.load_tracker(t_root)
         self.assertFalse(any(r.get("company") == "Company 6" for r in rows))
@@ -239,11 +239,11 @@ class PortalBillingQuotaTest(unittest.TestCase):
         # Dashboard attention list, /billing, and /apply surface quota-exhausted notice cleanly.
         dash = client.get("/dashboard").text
         self.assertNotIn('id="quota-summary"', dash)
-        self.assertIn("Kuota lamaran paket Gratis bulan ini habis (5/5)", dash)
+        self.assertIn("Free monthly quota reached (5/5)", dash)
         billing_html = client.get("/billing").text
-        self.assertIn("Lamaran: 5/5 dipakai bulan ini", billing_html)
+        self.assertIn("Applications: 5/5 used this month", billing_html)
         apply_html = client.get("/apply").text
-        self.assertIn("Antrean kuota habis", apply_html)
+        self.assertIn("Queued (quota reached)", apply_html)
 
         # Upgrade Gratis -> Pro: takes effect immediately, releases queue, records paid invoice.
         up_res = post_csrf(client, "/billing/upgrade", csrf, follow_redirects=False)
@@ -316,8 +316,8 @@ class PortalBillingQuotaTest(unittest.TestCase):
 
         # Portal /billing page renders invoice history and policies.
         html = client.get("/billing").text
-        self.assertIn("Riwayat pembayaran", html)
-        self.assertIn("Dummy (no-op lokal)", html)
+        self.assertIn("Invoices", html)
+        self.assertIn("Dummy (local no-op)", html)
         self.assertIn("upgrade", html)
         self.assertIn("downgrade_scheduled", html)
         self.assertIn("cancel_scheduled", html)
@@ -343,7 +343,7 @@ class PortalBillingQuotaTest(unittest.TestCase):
         )
         self.assertEqual(res.status_code, 303)
         self.assertIn("error=", res.headers["location"])
-        self.assertIn("1%20sumber", res.headers["location"])
+        self.assertIn("1%20job%20source", res.headers["location"])
 
 
 if __name__ == "__main__":

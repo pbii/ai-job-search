@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 
-{% block title %}Analisis Celah Skill — lamarin.ai{% endblock %}
-{% block page_title %}Analisis Celah Skill{% endblock %}
+{% block title %}Skill gaps — lamarin.ai{% endblock %}
+{% block page_title %}Skill gaps{% endblock %}
 
 {% block content %}
 <section class="section card">
   <div class="card-head">
-    <h2>Analisis celah skill</h2>
+    <h2>Analyze skill gaps</h2>
   </div>
   {% if message %}<p class="alert alert--success" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
@@ -14,33 +14,33 @@
   <form class="form" method="post" action="/skill-gaps/analyze">
     {% include "_csrf.html" %}
     <div class="field field--wide">
-      <label for="job_index">Lowongan<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
+      <label for="job_index">Job<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
       <select id="job_index" name="job_index" required>
         {% for j in jobs %}
         <option value="{{ loop.index0 }}"{% if selected_gap_key == j.gap_key %} selected{% endif %}>
-          {{ j.company or '-' }} — {{ j.role or '-' }} ({{ j.status or '-' }}){% if j.has_analysis %} [Sudah dianalisis]{% endif %}
+          {{ j.company or '-' }} — {{ j.role or '-' }} ({{ j.status or '-' }}){% if j.has_analysis %} [Analyzed]{% endif %}
         </option>
         {% endfor %}
       </select>
     </div>
     <div class="field field--wide">
-      <label for="posting_text">Deskripsi lowongan</label>
-      <textarea class="textarea--compact" id="posting_text" name="posting_text" rows="5" placeholder="Tempel syarat &amp; deskripsi lowongan di sini agar analisis celah akurat dan jujur tanpa menebak."></textarea>
+      <label for="posting_text">Job description</label>
+      <textarea class="textarea--compact" id="posting_text" name="posting_text" rows="5" placeholder="Paste the job requirements and description for an accurate analysis."></textarea>
     </div>
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Menganalisis…">Analisis / Perbarui Celah Skill</button>
+      <button class="button" type="submit" data-busy-label="Analyzing…">Analyze skill gaps</button>
     </div>
   </form>
   {% else %}
-  <p class="empty">Belum ada lowongan atau lamaran.</p>
+  <p class="empty">No jobs yet.</p>
   {% endif %}
 </section>
 
 {% if saved_analyses %}
 <section class="section card">
   <div class="card-head">
-    <h2>Riwayat analisis tersimpan</h2>
-    <span class="card-meta">{{ saved_analyses|length }} lowongan</span>
+    <h2>Saved analyses</h2>
+    <span class="card-meta">{{ saved_analyses|length }} jobs</span>
   </div>
   <ul class="attention-list">
     {% for item in saved_analyses %}
@@ -48,11 +48,11 @@
       <div class="attention-item-body">
         <strong>{{ item.company }} — {{ item.role }}</strong>
         <span class="card-meta">
-          Kritis: {{ item.summary.critical or 0 }} · Sedang: {{ item.summary.medium or 0 }} · Ringan: {{ item.summary.light or 0 }} · Cocok: {{ item.summary.matched_count or 0 }}
+          Critical: {{ item.summary.critical or 0 }} · Medium: {{ item.summary.medium or 0 }} · Minor: {{ item.summary.light or 0 }} · Matched: {{ item.summary.matched_count or 0 }}
         </span>
       </div>
       <div class="attention-item-actions">
-        <a href="/skill-gaps?gap={{ item.gap_key|urlencode }}">Lihat detail</a>
+        <a href="/skill-gaps?gap={{ item.gap_key|urlencode }}">View details</a>
       </div>
     </li>
     {% endfor %}
@@ -61,50 +61,50 @@
 {% endif %}
 
 {% if requested_gap and not active_analysis %}
-<p class="alert alert--error" role="alert">Analisis celah skill untuk lowongan tersebut tidak ditemukan pada akun Anda.</p>
+<p class="alert alert--error" role="alert">Skill gap analysis not found in your account. Select a job above to run one.</p>
 {% endif %}
 
 {% if active_analysis %}
 <section class="section card" id="gap-analysis-result">
   <div class="card-head">
     <div>
-      <h2>Celah Skill — {{ active_analysis.company }} ({{ active_analysis.role }})</h2>
-      <p class="card-meta">Sumber analisis: {{ active_analysis.analysis_source }} · Diperbarui: {{ active_analysis.updated_at[:10] }}</p>
+      <h2>Skill gaps — {{ active_analysis.company }} ({{ active_analysis.role }})</h2>
+      <p class="card-meta">Source: {{ active_analysis.analysis_source }} · Updated: {{ active_analysis.updated_at[:10] }}</p>
     </div>
   </div>
 
   <div class="stat-grid">
     <article class="stat-card">
-      <span class="stat-label">Celah kritis</span>
+      <span class="stat-label">Critical gaps</span>
       <strong class="stat-value">{{ active_analysis.summary.critical or 0 }}</strong>
     </article>
     <article class="stat-card">
-      <span class="stat-label">Celah sedang</span>
+      <span class="stat-label">Medium gaps</span>
       <strong class="stat-value">{{ active_analysis.summary.medium or 0 }}</strong>
     </article>
     <article class="stat-card">
-      <span class="stat-label">Celah ringan</span>
+      <span class="stat-label">Minor gaps</span>
       <strong class="stat-value">{{ active_analysis.summary.light or 0 }}</strong>
     </article>
     <article class="stat-card">
-      <span class="stat-label">Skill sudah cocok</span>
+      <span class="stat-label">Matched skills</span>
       <strong class="stat-value">{{ active_analysis.summary.matched_count or 0 }}</strong>
     </article>
   </div>
 
   <section class="section">
-    <h3>Daftar celah per skill</h3>
+    <h3>Gaps by skill</h3>
     {% if active_analysis.gaps %}
     <div class="table-wrap">
       <table>
         <thead>
           <tr>
             <th class="col-meta">Skill</th>
-            <th class="col-fit">Level Lowongan</th>
-            <th class="col-fit">Level Profil Anda</th>
-            <th class="col-fit">Kepentingan</th>
-            <th class="col-fit">Keparahan</th>
-            <th class="col-prose">Catatan</th>
+            <th class="col-fit">Required</th>
+            <th class="col-fit">Your level</th>
+            <th class="col-fit">Priority</th>
+            <th class="col-fit">Severity</th>
+            <th class="col-prose">Notes</th>
           </tr>
         </thead>
         <tbody>
@@ -122,22 +122,22 @@
       </table>
     </div>
     {% else %}
-    <p class="empty">Tidak ada celah skill.</p>
+    <p class="empty">No skill gaps found.</p>
     {% endif %}
   </section>
 
   <section class="section">
-    <h3>Skill yang Sudah Cocok</h3>
+    <h3>Matched skills</h3>
     {% if active_analysis.matched_skills %}
     <div class="table-wrap">
       <table>
         <thead>
           <tr>
             <th class="col-meta">Skill</th>
-            <th class="col-fit">Level Lowongan</th>
-            <th class="col-fit">Level Profil Anda</th>
-            <th class="col-fit">Kepentingan</th>
-            <th class="col-prose">Bukti di Profil</th>
+            <th class="col-fit">Required</th>
+            <th class="col-fit">Your level</th>
+            <th class="col-fit">Priority</th>
+            <th class="col-prose">Profile evidence</th>
           </tr>
         </thead>
         <tbody>
@@ -154,34 +154,34 @@
       </table>
     </div>
     {% else %}
-    <p class="empty">Tidak ada skill yang cocok.</p>
+    <p class="empty">No matched skills found.</p>
     {% endif %}
   </section>
 
-  <section class="section" id="rencana-belajar">
+  <section class="section" id="learning-plan">
     <div class="card-head">
       <div>
-        <h3>Rekomendasi Belajar per Celah (Prioritas Kritis &rarr; Sedang &rarr; Ringan)</h3>
+        <h3>Learning plan (Critical → Medium → Minor)</h3>
       </div>
       {% if active_analysis.gaps %}
       <form class="table-action-form" method="post" action="/skill-gaps/{{ active_analysis.gap_key }}/plan">
         {% include "_csrf.html" %}
-        <button class="button" type="submit" data-busy-label="Menyusun rekomendasi…">
-          {% if active_plan %}Perbarui rekomendasi belajar{% else %}Buat rekomendasi belajar{% endif %}
+        <button class="button" type="submit" data-busy-label="Generating…">
+          {% if active_plan %}Update plan{% else %}Create plan{% endif %}
         </button>
       </form>
       {% endif %}
     </div>
 
     {% if not active_analysis.gaps %}
-      <p class="empty">Tidak ada celah skill untuk dipelajari.</p>
+      <p class="empty">No skill gaps to study.</p>
     {% elif active_plan and active_plan['items'] %}
       <p class="source-note">
-        Progres belajar:
-        <strong>{{ active_plan.progress_counts.selesai or 0 }}</strong> selesai ·
-        <strong>{{ active_plan.progress_counts.sedang_dipelajari or 0 }}</strong> sedang dipelajari ·
-        <strong>{{ active_plan.progress_counts.belum_mulai or 0 }}</strong> belum mulai
-        (Sumber: {{ active_plan.plan_source }}).
+        Progress:
+        <strong>{{ active_plan.progress_counts.selesai or 0 }}</strong> done ·
+        <strong>{{ active_plan.progress_counts.sedang_dipelajari or 0 }}</strong> in progress ·
+        <strong>{{ active_plan.progress_counts.belum_mulai or 0 }}</strong> not started
+        (Source: {{ active_plan.plan_source }}).
       </p>
       <div class="review-list">
         {% for item in active_plan['items'] %}
@@ -190,40 +190,40 @@
             <div>
               <h4>#{{ item.priority_order }} {{ item.skill }}</h4>
               <p class="card-meta">
-                Keparahan: <strong>{{ item.severity }}</strong> · Kepentingan: {{ item.importance }} · Level profil: {{ item.candidate_level }}
+                Severity: <strong>{{ item.severity }}</strong> · Priority: {{ item.importance }} · Profile level: {{ item.candidate_level }}
               </p>
             </div>
-            <span class="card-meta">Progres: {{ item.progress_label }}</span>
+            <span class="card-meta">Progress: {{ item.progress_label }}</span>
           </div>
 
           {% if item.dependency_note %}
           <p class="alert alert--info">{{ item.dependency_note }}</p>
           {% endif %}
 
-          <p><strong>Topik spesifik &amp; urutan belajar:</strong></p>
+          <p><strong>Topics &amp; learning order:</strong></p>
           <ol class="review-decisions">
             {% for step in item.learning_sequence %}
             <li>{{ step }}</li>
             {% endfor %}
           </ol>
 
-          <p><strong>Estimasi usaha:</strong> {{ item.effort_estimate }}</p>
-          <p><strong>Sumber belajar yang disarankan:</strong> {{ item.resource_types|join('; ') }}</p>
+          <p><strong>Estimated effort:</strong> {{ item.effort_estimate }}</p>
+          <p><strong>Suggested resources:</strong> {{ item.resource_types|join('; ') }}</p>
 
           <form class="form" method="post" action="/skill-gaps/{{ active_analysis.gap_key }}/progress">
             {% include "_csrf.html" %}
             <input type="hidden" name="skill_key" value="{{ item.skill_key }}">
             <div class="form-row--inline">
               <div class="field">
-                <label for="status-{{ item.skill_key }}">Status belajar</label>
+                <label for="status-{{ item.skill_key }}">Learning status</label>
                 <select id="status-{{ item.skill_key }}" name="status">
-                  <option value="belum_mulai"{% if item.progress_status == 'belum_mulai' %} selected{% endif %}>Belum mulai</option>
-                  <option value="sedang_dipelajari"{% if item.progress_status == 'sedang_dipelajari' %} selected{% endif %}>Sedang dipelajari</option>
-                  <option value="selesai"{% if item.progress_status == 'selesai' %} selected{% endif %}>Selesai</option>
+                  <option value="belum_mulai"{% if item.progress_status == 'belum_mulai' %} selected{% endif %}>Not started</option>
+                  <option value="sedang_dipelajari"{% if item.progress_status == 'sedang_dipelajari' %} selected{% endif %}>In progress</option>
+                  <option value="selesai"{% if item.progress_status == 'selesai' %} selected{% endif %}>Done</option>
                 </select>
               </div>
               <div class="form-actions">
-                <button class="button button--secondary" type="submit">Simpan status</button>
+                <button class="button button--secondary" type="submit">Save status</button>
               </div>
             </div>
           </form>
@@ -231,7 +231,7 @@
         {% endfor %}
       </div>
     {% else %}
-      <p class="empty">Belum ada rekomendasi belajar.</p>
+      <p class="empty">No learning plan yet.</p>
     {% endif %}
   </section>
 </section>

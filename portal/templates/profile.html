@@ -1,27 +1,27 @@
 {% extends "base.html" %}
 
-{% block title %}Profil & Kriteria — lamarin.ai{% endblock %}
-{% block page_title %}Profil & Kriteria{% endblock %}
+{% block title %}Profile &amp; criteria — lamarin.ai{% endblock %}
+{% block page_title %}Profile &amp; criteria{% endblock %}
 
 {% block content %}
 <section class="section">
   {% if message %}<p class="alert alert--info" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
 
-  <div class="card" id="isi-dari-cv">
+  <div class="card" id="fill-from-cv">
     <div class="card-head">
-      <h2>Isi dari CV</h2>
+      <h2>Fill from CV</h2>
     </div>
-    <p class="source-note">Unggah satu file CV (<code>.pdf</code> atau <code>.docx</code>, maksimal 10 MB dan 20 halaman) untuk mengisi pratinjau field profil secara terstruktur. Profil tersimpan tidak berubah sebelum Anda menekan <strong>Simpan</strong>.</p>
+    <p class="source-note">Upload one CV (<code>.pdf</code> or <code>.docx</code>, max 10 MB, 20 pages) to extract your profile locally without external AI. Saved data does not change until you click <strong>Save</strong>.</p>
     <form class="form" method="post" action="/profile/from-cv" enctype="multipart/form-data">
       {% include "_csrf.html" %}
       <div class="form-row--inline">
         <div class="field">
-          <label for="cv-upload-file">File CV (.pdf atau .docx)<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
+          <label for="cv-upload-file">CV file (.pdf or .docx)<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
           <input id="cv-upload-file" name="cv_file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" required>
         </div>
         <div class="form-actions">
-          <button class="button button--secondary" type="submit" data-busy-label="Mengekstrak CV…">Isi dari CV</button>
+          <button class="button button--secondary" type="submit" data-busy-label="Extracting…">Fill from CV</button>
         </div>
       </div>
     </form>
@@ -29,133 +29,133 @@
 
   <div class="card">
     <div class="card-head">
-      <h2>Profil kandidat</h2>
+      <h2>Candidate profile</h2>
       <div class="actions">
-        <a class="button button--secondary" href="/expand">Expand profil (dokumen &amp; GitHub)</a>
+        <a class="button button--secondary" href="/expand">Expand profile</a>
       </div>
     </div>
-    <p class="source-note">Akun: <strong>{{ user.email }}</strong> · Versi v{{ saved_version | default(profile.version) }}</p>
+    <p class="source-note">Account: <strong>{{ user.email }}</strong> · Version v{{ saved_version | default(profile.version) }}</p>
     {% if cv_preview %}
     <div class="alert alert--info cv-preview-banner" role="status">
-      <strong>Pratinjau ekstraksi CV ({{ cv_filename }}):</strong> Perubahan ditandai di bawah. Ekspektasi gaji dan status kerja tidak diisi otomatis dari CV. Klik <strong>Simpan</strong> untuk menyimpan atau <a href="/profile">batalkan pratinjau</a>.
+      <strong>CV extraction preview ({{ cv_filename }}):</strong> Changed fields are highlighted green and empty fields yellow for manual review. Salary expectations and work status are not auto-filled. Click <strong>Save</strong> to keep changes or <a href="/profile">discard preview</a>.
       {% if cv_sanitizations %}
-      <br><span class="meta">Pembersihan keamanan konten diterapkan pada teks dokumen sebelum ekstraksi.</span>
+      <br><span class="meta">Content safety cleanup was applied before extraction.</span>
       {% endif %}
     </div>
     {% endif %}
     <form class="form" method="post" action="/profile">
       {% include "_csrf.html" %}
       <div class="field-grid">
-        <div class="field{% if 'name' in changed_fields %} field--changed{% endif %}">
-          <label for="prof-name">Nama lengkap{% if 'name' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
-          <input id="prof-name" name="name" value="{{ profile.name }}" placeholder="Nama lengkap">
+        <div class="field{% if 'name' in changed_fields %} field--changed{% elif cv_preview and 'name' in empty_fields %} field--empty{% endif %}">
+          <label for="prof-name">Full name{% if 'name' in changed_fields %} <span class="field-changed-tag">Changed</span>{% endif %}{% if cv_preview and 'name' in empty_fields %} <span class="field-empty-tag">Empty — fill manually</span>{% endif %}</label>
+          <input id="prof-name" name="name" value="{{ profile.name }}" placeholder="Full name">
         </div>
-        <div class="field{% if 'email' in changed_fields %} field--changed{% endif %}">
-          <label for="prof-email">Email kontak{% if 'email' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
-          <input id="prof-email" name="email" type="email" value="{{ profile.email }}" placeholder="email@contoh.com">
+        <div class="field{% if 'email' in changed_fields %} field--changed{% elif cv_preview and 'email' in empty_fields %} field--empty{% endif %}">
+          <label for="prof-email">Contact email{% if 'email' in changed_fields %} <span class="field-changed-tag">Changed</span>{% endif %}{% if cv_preview and 'email' in empty_fields %} <span class="field-empty-tag">Empty — fill manually</span>{% endif %}</label>
+          <input id="prof-email" name="email" type="email" value="{{ profile.email }}" placeholder="name@example.com">
         </div>
       </div>
       <div class="field-grid">
-        <div class="field{% if 'phone' in changed_fields %} field--changed{% endif %}">
-          <label for="prof-phone">Telepon{% if 'phone' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
+        <div class="field{% if 'phone' in changed_fields %} field--changed{% elif cv_preview and 'phone' in empty_fields %} field--empty{% endif %}">
+          <label for="prof-phone">Phone{% if 'phone' in changed_fields %} <span class="field-changed-tag">Changed</span>{% endif %}{% if cv_preview and 'phone' in empty_fields %} <span class="field-empty-tag">Empty — fill manually</span>{% endif %}</label>
           <input id="prof-phone" name="phone" value="{{ profile.phone }}" placeholder="+62 ...">
         </div>
-        <div class="field{% if 'location' in changed_fields %} field--changed{% endif %}">
-          <label for="prof-location">Lokasi{% if 'location' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
+        <div class="field{% if 'location' in changed_fields %} field--changed{% elif cv_preview and 'location' in empty_fields %} field--empty{% endif %}">
+          <label for="prof-location">Location{% if 'location' in changed_fields %} <span class="field-changed-tag">Changed</span>{% endif %}{% if cv_preview and 'location' in empty_fields %} <span class="field-empty-tag">Empty — fill manually</span>{% endif %}</label>
           <input id="prof-location" name="location" value="{{ profile.location }}" placeholder="Jakarta, Indonesia">
         </div>
       </div>
       <div class="field-grid">
-        <div class="field">
-          <label for="prof-salary">Ekspektasi gaji</label>
-          <input id="prof-salary" name="salary_expectation" value="{{ profile.salary_expectation }}" placeholder="Contoh: USD 2000/bulan">
+        <div class="field{% if cv_preview and 'salary_expectation' in empty_fields %} field--empty{% endif %}">
+          <label for="prof-salary">Salary expectation{% if cv_preview and 'salary_expectation' in empty_fields %} <span class="field-empty-tag">Empty — fill manually</span>{% endif %}</label>
+          <input id="prof-salary" name="salary_expectation" value="{{ profile.salary_expectation }}" placeholder="e.g. USD 2000/month">
         </div>
-        <div class="field">
-          <label for="prof-status">Status & preferensi kerja</label>
+        <div class="field{% if cv_preview and 'status' in empty_fields %} field--empty{% endif %}">
+          <label for="prof-status">Work status &amp; preferences{% if cv_preview and 'status' in empty_fields %} <span class="field-empty-tag">Empty — fill manually</span>{% endif %}</label>
           <input id="prof-status" name="status" value="{{ profile.status }}" placeholder="Open to remote backend roles">
         </div>
       </div>
-      <div class="field field--wide{% if 'summary' in changed_fields %} field--changed{% endif %}">
-        <label for="prof-summary">Ringkasan profesional{% if 'summary' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
+      <div class="field field--wide{% if 'summary' in changed_fields %} field--changed{% elif cv_preview and 'summary' in empty_fields %} field--empty{% endif %}">
+        <label for="prof-summary">Professional summary{% if 'summary' in changed_fields %} <span class="field-changed-tag">Changed</span>{% endif %}{% if cv_preview and 'summary' in empty_fields %} <span class="field-empty-tag">Empty — fill manually</span>{% endif %}</label>
         <textarea id="prof-summary" name="summary" rows="3">{{ profile.summary }}</textarea>
       </div>
-      <div class="field field--wide{% if 'skills' in changed_fields %} field--changed{% endif %}">
-        <label for="prof-skills">Skill kunci (pisahkan dengan koma){% if 'skills' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
+      <div class="field field--wide{% if 'skills' in changed_fields %} field--changed{% elif cv_preview and 'skills' in empty_fields %} field--empty{% endif %}">
+        <label for="prof-skills">Key skills (comma-separated){% if 'skills' in changed_fields %} <span class="field-changed-tag">Changed</span>{% endif %}{% if cv_preview and 'skills' in empty_fields %} <span class="field-empty-tag">Empty — fill manually</span>{% endif %}</label>
         <input id="prof-skills" name="skills" value="{{ profile.skills | join(', ') }}" placeholder="Python, Java, PostgreSQL, Docker">
       </div>
-      <div class="field field--wide{% if 'languages' in changed_fields %} field--changed{% endif %}">
-        <label for="prof-languages">Bahasa & level (satu per baris, mis. <code>English: Fluent (C1)</code>){% if 'languages' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
+      <div class="field field--wide{% if 'languages' in changed_fields %} field--changed{% elif cv_preview and 'languages' in empty_fields %} field--empty{% endif %}">
+        <label for="prof-languages">Languages &amp; level (one per line, e.g. <code>English: Fluent (C1)</code>){% if 'languages' in changed_fields %} <span class="field-changed-tag">Changed</span>{% endif %}{% if cv_preview and 'languages' in empty_fields %} <span class="field-empty-tag">Empty — fill manually</span>{% endif %}</label>
         <textarea id="prof-languages" name="languages" rows="3">{% for item in profile.languages %}{{ item.language }}: {{ item.level }}{% if not loop.last %}&#10;{% endif %}{% endfor %}</textarea>
       </div>
-      <div class="field field--wide{% if 'experience' in changed_fields %} field--changed{% endif %}">
-        <label for="prof-experience">Riwayat kerja (JSON atau ringkasan per baris){% if 'experience' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
+      <div class="field field--wide{% if 'experience' in changed_fields %} field--changed{% elif cv_preview and 'experience' in empty_fields %} field--empty{% endif %}">
+        <label for="prof-experience">Work experience (JSON or one summary per line){% if 'experience' in changed_fields %} <span class="field-changed-tag">Changed</span>{% endif %}{% if cv_preview and 'experience' in empty_fields %} <span class="field-empty-tag">Empty — fill manually</span>{% endif %}</label>
         <textarea id="prof-experience" name="experience" rows="5">{{ experience_json }}</textarea>
       </div>
-      <div class="field field--wide{% if 'education' in changed_fields %} field--changed{% endif %}">
-        <label for="prof-education">Pendidikan (JSON atau ringkasan per baris){% if 'education' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
+      <div class="field field--wide{% if 'education' in changed_fields %} field--changed{% elif cv_preview and 'education' in empty_fields %} field--empty{% endif %}">
+        <label for="prof-education">Education (JSON or one summary per line){% if 'education' in changed_fields %} <span class="field-changed-tag">Changed</span>{% endif %}{% if cv_preview and 'education' in empty_fields %} <span class="field-empty-tag">Empty — fill manually</span>{% endif %}</label>
         <textarea id="prof-education" name="education" rows="3">{{ education_json }}</textarea>
       </div>
       <div class="field-grid">
-        <div class="field{% if 'github_url' in changed_fields %} field--changed{% endif %}">
-          <label for="prof-github">Profil GitHub (username atau URL){% if 'github_url' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
+        <div class="field{% if 'github_url' in changed_fields %} field--changed{% elif cv_preview and 'github_url' in empty_fields %} field--empty{% endif %}">
+          <label for="prof-github">GitHub profile (username or URL){% if 'github_url' in changed_fields %} <span class="field-changed-tag">Changed</span>{% endif %}{% if cv_preview and 'github_url' in empty_fields %} <span class="field-empty-tag">Empty — fill manually</span>{% endif %}</label>
           <input id="prof-github" name="github_url" value="{{ profile.github_url }}" placeholder="https://github.com/username">
         </div>
-        <div class="field{% if 'extra_urls' in changed_fields %} field--changed{% endif %}">
-          <label for="prof-extra-urls">Tautan publik lain (portofolio, Scholar, Kaggle — pisahkan dengan koma){% if 'extra_urls' in changed_fields %} <span class="field-changed-tag">Berubah dari profil tersimpan</span>{% endif %}</label>
+        <div class="field{% if 'extra_urls' in changed_fields %} field--changed{% elif cv_preview and 'extra_urls' in empty_fields %} field--empty{% endif %}">
+          <label for="prof-extra-urls">Other public links (comma-separated){% if 'extra_urls' in changed_fields %} <span class="field-changed-tag">Changed</span>{% endif %}{% if cv_preview and 'extra_urls' in empty_fields %} <span class="field-empty-tag">Empty — fill manually</span>{% endif %}</label>
           <input id="prof-extra-urls" name="extra_urls" value="{{ profile.extra_urls | join(', ') }}" placeholder="https://portfolio.example.com">
         </div>
       </div>
       <div class="form-actions">
-        <button class="button" type="submit" data-busy-label="Menyimpan…">Simpan</button>
+        <button class="button" type="submit" data-busy-label="Saving…">Save</button>
       </div>
     </form>
   </div>
 </section>
 
-<section class="section card" id="kriteria">
+<section class="section card" id="criteria">
   <div class="card-head">
-    <h2>Kriteria pencarian lowongan</h2>
+    <h2>Job search criteria</h2>
   </div>
   <form class="form" method="post" action="/profile/criteria/preset">
     {% include "_csrf.html" %}
     <div class="form-row--inline">
       <div class="field">
-        <label for="crit-preset-choice">Pilih preset kriteria</label>
+        <label for="crit-preset-choice">Criteria preset</label>
         <select id="crit-preset-choice" name="preset_key">
-          <option value="" selected>-- Lewati / atur manual --</option>
+          <option value="" selected>-- Set manually --</option>
           {% for preset in criteria_presets %}
           <option value="{{ preset.key }}">{{ preset.preset_name }}</option>
           {% endfor %}
         </select>
       </div>
       <div class="form-actions">
-        <button class="button button--secondary" type="submit" data-busy-label="Menerapkan…">Terapkan preset</button>
+        <button class="button button--secondary" type="submit" data-busy-label="Applying…">Apply preset</button>
       </div>
     </div>
   </form>
   <form class="form" method="post" action="/profile/criteria">
     {% include "_csrf.html" %}
     <div class="field field--wide">
-      <label for="crit-preset">Nama kriteria / preset</label>
-      <input id="crit-preset" name="preset_name" value="{{ criteria.preset_name }}" placeholder="Mis. Custom">
+      <label for="crit-preset">Criteria / preset name</label>
+      <input id="crit-preset" name="preset_name" value="{{ criteria.preset_name }}" placeholder="e.g. Custom">
     </div>
     <div class="field-grid">
       <div class="field">
-        <label for="crit-roles">Role target (pisahkan dengan koma)</label>
+        <label for="crit-roles">Target roles (comma-separated)</label>
         <input id="crit-roles" name="roles" value="{{ criteria.roles | join(', ') }}">
       </div>
       <div class="field">
-        <label for="crit-skills">Skill kunci (pisahkan dengan koma)</label>
+        <label for="crit-skills">Key skills (comma-separated)</label>
         <input id="crit-skills" name="skills" value="{{ criteria.skills | join(', ') }}">
       </div>
     </div>
     <div class="field-grid">
       <div class="field">
-        <label for="crit-locations">Lokasi target (pisahkan dengan koma)</label>
+        <label for="crit-locations">Target locations (comma-separated)</label>
         <input id="crit-locations" name="locations" value="{{ criteria.locations | join(', ') }}">
       </div>
       <div class="field">
-        <label for="crit-salary">Gaji minimum</label>
+        <label for="crit-salary">Minimum salary</label>
         <input id="crit-salary" name="min_salary" value="{{ criteria.min_salary }}" placeholder="USD 1500/month">
       </div>
     </div>
@@ -163,16 +163,16 @@
       <div class="field">
         <label for="crit-level">Level</label>
         <select id="crit-level" name="experience_level">
-          <option value="" {% if not criteria.experience_level %}selected{% endif %}>-- Belum dipilih --</option>
+          <option value="" {% if not criteria.experience_level %}selected{% endif %}>-- Not set --</option>
           {% for lvl in ('junior', 'mid', 'junior/mid', 'senior') %}
           <option value="{{ lvl }}" {% if criteria.experience_level == lvl %}selected{% endif %}>{{ lvl }}</option>
           {% endfor %}
         </select>
       </div>
       <div class="field">
-        <label for="crit-type">Tipe pekerjaan</label>
+        <label for="crit-type">Employment type</label>
         <select id="crit-type" name="employment_type">
-          <option value="" {% if not criteria.employment_type %}selected{% endif %}>-- Belum dipilih --</option>
+          <option value="" {% if not criteria.employment_type %}selected{% endif %}>-- Not set --</option>
           {% for typ in ('full-time', 'contract', 'both') %}
           <option value="{{ typ }}" {% if criteria.employment_type == typ %}selected{% endif %}>{{ typ }}</option>
           {% endfor %}
@@ -181,50 +181,50 @@
     </div>
     <div class="field-grid">
       <div class="field">
-        <label for="crit-remote">Wajib remote</label>
+        <label for="crit-remote">Remote only</label>
         <select id="crit-remote" name="remote_only">
-          <option value="true" {% if criteria.remote_only %}selected{% endif %}>Ya (remote wajib)</option>
-          <option value="false" {% if not criteria.remote_only %}selected{% endif %}>Tidak</option>
+          <option value="true" {% if criteria.remote_only %}selected{% endif %}>Yes (remote only)</option>
+          <option value="false" {% if not criteria.remote_only %}selected{% endif %}>No</option>
         </select>
       </div>
       <div class="field">
-        <label for="crit-fresh">Batas fresh (hari)</label>
+        <label for="crit-fresh">Max posting age (days)</label>
         <input id="crit-fresh" name="fresh_days" type="number" min="1" max="90" value="{{ criteria.fresh_days }}">
       </div>
     </div>
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Menyimpan…">Simpan</button>
+      <button class="button" type="submit" data-busy-label="Saving…">Save</button>
     </div>
   </form>
 </section>
 
-<section class="section card" id="data-saya">
+<section class="section card" id="my-data">
   <div class="card-head">
-    <h2>Data yang disimpan tentang Anda</h2>
+    <h2>Stored account data</h2>
   </div>
   <div class="stat-grid">
     <article class="stat-card">
-      <span class="stat-label">Lowongan scrape</span>
+      <span class="stat-label">Scraped jobs</span>
       <strong class="stat-value">{{ data_summary.scraped_jobs }}</strong>
     </article>
     <article class="stat-card">
-      <span class="stat-label">Lamaran & draf</span>
+      <span class="stat-label">Applications &amp; drafts</span>
       <strong class="stat-value">{{ data_summary.applications }}</strong>
     </article>
     <article class="stat-card">
-      <span class="stat-label">Dokumen CV/surat</span>
+      <span class="stat-label">CV/cover letters</span>
       <strong class="stat-value">{{ data_summary.documents }}</strong>
     </article>
     <article class="stat-card">
-      <span class="stat-label">Token extension aktif</span>
+      <span class="stat-label">Active extension tokens</span>
       <strong class="stat-value">{{ data_summary.active_tokens }}</strong>
     </article>
     <article class="stat-card">
-      <span class="stat-label">Proposal Gmail</span>
+      <span class="stat-label">Gmail proposals</span>
       <strong class="stat-value">{{ data_summary.gmail_proposals }}</strong>
     </article>
     <article class="stat-card">
-      <span class="stat-label">Log notifikasi</span>
+      <span class="stat-label">Notification logs</span>
       <strong class="stat-value">{{ data_summary.notifications }}</strong>
     </article>
   </div>
@@ -233,10 +233,10 @@
     <table class="table">
       <thead>
         <tr>
-          <th class="col-fit">Tipe</th>
+          <th class="col-fit">Type</th>
           <th class="col-prose">File</th>
-          <th class="col-fit">Versi profil</th>
-          <th class="col-meta">Dibuat</th>
+          <th class="col-fit">Profile version</th>
+          <th class="col-meta">Created</th>
         </tr>
       </thead>
       <tbody>
@@ -252,24 +252,24 @@
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada dokumen CV atau cover letter.</p>
+  <p class="empty">No documents yet.</p>
   {% endif %}
 </section>
 
-<section class="section card danger-zone" id="hapus-akun">
+<section class="section card danger-zone" id="delete-account">
   <div class="card-head">
-    <h2>Hapus akun</h2>
+    <h2>Delete account</h2>
   </div>
-  <p class="source-note">Menghapus akun bersifat permanen dan menghapus seluruh data akun ini.</p>
-  <form class="form" method="post" action="/account/delete" data-confirm="Hapus akun ini secara permanen? Semua data akan hilang.">
+  <p class="source-note">Account deletion is permanent and removes all data for this account.</p>
+  <form class="form" method="post" action="/account/delete" data-confirm="Permanently delete this account? All data will be lost.">
     {% include "_csrf.html" %}
     <div class="form-row--inline">
       <div class="field">
-        <label for="delete-confirm">Ketik HAPUS AKUN untuk konfirmasi<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
-        <input id="delete-confirm" name="confirm" placeholder="HAPUS AKUN" required>
+        <label for="delete-confirm">Type DELETE ACCOUNT to confirm<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
+        <input id="delete-confirm" name="confirm" placeholder="DELETE ACCOUNT" required>
       </div>
       <div class="form-actions">
-        <button class="button button--danger" type="submit" data-busy-label="Menghapus…">Hapus akun</button>
+        <button class="button button--danger" type="submit" data-busy-label="Deleting…">Delete account</button>
       </div>
     </div>
   </form>

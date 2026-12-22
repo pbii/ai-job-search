@@ -188,7 +188,7 @@ def sync_applications_to_notion(
             "rows": stored_rows,
         }
     except Exception as exc:
-        err_msg = str(exc) or "Sinkronisasi Notion gagal."
+        err_msg = str(exc) or "Notion sync failed."
         updated = saas_db.record_notion_sync_result(
             owner_root,
             uid,

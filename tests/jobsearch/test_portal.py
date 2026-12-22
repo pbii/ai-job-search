@@ -67,7 +67,7 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/html", response.headers["content-type"])
         body = response.text
-        self.assertIn("Kurasi lowongan remote, siapkan CV ATS, kirim setelah Anda setujui.", body)
+        self.assertIn("Curate remote roles, tailor ATS CVs, send only after you approve.", body)
         self.assertNotIn("Copilot", body)
         self.assertIn('href="/login"', body)
         for step in ("setup", "scrape", "rank", "apply", "outcome"):
@@ -99,9 +99,9 @@ class PortalTest(unittest.TestCase):
         self.assertIn(
             ".content-inner > .section:first-child:has(.fab) + .section", css
         )
-        self.assertIn("--content-max: 82rem;", css)
+        self.assertIn("--content-max: 85rem;", css)
         self.assertIn(
-            "width: min(100% - clamp(2rem, 5vw, 4rem), var(--content-max));", css
+            "width: min(100% - 3.5rem, var(--content-max));", css
         )
         self.assertIn(".content:has(.fab) .content-inner", css)
         self.assertIn("padding-bottom: 5.5rem;", css)
@@ -118,11 +118,11 @@ class PortalTest(unittest.TestCase):
             response = self.client.get("/upskill")
             self.assertEqual(response.status_code, 404)
             self.assertIn("text/html", response.headers["content-type"])
-            self.assertIn("Halaman Tidak Ditemukan", response.text)
+            self.assertIn("Page not found", response.text)
 
         logged_in_expand = self.client.get("/expand")
         self.assertEqual(logged_in_expand.status_code, 200)
-        self.assertIn("Expand Profil", logged_in_expand.text)
+        self.assertIn("Expand profile", logged_in_expand.text)
 
     def test_sidebar_has_no_expand_or_upskill_links(self):
         self.assertEqual(self.login().status_code, 303)
@@ -143,7 +143,7 @@ class PortalTest(unittest.TestCase):
             r'<p class="nav-heading"><span class="nav-label">([^<]+)</span></p>',
             sidebar,
         )
-        self.assertEqual(headings, ["Pipeline", "Lamaran", "Pengaturan"])
+        self.assertEqual(headings, ["Pipeline", "Applications", "Settings"])
         self.assertNotIn(">Data<", sidebar)
         self.assertNotIn('href="/setup"', sidebar)
 
@@ -161,6 +161,7 @@ class PortalTest(unittest.TestCase):
                 ("/salary", "Salary"),
                 ("/verify", "Verify"),
                 ("/apply", "Apply"),
+                ("/activity", "Activity"),
                 ("/interview", "Interview"),
                 ("/outcome", "Outcome"),
                 ("/report", "Report"),
@@ -172,7 +173,7 @@ class PortalTest(unittest.TestCase):
             ],
         )
         self.assertIn(
-            '<a class="user-menu-item" role="menuitem" tabindex="-1" href="/settings#profil">Profil saya</a>',
+            '<a class="user-menu-item" role="menuitem" tabindex="-1" href="/settings#profile">My profile</a>',
             html,
         )
         self.assertNotIn('href="/setup">Profil saya</a>', html)
@@ -181,11 +182,11 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(self.login().status_code, 303)
         redirect = self.client.get("/setup", follow_redirects=False)
         self.assertEqual(redirect.status_code, 303)
-        self.assertEqual(redirect.headers["location"], "/settings#profil")
+        self.assertEqual(redirect.headers["location"], "/settings#profile")
 
         with_query = self.client.get("/setup?job=job-123", follow_redirects=False)
         self.assertEqual(with_query.status_code, 303)
-        self.assertEqual(with_query.headers["location"], "/settings?job=job-123#profil")
+        self.assertEqual(with_query.headers["location"], "/settings?job=job-123#profile")
 
         setup_job = self.app.state.jobs.submit("setup", lambda log: {"ok": True})
         setup_page = self.client.get(f"/settings?job={setup_job}").text
@@ -269,7 +270,7 @@ class PortalTest(unittest.TestCase):
         self.assertIn('role="dialog"', html)
         self.assertIn('aria-modal="true"', html)
         self.assertIn("setup-actions.js", html)
-        self.assertIn('id="profil"', html)
+        self.assertIn('id="profile"', html)
 
     def test_download_dirs_include_upskill(self):
         from portal.paths import DOWNLOAD_DIRS
@@ -400,7 +401,7 @@ class PortalFlowTest(unittest.TestCase):
     def test_wrong_password_shows_error_without_session(self):
         response = self.login("wrong-password")
         self.assertEqual(response.status_code, 200)
-        self.assertIn("Kata sandi salah", response.text)
+        self.assertIn("Incorrect password", response.text)
 
         dashboard = self.client.get("/dashboard", follow_redirects=False)
         self.assertEqual(dashboard.status_code, 303)
@@ -442,15 +443,15 @@ class PortalFlowTest(unittest.TestCase):
     def test_primary_action_pages_use_fab_submit(self):
         self.assertEqual(self.login().status_code, 303)
         targets = (
-            ("/scrape", "/scrape", "Cari lowongan", "Mencari lowongan…"),
-            ("/rank", "/rank", "Nilai lowongan", "Menilai lowongan…"),
+            ("/scrape", "/scrape", "Find jobs", "Scraping…"),
+            ("/rank", "/rank", "Rank jobs", "Ranking jobs…"),
             (
                 "/report",
                 "/report",
-                "Buat ulang laporan",
-                "Membuat ulang laporan…",
+                "Regenerate report",
+                "Regenerating report…",
             ),
-            ("/settings", "/setup/run", "Mulai setup", "Menjalankan setup…"),
+            ("/settings", "/setup/run", "Start setup", "Running setup…"),
         )
         for path, action, label, busy in targets:
             with self.subTest(path=path):
@@ -477,8 +478,8 @@ class PortalFlowTest(unittest.TestCase):
         for path in ("/settings", "/outcome"):
             with self.subTest(save=path):
                 page = self.client.get(path).text
-                self.assertIn('data-busy-label="Menyimpan…"', page)
-                self.assertIn(">Simpan</button>", page)
+                self.assertIn('data-busy-label="Saving…"', page)
+                self.assertIn(">Save</button>", page)
 
         report_dir = self.root / "reports"
         report_dir.mkdir(exist_ok=True)
@@ -486,7 +487,7 @@ class PortalFlowTest(unittest.TestCase):
             "<html></html>", encoding="utf-8"
         )
         report = self.client.get("/report").text
-        self.assertIn('href="/report/view">Buka laporan</a>', report)
+        self.assertIn('href="/report/view">Open report</a>', report)
 
     def test_logout_clears_session(self):
         self.assertEqual(self.login().status_code, 303)
@@ -540,7 +541,7 @@ class PortalFlowTest(unittest.TestCase):
         dashboard = self.client.get("/dashboard")
         self.assertEqual(dashboard.status_code, 200)
         self.assertIn('data-count="active_applications">1<', dashboard.text)
-        self.assertIn("1 wawancara", dashboard.text)
+        self.assertIn("1 interview", dashboard.text)
         self.assertIn("Acme", dashboard.text)
         self.assertIn("ML Engineer", dashboard.text)
         report = self.client.get("/report")

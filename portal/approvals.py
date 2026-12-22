@@ -479,7 +479,7 @@ def record_draft(
     clean_company = _sanitize_text(company, max_len=200)
     clean_role = _sanitize_text(role, max_len=200)
     if not clean_company or not clean_role:
-        raise ValueError("company dan role wajib diisi")
+        raise ValueError("Company and role are required.")
     root_path = Path(root)
     store_root = Path(db_root or root)
     app_id = make_app_id(clean_company, clean_role)
@@ -528,7 +528,7 @@ def _load_target_for_mutation(
     if entry is None:
         reconciled = _reconciled_map(root_path).get(app_id)
         if reconciled is None:
-            raise LookupError("lamaran tidak ditemukan")
+            raise LookupError("Application not found.")
         entry = reconciled
     return stored, dict(entry)
 
@@ -552,7 +552,7 @@ def approve_application(
             _sync_entry_to_db(store_root, user_id, entry)
         elif current != "drafted":
             raise ValueError(
-                f"Hanya draf berstatus 'drafted' yang bisa disetujui (status saat ini: {current})."
+                f"Only 'drafted' applications can be approved (current status: {current})."
             )
         else:
             now = _utc_now()
@@ -617,7 +617,7 @@ def skip_application(
             _sync_entry_to_db(store_root, user_id, entry)
             return entry
         if current == "applied":
-            raise ValueError("Lamaran yang sudah terkirim tidak dapat dilewati.")
+            raise ValueError("Sent applications cannot be skipped.")
         now = _utc_now()
         entry["status"] = "skipped"
         entry["skipped_at"] = now
@@ -639,7 +639,7 @@ def skip_application(
                 "company": entry["company"],
                 "role": entry["role"],
                 "status": "withdrawn",
-                "notes": "dilewati di portal",
+                "notes": "skipped in portal",
             },
         )
     return entry
@@ -707,7 +707,7 @@ def request_changes(
     with _LOCK:
         stored, entry = _load_target_for_mutation(root_path, app_id)
         if entry["status"] == "applied":
-            raise ValueError("Lamaran yang sudah terkirim tidak dapat direvisi.")
+            raise ValueError("Sent applications cannot be revised.")
         now = _utc_now()
         entry["status"] = "drafted"
         entry["approved_at"] = None
@@ -742,7 +742,7 @@ def mark_applied(
             return entry
         if current != "approved":
             raise ValueError(
-                "Setujui draf terlebih dahulu sebelum menandai lamaran terkirim."
+                "Approve this draft before marking it sent."
             )
         if saas_db.db_path(store_root).is_file() and saas_db.get_user(store_root, user_id) is not None:
             allowed, _ = billing.can_send_application(store_root, user_id)
@@ -767,7 +767,7 @@ def mark_applied(
             )
 
     day = str(applied_date or "").strip() or date.today().isoformat()
-    note_text = _sanitize_text(notes, max_len=200) or "dikirim manual setelah persetujuan portal"
+    note_text = _sanitize_text(notes, max_len=200) or "sent manually after portal approval"
     tracker.upsert_outcome(
         root_path,
         {

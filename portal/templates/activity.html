@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% from "_icons.html" import kpi_icon %}
+
+{% block title %}Activity — lamarin.ai{% endblock %}
+{% block page_title %}Activity{% endblock %}
+
+{% block content %}
+<section class="section card">
+  <div class="card-head">
+    <div class="dash-card-title-row">
+      <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('filter') }}</span>
+      <h2>Filters</h2>
+    </div>
+  </div>
+  <form class="form" method="get" action="/activity">
+    <div class="field-grid">
+      <div class="field">
+        <label for="activity-kind">Process type</label>
+        <select id="activity-kind" name="kind">
+          <option value="">All processes</option>
+          {% for opt in kind_options %}
+          <option value="{{ opt }}"{% if kind_filter == opt %} selected{% endif %}>{{ opt }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="activity-status">Status</label>
+        <select id="activity-status" name="status">
+          <option value="">All statuses</option>
+          {% for st in status_options %}
+          <option value="{{ st }}"{% if status_filter == st %} selected{% endif %}>{{ st }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="form-actions">
+      {% if kind_filter or status_filter %}
+      <a class="scrape-inline-link" href="/activity">Reset</a>
+      {% endif %}
+      <button class="button" type="submit">{{ kpi_icon('sliders') }}<span>Apply filters</span></button>
+    </div>
+  </form>
+</section>
+
+{% if selected_activity %}
+{% set det_st = (selected_activity.status or '')|string|lower %}
+{% if det_st in ('succeeded', 'done', 'ok') %}
+  {% set det_tone = 'success' %}
+{% elif det_st in ('failed', 'error') %}
+  {% set det_tone = 'danger' %}
+{% elif det_st in ('running', 'queued') %}
+  {% set det_tone = 'warning' %}
+{% else %}
+  {% set det_tone = 'neutral' %}
+{% endif %}
+<section class="section card dash-card card--job" id="activity-detail" data-activity-id="{{ selected_activity.id }}" data-activity-status="{{ selected_activity.status }}">
+  <div class="card-head">
+    <div class="dash-card-title-row">
+      <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('history') }}</span>
+      <h2>Details: {{ selected_activity.name }}</h2>
+    </div>
+    <span class="status-pill status-pill--{{ det_tone }}" id="detail-status">{{ selected_activity.status }}</span>
+  </div>
+  <dl class="scrape-meta-grid">
+    <div>
+      <dt>Started</dt>
+      <dd class="dash-mono">{{ (selected_activity.started_at or selected_activity.created_at or '-')[:19].replace('T', ' ') }}</dd>
+    </div>
+    <div>
+      <dt>Finished</dt>
+      <dd class="dash-mono" id="detail-finished">{{ (selected_activity.finished_at or '-')[:19].replace('T', ' ') if selected_activity.finished_at else '-' }}</dd>
+    </div>
+    <div>
+      <dt>Duration</dt>
+      <dd class="dash-mono" id="detail-duration">{{ selected_activity.duration_display }}</dd>
+    </div>
+    <div>
+      <dt>Reference</dt>
+      <dd class="dash-mono">{{ selected_activity.job_key or selected_activity.job_url or '-' }}</dd>
+    </div>
+  </dl>
+  <p class="activity-detail-msg" id="detail-message">{{ selected_activity.last_message or '-' }}</p>
+  <details class="job-log" open>
+    <summary>Step log</summary>
+    <pre class="code-block code-block--log" id="detail-log">{{ selected_activity.log|join('\n') }}</pre>
+  </details>
+  <div class="actions actions--end">
+    <a class="button button--secondary button--sm" href="/activity">Close details</a>
+  </div>
+</section>
+{% endif %}
+
+<section class="section dash-table-card" id="activity-list"
+  data-has-active="{{ '1' if has_active else '0' }}"
+  data-kind="{{ kind_filter or '' }}"
+  data-filter-status="{{ status_filter or '' }}"
+  data-selected-id="{{ selected_activity.id if selected_activity else '' }}">
+  <div class="card-head">
+    <div class="dash-card-title-row">
+      <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('history') }}</span>
+      <h2>History</h2>
+    </div>
+    <span class="funnel-tag">{{ activities|length }} entries</span>
+  </div>
+  {% if has_active %}
+  <p class="activity-polling-strip" id="activity-polling-note" role="status">Jobs are running; status updates automatically.</p>
+  {% endif %}
+  {% if activities %}
+  <div class="activity-feed">
+    {% for act in activities %}
+    {% set st = (act.status or '')|string|lower %}
+    {% if st in ('succeeded', 'done', 'ok') %}
+      {% set tone = 'success' %}
+    {% elif st in ('failed', 'error') %}
+      {% set tone = 'danger' %}
+    {% elif st in ('running', 'queued') %}
+      {% set tone = 'warning' %}
+    {% else %}
+      {% set tone = 'info' %}
+    {% endif %}
+    {% set name_l = (act.name or '')|string|lower %}
+    {% if 'apply' in name_l %}
+      {% set act_icon = 'send' %}
+    {% elif 'rank' in name_l %}
+      {% set act_icon = 'bars' %}
+    {% elif 'scrape' in name_l or 'process' in name_l %}
+      {% set act_icon = 'search' %}
+    {% elif 'verify' in name_l %}
+      {% set act_icon = 'fact_check' %}
+    {% elif 'salary' in name_l %}
+      {% set act_icon = 'sliders' %}
+    {% elif st in ('failed', 'error') %}
+      {% set act_icon = 'alert_circle' %}
+    {% else %}
+      {% set act_icon = 'history' %}
+    {% endif %}
+    <article class="activity-feed-row" id="act-{{ act.id }}" data-row-activity-id="{{ act.id }}">
+      <div class="activity-feed-left">
+        <span class="activity-feed-icon activity-feed-icon--{{ tone }}" aria-hidden="true">{{ kpi_icon(act_icon) }}</span>
+        <div class="activity-feed-body">
+          <div class="activity-feed-head">
+            <span class="activity-kind-tag">{{ act.name }}</span>
+            <span class="activity-feed-msg" data-cell="message">{{ act.last_message or '-' }}</span>
+          </div>
+          {% if act.job_key %}
+          <span class="activity-feed-ref">{{ act.job_key }}</span>
+          {% elif act.job_url %}
+          <span class="activity-feed-ref">{{ act.job_url[:80] }}</span>
+          {% endif %}
+          <div class="activity-feed-links">
+            <a class="scrape-inline-link" href="/activity?id={{ act.id }}">View details</a>
+            <details class="job-log"{% if selected_activity and selected_activity.id == act.id %} open{% endif %}>
+              <summary>View log ({{ act.log|length }} lines)</summary>
+              <pre class="code-block code-block--log" data-cell="log">{{ act.log|join('\n') }}</pre>
+            </details>
+          </div>
+        </div>
+      </div>
+      <div class="activity-feed-right">
+        <span class="status-pill status-pill--{{ tone }} activity-status-text">{{ act.status }}</span>
+        <div class="activity-feed-meta">
+          <span data-cell="duration">{{ act.duration_display }}</span>
+          <span>·</span>
+          <span class="nowrap">{{ (act.created_at or act.started_at or '-')[:16].replace('T', ' ') }}</span>
+        </div>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">No activity yet.</p>
+  {% endif %}
+</section>
+<script src="{{ url_for('static', path='activity.js') }}" defer></script>
+{% endblock %}

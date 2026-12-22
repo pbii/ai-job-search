@@ -178,7 +178,7 @@ class PortalNotionSyncTest(unittest.TestCase):
             self.assertIn("#notion-connection", sync_res.headers["location"])
 
             settings_html = client_a.get("/settings").text
-            self.assertIn("berhasil", settings_html)
+            self.assertIn("ok", settings_html)
             self.assertIn("ExampleTech Alpha", settings_html)
             self.assertIn("SampleSoft Beta", settings_html)
             self.assertIn("read-only", settings_html)

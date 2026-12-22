@@ -1,27 +1,44 @@
 {% extends "base.html" %}
+{% from "_icons.html" import kpi_icon %}
 
 {% block title %}Outcome — lamarin.ai{% endblock %}
 {% block page_title %}Outcome{% endblock %}
 
 {% block content %}
+{% set total_count = history|length %}
+{% set counts = namespace(offer=0, interview=0, rejected=0) %}
+{% for row in history %}
+  {% set st = (row.status or '')|string|lower %}
+  {% if st in ('offer', 'hired') %}
+    {% set counts.offer = counts.offer + 1 %}
+  {% elif st == 'interview' %}
+    {% set counts.interview = counts.interview + 1 %}
+  {% elif st in ('rejected', 'no_response', 'offer_declined', 'withdrawn') %}
+    {% set counts.rejected = counts.rejected + 1 %}
+  {% endif %}
+{% endfor %}
+
 <section class="section card">
   <div class="card-head">
-    <h2>Catat hasil lamaran</h2>
+    <div class="dash-card-title-row">
+      <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('edit_note') }}</span>
+      <h2>Log outcome</h2>
+    </div>
   </div>
   {% if message %}<p class="alert alert--info" role="status">{{ message }}</p>{% endif %}
   <form class="form" method="post" action="/outcome">
     {% include "_csrf.html" %}
     <div class="field-grid">
       <div class="field">
-        <label for="company">Perusahaan<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
-        <input id="company" name="company" required>
+        <label for="company">Company<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
+        <input id="company" name="company" placeholder="e.g. Traveloka, Xendit, Gojek" required>
       </div>
       <div class="field">
-        <label for="role">Posisi<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
-        <input id="role" name="role" required>
+        <label for="role">Role<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
+        <input id="role" name="role" placeholder="e.g. Senior Frontend Engineer" required>
       </div>
       <div class="field">
-        <label for="status">Status lamaran<span class="field-flag" title="Wajib diisi" aria-hidden="true">*</span></label>
+        <label for="status">Status<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
         <select id="status" name="status" required>
           <option value="applied">applied</option>
           <option value="interview">interview</option>
@@ -34,51 +51,83 @@
         </select>
       </div>
       <div class="field">
-        <label for="date">Tanggal perubahan status</label>
+        <label for="date">Status date</label>
         <input id="date" name="date" type="date">
       </div>
     </div>
     <div class="field field--wide">
-      <label for="notes">Catatan</label>
-      <input id="notes" name="notes" placeholder="Catatan singkat hasil atau umpan balik">
+      <label for="notes">Notes</label>
+      <input id="notes" name="notes" placeholder="Brief result or feedback">
     </div>
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Menyimpan…">Simpan</button>
+      <button class="button" type="submit" data-busy-label="Saving…">{{ kpi_icon('save') }}Save</button>
     </div>
   </form>
 </section>
 
-<section class="section card">
-  <div class="card-head">
-    <h2>Riwayat lamaran</h2>
+<section class="section card" id="outcome-history">
+  <div class="card-head outcome-history-head">
+    <div class="dash-card-title-row">
+      <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('assignment_turned_in') }}</span>
+      <h2>History</h2>
+    </div>
+    {% if history %}
+    <div class="outcome-filter-pills" role="group" aria-label="Filter application status">
+      <button class="outcome-filter-pill is-active" type="button" data-outcome-filter="all" aria-pressed="true">All ({{ total_count }})</button>
+      <button class="outcome-filter-pill" type="button" data-outcome-filter="offer" aria-pressed="false">Offer ({{ counts.offer }})</button>
+      <button class="outcome-filter-pill" type="button" data-outcome-filter="interview" aria-pressed="false">Interview ({{ counts.interview }})</button>
+      <button class="outcome-filter-pill" type="button" data-outcome-filter="rejected" aria-pressed="false">Rejected ({{ counts.rejected }})</button>
+    </div>
+    {% endif %}
   </div>
   {% if history %}
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th class="col-fit">Tanggal</th>
-          <th class="col-meta">Perusahaan</th>
-          <th class="col-meta">Posisi</th>
-          <th class="col-fit">Status</th>
-          <th class="col-prose">Catatan</th>
-        </tr>
-      </thead>
-      <tbody>
-      {% for row in history %}
-        <tr>
-          <td class="col-fit">{{ row.date or '-' }}</td>
-          <td class="col-meta">{{ row.company or '-' }}</td>
-          <td class="col-meta">{{ row.role or '-' }}</td>
-          <td class="col-fit">{{ row.status or '-' }}</td>
-          <td class="col-prose">{{ row.notes or '-' }}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
+  <div class="outcome-list" id="outcome-list">
+    {% for row in history %}
+    {% set st = (row.status or '')|string|lower %}
+    {% if st in ('offer', 'hired') %}
+      {% set tone = 'success' %}
+      {% set category = 'offer' %}
+    {% elif st == 'interview' %}
+      {% set tone = 'info' %}
+      {% set category = 'interview' %}
+    {% elif st in ('rejected', 'no_response', 'offer_declined', 'withdrawn') %}
+      {% set tone = 'danger' %}
+      {% set category = 'rejected' %}
+    {% elif st in ('applied', 'drafted') %}
+      {% set tone = 'warning' %}
+      {% set category = 'other' %}
+    {% else %}
+      {% set tone = 'neutral' %}
+      {% set category = 'other' %}
+    {% endif %}
+    {% set raw_company = (row.company or '?')|string|trim %}
+    {% set company_words = raw_company.split() %}
+    {% if company_words|length >= 2 %}
+      {% set initials = (company_words[0][:1] ~ company_words[1][:1])|upper %}
+    {% else %}
+      {% set initials = raw_company[:2]|upper %}
+    {% endif %}
+    <article class="outcome-row outcome-row--{{ tone }}" data-outcome-category="{{ category }}">
+      <div class="outcome-row-left">
+        <span class="avatar-initials outcome-avatar" aria-hidden="true">{{ initials }}</span>
+        <div class="outcome-row-body">
+          <div class="outcome-row-head">
+            <h3 class="outcome-row-title">{{ row.company or '-' }} · {{ row.role or '-' }}</h3>
+            <span class="status-pill status-pill--{{ tone }}">{{ row.status or '-' }}</span>
+          </div>
+          <p class="outcome-row-note">{{ row.notes or '-' }}</p>
+        </div>
+      </div>
+      <span class="outcome-row-date">{{ row.date or '-' }}</span>
+    </article>
+    {% endfor %}
   </div>
   {% else %}
-  <p class="empty">Belum ada riwayat lamaran.</p>
+  <p class="empty">No outcomes yet.</p>
   {% endif %}
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='outcome.js') }}" defer></script>
 {% endblock %}

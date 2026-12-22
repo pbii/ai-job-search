@@ -61,7 +61,7 @@ class PortalAuthTest(unittest.TestCase):
             follow_redirects=False,
         )
         self.assertEqual(response.status_code, 200)
-        self.assertIn("Kata sandi salah", response.text)
+        self.assertIn("Incorrect password", response.text)
         self.assertNotIn("wrong-password", response.text)
         dashboard = self.client.get("/dashboard", follow_redirects=False)
         self.assertEqual(dashboard.status_code, 303)

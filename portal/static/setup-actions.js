@@ -47,11 +47,11 @@
   function statusLabel(status) {
     return (
       {
-        queued: "Menunggu",
-        running: "Berjalan",
-        done: "Selesai",
-        error: "Gagal",
-      }[status] || "Memuat"
+        queued: "Queued",
+        running: "Running",
+        done: "Done",
+        error: "Failed",
+      }[status] || "Loading"
     );
   }
 
@@ -88,8 +88,8 @@
       if (active === "expand") {
         const link = document.createElement("a");
         link.className = "button";
-        link.href = "/settings#profil";
-        link.textContent = "Lihat profil";
+        link.href = "/settings#profile";
+        link.textContent = "View profile";
         link.addEventListener("click", closeModal);
         resultEl.append(link);
       } else if (active === "upskill") {
@@ -98,12 +98,12 @@
           const link = document.createElement("a");
           link.className = "button";
           link.href = "/download?path=" + encodeURIComponent(path);
-          link.textContent = "Unduh laporan";
+          link.textContent = "Download report";
           resultEl.append(link);
         } else {
           const note = document.createElement("p");
           note.className = "modal-note";
-          note.textContent = "Laporan tidak ditemukan untuk proses ini.";
+          note.textContent = "No report was generated for this job.";
           resultEl.append(note);
         }
       }
@@ -111,7 +111,7 @@
       const retry = document.createElement("button");
       retry.type = "button";
       retry.className = "button";
-      retry.textContent = "Jalankan lagi";
+      retry.textContent = "Run again";
       retry.addEventListener("click", () => {
         delete state[active];
         refreshButton(active);
@@ -120,7 +120,7 @@
       const close = document.createElement("button");
       close.type = "button";
       close.className = "button button--secondary";
-      close.textContent = "Tutup";
+      close.textContent = "Close";
       close.addEventListener("click", closeModal);
       resultEl.append(retry, close);
     }
@@ -203,7 +203,7 @@
         current.job = {
           status: "error",
           log: [],
-          result: { error: "Gagal memulai proses." },
+          result: { error: "Failed to start job." },
         };
         open(action, current.job);
       })
@@ -256,7 +256,7 @@
     }
   });
 
-  if (window.location.hash === "#profil") {
+  if (window.location.hash === "#profile") {
     closeModal();
   }
 })();

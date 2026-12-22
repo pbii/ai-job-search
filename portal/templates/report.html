@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import kpi_icon %}
 
 {% block title %}Report — lamarin.ai{% endblock %}
 {% block page_title %}Report{% endblock %}
@@ -8,15 +9,15 @@
   <form class="form" method="post" action="/report">
     {% include "_csrf.html" %}
     <div class="fab" data-fab>
-      <nav class="fab-actions" id="fab-actions" data-fab-actions aria-label="Aksi cepat" aria-hidden="true" inert>
-        <button class="fab-action" type="submit" data-busy-label="Membuat ulang laporan…" aria-label="Buat ulang laporan" tabindex="-1">
-          <span class="fab-label" aria-hidden="true">Buat ulang laporan</span>
+      <nav class="fab-actions" id="fab-actions" data-fab-actions aria-label="Quick actions" aria-hidden="true" inert>
+        <button class="fab-action" type="submit" data-busy-label="Regenerating report…" aria-label="Regenerate report" tabindex="-1">
+          <span class="fab-label" aria-hidden="true">Regenerate report</span>
           <span class="fab-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 20h16"/><path d="M6.5 17v-6M12 17V7M17.5 17v-4"/></svg>
           </span>
         </button>
       </nav>
-      <button class="fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Buka aksi cepat">
+      <button class="fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Open quick actions">
         <svg class="fab-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
       </button>
     </div>
@@ -24,114 +25,134 @@
 </section>
 
 <section class="section card">
-  <div class="card-head">
-    <h2>Laporan ringkasan Markdown</h2>
+  <div class="card-head report-card-head">
+    <div class="dash-card-title-row">
+      <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('article') }}</span>
+      <h2>Markdown report</h2>
+    </div>
+    <div class="report-md-actions">
+      <span id="md-status" class="report-md-status">{% if report_exists %}Report ready{% else %}No report yet{% endif %}</span>
+      <button class="report-copy-btn" type="button" data-copy-target="report-md-preview">
+        {{ kpi_icon('content_copy') }}<span data-copy-label>Copy Markdown</span>
+      </button>
+      {% if report_exists %}
+      <a class="button button--secondary button--sm" href="/report/view">Open report</a>
+      {% endif %}
+    </div>
   </div>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
-  {% if report_exists %}
-  <div class="actions">
-    <a class="button button--secondary" href="/report/view">Buka laporan</a>
+  <div class="report-md-preview" id="report-md-preview">
+    <p class="report-md-heading"># Pipeline Summary — lamarin.ai</p>
+    <p>- **{{ counts.new }} new** · **{{ counts.ranked }} ranked** · **{{ counts.shortlisted }} shortlisted**</p>
+    <p>- **{{ counts.applied }} applied** · **{{ counts.interview }} interview** · **{{ counts.offer }} offer** · **{{ counts.hired }} hired**</p>
   </div>
-  {% else %}
-  <p class="empty">Laporan belum dibuat.</p>
-  {% endif %}
 </section>
 
 <section class="section card" id="offline-html-report">
-  <div class="card-head">
-    <h2>Laporan dashboard offline (HTML mandiri)</h2>
+  <div class="card-head report-card-head">
+    <div class="dash-card-title-row">
+      <span class="dash-kpi-icon dash-kpi-icon--surface">{{ kpi_icon('analytics') }}</span>
+      <h2>Offline report</h2>
+    </div>
   </div>
   {% if offline_summary %}
-  <div class="stat-grid">
-    <article class="stat-card">
-      <span class="stat-label">Total lamaran</span>
-      <strong class="stat-value">{{ offline_summary.stats.total_applications }}</strong>
+  <div class="report-stat-grid">
+    <article class="report-stat-card">
+      <span class="report-stat-label">Total applications</span>
+      <strong class="report-stat-value">{{ offline_summary.stats.total_applications }}</strong>
     </article>
-    <article class="stat-card">
-      <span class="stat-label">Lowongan tersimpan</span>
-      <strong class="stat-value">{{ offline_summary.stats.total_jobs }}</strong>
+    <article class="report-stat-card">
+      <span class="report-stat-label">Saved jobs</span>
+      <strong class="report-stat-value">{{ offline_summary.stats.total_jobs }}</strong>
     </article>
-    <article class="stat-card">
-      <span class="stat-label">Materi interview</span>
-      <strong class="stat-value">{{ offline_summary.interview_preps|length }}</strong>
+    <article class="report-stat-card">
+      <span class="report-stat-label">Interview guides</span>
+      <strong class="report-stat-value report-stat-value--primary">{{ offline_summary.interview_preps|length }}</strong>
     </article>
-    <article class="stat-card">
-      <span class="stat-label">Analisis celah skill</span>
-      <strong class="stat-value">{{ offline_summary.skill_gaps|length }}</strong>
+    <article class="report-stat-card">
+      <span class="report-stat-label">Skill gap analyses</span>
+      <strong class="report-stat-value">{{ offline_summary.skill_gaps|length }}</strong>
     </article>
   </div>
   {% endif %}
-  <div class="actions">
-    <a class="button" href="/report/offline">Lihat Laporan Offline</a>
-    <a class="button button--secondary" href="/report/offline/download" download="laporan-lamaran-offline.html">Unduh HTML Offline</a>
+  <div class="actions report-actions">
+    <a class="button" href="/report/offline">{{ kpi_icon('visibility') }}<span>View report</span></a>
+    <a class="button button--secondary" href="/report/offline/download" download="lamarin-offline-report.html">{{ kpi_icon('download') }}<span>Download HTML</span></a>
   </div>
 </section>
 
 {% if counts %}
 <section class="section card" id="pipeline-breakdown">
-  <div class="card-head">
-    <h2>Rincian Pipeline &amp; Lamaran</h2>
+  <div class="card-head report-card-head">
+    <div class="dash-card-title-row">
+      <span class="dash-kpi-icon dash-kpi-icon--surface">{{ kpi_icon('stacked_bar_chart') }}</span>
+      <h2>Breakdown</h2>
+    </div>
   </div>
 
-  <div class="section">
+  <div class="report-breakdown-section">
     <h3>Pipeline</h3>
-    <div class="stat-grid">
-      <article class="stat-card">
-        <span class="stat-label">Baru</span>
-        <strong class="stat-value{% if counts.new == 0 %} stat-value--zero{% endif %}" data-count="new">{{ counts.new }}</strong>
+    <div class="report-pipeline-grid">
+      <article class="report-metric-card">
+        <span class="report-stat-label">New</span>
+        <strong class="report-pipeline-value{% if counts.new == 0 %} is-zero{% endif %}" data-count="new">{{ counts.new }}</strong>
       </article>
-      <article class="stat-card">
-        <span class="stat-label">Dinilai</span>
-        <strong class="stat-value{% if counts.ranked == 0 %} stat-value--zero{% endif %}" data-count="ranked">{{ counts.ranked }}</strong>
+      <article class="report-metric-card">
+        <span class="report-stat-label">Ranked</span>
+        <strong class="report-pipeline-value{% if counts.ranked == 0 %} is-zero{% endif %}" data-count="ranked">{{ counts.ranked }}</strong>
       </article>
-      <article class="stat-card">
-        <span class="stat-label">Difavoritkan</span>
-        <strong class="stat-value{% if counts.shortlisted == 0 %} stat-value--zero{% endif %}" data-count="shortlisted">{{ counts.shortlisted }}</strong>
+      <article class="report-metric-card{% if counts.shortlisted > 0 %} report-metric-card--success{% endif %}">
+        <span class="report-stat-label">Shortlisted</span>
+        <strong class="report-pipeline-value{% if counts.shortlisted > 0 %} report-pipeline-value--success{% else %} is-zero{% endif %}" data-count="shortlisted">{{ counts.shortlisted }}</strong>
       </article>
     </div>
   </div>
 
-  <div class="section">
-    <h3>Lamaran</h3>
-    <div class="stat-grid">
-      <article class="stat-card">
-        <span class="stat-label">Draf</span>
-        <strong class="stat-value{% if counts.drafted == 0 %} stat-value--zero{% endif %}" data-count="drafted">{{ counts.drafted }}</strong>
+  <div class="report-breakdown-section">
+    <h3>Applications</h3>
+    <div class="report-app-grid">
+      <article class="report-app-stat">
+        <span class="report-stat-label">Drafted</span>
+        <strong class="report-app-value{% if counts.drafted == 0 %} is-zero{% endif %}" data-count="drafted">{{ counts.drafted }}</strong>
       </article>
-      <article class="stat-card">
-        <span class="stat-label">Disetujui</span>
-        <strong class="stat-value{% if counts.approved == 0 %} stat-value--zero{% endif %}" data-count="approved">{{ counts.approved }}</strong>
+      <article class="report-app-stat">
+        <span class="report-stat-label">Approved</span>
+        <strong class="report-app-value{% if counts.approved == 0 %} is-zero{% endif %}" data-count="approved">{{ counts.approved }}</strong>
       </article>
-      <article class="stat-card">
-        <span class="stat-label">Dilamar</span>
-        <strong class="stat-value{% if counts.applied == 0 %} stat-value--zero{% endif %}" data-count="applied">{{ counts.applied }}</strong>
+      <article class="report-app-stat">
+        <span class="report-stat-label">Applied</span>
+        <strong class="report-app-value{% if counts.applied == 0 %} is-zero{% endif %}" data-count="applied">{{ counts.applied }}</strong>
       </article>
-      <article class="stat-card">
-        <span class="stat-label">Dilewati</span>
-        <strong class="stat-value{% if counts.skipped == 0 %} stat-value--zero{% endif %}" data-count="skipped">{{ counts.skipped }}</strong>
+      <article class="report-app-stat">
+        <span class="report-stat-label">Skipped</span>
+        <strong class="report-app-value{% if counts.skipped == 0 %} is-zero{% endif %}" data-count="skipped">{{ counts.skipped }}</strong>
       </article>
-      <article class="stat-card">
-        <span class="stat-label">Wawancara</span>
-        <strong class="stat-value{% if counts.interview == 0 %} stat-value--zero{% endif %}" data-count="interview">{{ counts.interview }}</strong>
+      <article class="report-app-stat">
+        <span class="report-stat-label">Interview</span>
+        <strong class="report-app-value{% if counts.interview > 0 %} report-app-value--primary{% else %} is-zero{% endif %}" data-count="interview">{{ counts.interview }}</strong>
       </article>
-      <article class="stat-card">
-        <span class="stat-label">Tawaran</span>
-        <strong class="stat-value{% if counts.offer == 0 %} stat-value--zero{% endif %}" data-count="offer">{{ counts.offer }}</strong>
+      <article class="report-app-stat{% if counts.offer > 0 %} report-app-stat--success{% endif %}">
+        <span class="report-stat-label">Offer</span>
+        <strong class="report-app-value{% if counts.offer > 0 %} report-app-value--success{% else %} is-zero{% endif %}" data-count="offer">{{ counts.offer }}</strong>
       </article>
-      <article class="stat-card">
-        <span class="stat-label">Diterima</span>
-        <strong class="stat-value{% if counts.hired == 0 %} stat-value--zero{% endif %}" data-count="hired">{{ counts.hired }}</strong>
+      <article class="report-app-stat">
+        <span class="report-stat-label">Hired</span>
+        <strong class="report-app-value{% if counts.hired == 0 %} is-zero{% endif %}" data-count="hired">{{ counts.hired }}</strong>
       </article>
-      <article class="stat-card">
-        <span class="stat-label">Ditolak</span>
-        <strong class="stat-value{% if counts.rejected == 0 %} stat-value--zero{% endif %}" data-count="rejected">{{ counts.rejected }}</strong>
+      <article class="report-app-stat">
+        <span class="report-stat-label">Rejected</span>
+        <strong class="report-app-value{% if counts.rejected > 0 %} report-app-value--danger{% else %} is-zero{% endif %}" data-count="rejected">{{ counts.rejected }}</strong>
       </article>
-      <article class="stat-card">
-        <span class="stat-label">Tanpa jawaban</span>
-        <strong class="stat-value{% if counts.no_response == 0 %} stat-value--zero{% endif %}" data-count="no_response">{{ counts.no_response }}</strong>
+      <article class="report-app-stat">
+        <span class="report-stat-label">No response</span>
+        <strong class="report-app-value{% if counts.no_response == 0 %} is-zero{% endif %}" data-count="no_response">{{ counts.no_response }}</strong>
       </article>
     </div>
   </div>
 </section>
 {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='report.js') }}" defer></script>
 {% endblock %}

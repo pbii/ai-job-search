@@ -1,123 +1,139 @@
 {% extends "base.html" %}
+{% from "_icons.html" import kpi_icon %}
 
 {% block title %}Integrations — lamarin.ai{% endblock %}
 {% block page_title %}Integrations{% endblock %}
 
 {% block content %}
-<section class="section">
-  {% if message %}<p class="alert alert--success" role="status">{{ message }}</p>{% endif %}
-  {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
-  <div class="grid grid--2">
-    <section class="card">
-      <div class="card-head">
-        <h2>Gmail</h2>
-        <span class="card-meta">{% if status.gmail %}Terkonfigurasi{% else %}Belum terkonfigurasi{% endif %}</span>
-      </div>
-      <form class="form" method="post" action="/integrations">
-        {% include "_csrf.html" %}
-        <input type="hidden" name="action" value="gmail-sync">
-        <div class="form-actions">
-          <button class="button" type="submit" data-busy-label="Menyinkronkan…">Sinkronkan Gmail</button>
+<section class="section integrations-grid">
+  {% if message %}<p class="alert alert--success integrations-alert" role="status">{{ message }}</p>{% endif %}
+  {% if error %}<p class="alert alert--error integrations-alert" role="alert">{{ error }}</p>{% endif %}
+
+  <article class="card integrations-card">
+    <div class="integrations-card-head">
+      <div class="integrations-card-title">
+        <span class="integrations-icon integrations-icon--secondary" aria-hidden="true">{{ kpi_icon('mail') }}</span>
+        <div>
+          <h2>Gmail</h2>
+          <p class="integrations-sub">Detect interview invites &amp; application updates</p>
         </div>
-      </form>
-      <p class="source-note">
-        {% if last_gmail %}Sinkronisasi terakhir: {{ last_gmail.status }} · {% endif %}
-        Jadwal otomatis: <strong>{{ 'aktif' if gmail_scheduler.enabled else 'nonaktif' }}</strong>{% if gmail_scheduler.enabled %} (tiap {{ gmail_scheduler.interval_hours }} jam, berikutnya {{ gmail_scheduler.next_run_display }}){% endif %} · <a href="/settings#penjadwal">Atur jadwal</a>
-      </p>
-    </section>
-    <section class="card">
-      <div class="card-head">
-        <h2>Notion</h2>
-        <span class="card-meta">{% if status.notion %}Terkonfigurasi{% else %}Belum terkonfigurasi{% endif %}</span>
       </div>
-      <form class="form" method="post" action="/integrations">
-        {% include "_csrf.html" %}
-        <input type="hidden" name="action" value="notion-sync">
-        <div class="form-actions">
-          <button class="button" type="submit" data-busy-label="Menyinkronkan…">Sinkronkan Notion</button>
+      <span class="status-pill status-pill--{{ 'success' if status.gmail else 'warning' }}">{% if status.gmail %}Configured{% else %}Not configured{% endif %}</span>
+    </div>
+    <form class="integrations-sync-form" method="post" action="/integrations">
+      {% include "_csrf.html" %}
+      <input type="hidden" name="action" value="gmail-sync">
+      <div class="integrations-card-foot">
+        <p class="integrations-meta">
+          {% if last_gmail %}Last sync: {{ last_gmail.status }} · {% endif %}
+          Auto-sync: <strong>{{ 'on' if gmail_scheduler.enabled else 'off' }}</strong>{% if gmail_scheduler.enabled %} (every {{ gmail_scheduler.interval_hours }}h, next {{ gmail_scheduler.next_run_display }}){% endif %} · <a class="scrape-inline-link" href="/settings#scheduler">Schedule</a>
+        </p>
+        <button class="button button--sm integrations-sync-btn" type="submit" data-busy-label="Syncing…">{{ kpi_icon('sync') }}<span>Sync Gmail</span></button>
+      </div>
+    </form>
+  </article>
+
+  <article class="card integrations-card">
+    <div class="integrations-card-head">
+      <div class="integrations-card-title">
+        <span class="integrations-icon integrations-icon--neutral" aria-hidden="true">{{ kpi_icon('view_kanban') }}</span>
+        <div>
+          <h2>Notion</h2>
+          <p class="integrations-sub">Export jobs &amp; interview notes to your workspace</p>
         </div>
-      </form>
-      {% if last_notion %}<p class="source-note">Sinkronisasi terakhir: {{ last_notion.status }}</p>{% endif %}
-    </section>
-  </div>
+      </div>
+      <span class="status-pill status-pill--{{ 'success' if status.notion else 'warning' }}">{% if status.notion %}Configured{% else %}Not configured{% endif %}</span>
+    </div>
+    <form class="integrations-sync-form" method="post" action="/integrations">
+      {% include "_csrf.html" %}
+      <input type="hidden" name="action" value="notion-sync">
+      <div class="integrations-card-foot">
+        <p class="integrations-meta">
+          {% if last_notion %}Last sync: {{ last_notion.status }}{% else %}No Notion sync yet.{% endif %}
+        </p>
+        <button class="button button--sm integrations-sync-btn" type="submit" data-busy-label="Syncing…">{{ kpi_icon('sync') }}<span>Sync Notion</span></button>
+      </div>
+    </form>
+  </article>
 </section>
 
 {% include "_job.html" %}
 
 <section class="section card" id="gmail-proposals">
-  <div class="card-head">
-    <h2>Proposal Gmail Sync</h2>
-    <span class="card-meta">{{ pending_proposals|length }} menunggu</span>
+  <div class="card-head integrations-proposal-head">
+    <div class="dash-card-title-row">
+      <span class="dash-kpi-icon dash-kpi-icon--surface">{{ kpi_icon('mark_email_unread') }}</span>
+      <h2>Gmail Sync proposals</h2>
+    </div>
+    <span class="proposal-count">{{ pending_proposals|length }} pending</span>
   </div>
 
   {% if pending_proposals %}
-  <div class="review-list">
+  <div class="proposal-list">
     {% for item in pending_proposals %}
-    <article class="review-card" id="gmail-proposal-{{ item.id }}" data-proposal-id="{{ item.id }}">
-      <div class="review-head">
-        <div>
-          <h3>{{ item.role }} — {{ item.company }}</h3>
-          <p class="card-meta">
-            Sinyal: <strong>{{ item.signal }}</strong>
-            · Status: <code>{{ item.current_status }}</code> → <code>{{ item.proposed_status }}</code>
-            {% if item.stage %} · Tahap: {{ item.stage }}{% endif %}
-            {% if item.date_change %} · Tanggal kirim: <code>{{ item.date_change }}</code>{% endif %}
-          </p>
+    <article class="proposal-row" id="gmail-proposal-{{ item.id }}" data-proposal-id="{{ item.id }}">
+      <div class="proposal-row-main">
+        <div class="proposal-row-head">
+          <h3 class="proposal-row-title">{{ item.role }} — {{ item.company }}</h3>
+          <span class="status-pill status-pill--info">Set status → {{ item.proposed_status }}</span>
         </div>
-      </div>
-
-      <p class="card-meta">
-        Sumber email ({{ item.email_date }}): "{{ item.email_subject or '-' }}" dari {{ item.email_sender or '-' }}
-      </p>
-      {% if item.summary %}
-      <p>{{ item.summary }}</p>
-      {% endif %}
-
-      {% if item.proposed_status == 'offer' %}
-      <p class="source-note">Menyetujui mencatat status <code>offer</code>; status final dicatat di <a href="/outcome">Outcome</a>.</p>
-      {% endif %}
-
-      {% if item.current_status == 'drafted' %}
-      <form class="form" method="post" action="/integrations/gmail/{{ item.id }}/approve">
-        {% include "_csrf.html" %}
-        <div class="form-row--inline">
-          <div class="field">
-            <label for="submitted-date-{{ item.id }}">Tanggal pengiriman aktual</label>
-            <input id="submitted-date-{{ item.id }}" name="submitted_date" type="date" value="{{ item.date_change or item.email_date }}">
-          </div>
-          <div class="form-actions">
-            <button class="button" type="submit" data-busy-label="Menyetujui…">Setujui &amp; simpan</button>
-          </div>
-        </div>
-      </form>
-      <div class="actions actions--end">
-        <form class="table-action-form" method="post" action="/integrations/gmail/{{ item.id }}/skip">
+        <p class="proposal-row-meta">
+          Signal: <strong>{{ item.signal }}</strong>
+          · Status: <code>{{ item.current_status }}</code> → <code>{{ item.proposed_status }}</code>
+          {% if item.stage %} · Stage: {{ item.stage }}{% endif %}
+          {% if item.date_change %} · Sent date: <code>{{ item.date_change }}</code>{% endif %}
+        </p>
+        <p class="proposal-row-meta">
+          Email ({{ item.email_date }}): "{{ item.email_subject or '-' }}" from {{ item.email_sender or '-' }}
+        </p>
+        {% if item.summary %}
+        <p class="proposal-row-summary">{{ item.summary }}</p>
+        {% endif %}
+        {% if item.proposed_status == 'offer' %}
+        <p class="proposal-row-note">Approving sets status to <code>offer</code>; record final outcome in <a href="/outcome">Outcome</a>.</p>
+        {% endif %}
+        {% if item.current_status == 'drafted' %}
+        <form class="form proposal-date-form" method="post" action="/integrations/gmail/{{ item.id }}/approve">
           {% include "_csrf.html" %}
-          <button class="button button--danger" type="submit" data-busy-label="Melewati…">Lewati</button>
+          <div class="form-row--inline">
+            <div class="field">
+              <label for="submitted-date-{{ item.id }}">Actual sent date</label>
+              <input id="submitted-date-{{ item.id }}" name="submitted_date" type="date" value="{{ item.date_change or item.email_date }}">
+            </div>
+            <div class="form-actions">
+              <button class="button button--sm" type="submit" data-busy-label="Approving…">Approve &amp; save</button>
+            </div>
+          </div>
         </form>
+        {% endif %}
       </div>
-      {% else %}
-      <div class="actions actions--end">
+      <div class="proposal-row-actions">
+        {% if item.current_status != 'drafted' %}
         <form class="table-action-form" method="post" action="/integrations/gmail/{{ item.id }}/skip">
           {% include "_csrf.html" %}
-          <button class="button button--danger" type="submit" data-busy-label="Melewati…">Lewati</button>
+          <button class="button button--danger-soft button--sm" type="submit" data-busy-label="Skipping…">Skip</button>
         </form>
         <form class="table-action-form" method="post" action="/integrations/gmail/{{ item.id }}/approve">
           {% include "_csrf.html" %}
-          <button class="button" type="submit" data-busy-label="Menyetujui…">Setujui &amp; simpan</button>
+          <button class="button button--sm" type="submit" data-busy-label="Approving…">Approve &amp; save</button>
         </form>
+        {% else %}
+        <form class="table-action-form" method="post" action="/integrations/gmail/{{ item.id }}/skip">
+          {% include "_csrf.html" %}
+          <button class="button button--danger-soft button--sm" type="submit" data-busy-label="Skipping…">Skip</button>
+        </form>
+        {% endif %}
       </div>
-      {% endif %}
     </article>
     {% endfor %}
   </div>
   {% else %}
-  <p class="empty">Belum ada proposal menunggu.</p>
+  <p class="empty">No pending proposals.</p>
   {% endif %}
 
   {% if conflicts %}
   <div class="section">
-    <h3>Perlu tinjauan manual (konflik atau status final)</h3>
+    <h3>Needs manual review (conflicts or final status)</h3>
     <ul class="attention-list">
       {% for item in conflicts %}
       <li class="attention-item">
@@ -125,7 +141,7 @@
           <strong>{{ item.role }} — {{ item.company }}</strong>
           <span class="card-meta">{{ item.reason }} ({{ item.email_date }} · "{{ item.email_subject }}")</span>
         </div>
-        <a href="/outcome">Buka Outcome</a>
+        <a href="/outcome">Open Outcome</a>
       </li>
       {% endfor %}
     </ul>

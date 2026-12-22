@@ -285,9 +285,9 @@ class PortalUpskillPlanTest(unittest.TestCase):
         self.assertEqual(plan1["progress_counts"]["belum_mulai"], 2)
 
         html = client.get(f"/skill-gaps?gap={gap_key}").text
-        self.assertIn("Rekomendasi Belajar per Celah", html)
-        self.assertIn("Sedang dipelajari", html)
-        self.assertIn("Selesai", html)
+        self.assertIn("Learning plan", html)
+        self.assertIn("In progress", html)
+        self.assertIn("Done", html)
 
         # Marking selesai MUST NOT alter 4.2a gap analysis
         analysis_after = saas_db.get_skill_gap_analysis(self.root, uid, gap_key)
@@ -335,7 +335,7 @@ class PortalUpskillPlanTest(unittest.TestCase):
         )
         html_b = client_b.get(f"/skill-gaps?gap={gap_key}").text
         self.assertNotIn("ZyxelFlow Engine", html_b)
-        self.assertIn("tidak ditemukan pada akun Anda", html_b)
+        self.assertIn("not found in your account", html_b)
 
 
 if __name__ == "__main__":

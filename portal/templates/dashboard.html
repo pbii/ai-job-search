@@ -1,88 +1,274 @@
 {% extends "base.html" %}
+{% from "_icons.html" import kpi_icon %}
 
 {% block title %}Dashboard — lamarin.ai{% endblock %}
 {% block page_title %}Dashboard{% endblock %}
 
 {% block content %}
-<section class="stat-section" id="overview-kpi" aria-label="Ringkasan utama">
-  <div class="kpi-grid">
-    <article class="stat-card">
-      <span class="stat-label">Lowongan baru</span>
-      <strong class="stat-value{% if summary_kpi.new_jobs == 0 %} stat-value--zero{% endif %}" data-count="new">{{ summary_kpi.new_jobs }}</strong>
-      <span class="stat-meta">{{ counts.ranked }} dinilai · {{ counts.shortlisted }} favorit</span>
+{% set full_name = (request.session.get('user_name') or '').strip() %}
+{% set first_name = full_name.split()[0] if full_name else '' %}
+
+<section class="dash-hero" aria-label="Dashboard summary">
+  <h2 class="dash-greeting">Welcome back{% if first_name %}, {{ first_name }}{% endif %}</h2>
+  <div class="period-switch" role="group" aria-label="Stats time range">
+    <button class="period-btn" type="button" data-period-btn="7d" aria-pressed="false">7 days</button>
+    <button class="period-btn" type="button" data-period-btn="30d" aria-pressed="false">30 days</button>
+    <button class="period-btn is-active" type="button" data-period-btn="all" aria-pressed="true">All</button>
+  </div>
+</section>
+
+<section
+  class="stat-section"
+  id="overview-kpi"
+  aria-label="Key metrics"
+  data-kpi-7d-new="{{ period_kpis['7d'].new_jobs }}"
+  data-kpi-7d-ranked="{{ period_kpis['7d'].ranked }}"
+  data-kpi-7d-shortlisted="{{ period_kpis['7d'].shortlisted }}"
+  data-kpi-7d-drafted="{{ period_kpis['7d'].pending_review }}"
+  data-kpi-7d-approved="{{ period_kpis['7d'].approved }}"
+  data-kpi-7d-active="{{ period_kpis['7d'].active_applications }}"
+  data-kpi-7d-applied="{{ period_kpis['7d'].applied }}"
+  data-kpi-7d-interview="{{ period_kpis['7d'].interview }}"
+  data-kpi-7d-outcomes="{{ period_kpis['7d'].positive_outcomes }}"
+  data-kpi-7d-rate="{{ period_kpis['7d'].response_rate }}"
+  data-kpi-7d-sent="{{ period_kpis['7d'].sent_total }}"
+  data-kpi-30d-new="{{ period_kpis['30d'].new_jobs }}"
+  data-kpi-30d-ranked="{{ period_kpis['30d'].ranked }}"
+  data-kpi-30d-shortlisted="{{ period_kpis['30d'].shortlisted }}"
+  data-kpi-30d-drafted="{{ period_kpis['30d'].pending_review }}"
+  data-kpi-30d-approved="{{ period_kpis['30d'].approved }}"
+  data-kpi-30d-active="{{ period_kpis['30d'].active_applications }}"
+  data-kpi-30d-applied="{{ period_kpis['30d'].applied }}"
+  data-kpi-30d-interview="{{ period_kpis['30d'].interview }}"
+  data-kpi-30d-outcomes="{{ period_kpis['30d'].positive_outcomes }}"
+  data-kpi-30d-rate="{{ period_kpis['30d'].response_rate }}"
+  data-kpi-30d-sent="{{ period_kpis['30d'].sent_total }}"
+  data-kpi-all-new="{{ summary_kpi.new_jobs }}"
+  data-kpi-all-ranked="{{ counts.ranked }}"
+  data-kpi-all-shortlisted="{{ counts.shortlisted }}"
+  data-kpi-all-drafted="{{ summary_kpi.pending_review }}"
+  data-kpi-all-approved="{{ counts.approved }}"
+  data-kpi-all-active="{{ summary_kpi.active_applications }}"
+  data-kpi-all-applied="{{ counts.applied }}"
+  data-kpi-all-interview="{{ counts.interview }}"
+  data-kpi-all-outcomes="{{ summary_kpi.positive_outcomes }}"
+  data-kpi-all-rate="{{ response_rate if response_rate is not none else '' }}"
+  data-kpi-all-sent="{{ period_kpis['all'].sent_total }}"
+>
+  <div class="dash-kpi-grid">
+    <article class="dash-kpi-card">
+      <div class="dash-kpi-head">
+        <span class="stat-label">New jobs</span>
+        <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('work') }}</span>
+      </div>
+      <div class="dash-kpi-body">
+        <div class="dash-kpi-value-row">
+          <strong class="stat-value{% if summary_kpi.new_jobs == 0 %} stat-value--zero{% endif %}" data-count="new">{{ summary_kpi.new_jobs }}</strong>
+          {% if new_today > 0 %}
+          <span class="dash-trend">{{ kpi_icon('trend') }}+{{ new_today }} today</span>
+          {% endif %}
+        </div>
+        <span class="stat-meta" data-meta="new">{{ counts.ranked }} ranked · {{ counts.shortlisted }} shortlisted</span>
+      </div>
     </article>
-    <article class="stat-card">
-      <span class="stat-label">Menunggu tinjau</span>
-      <strong class="stat-value{% if summary_kpi.pending_review == 0 %} stat-value--zero{% endif %}" data-count="drafted">{{ summary_kpi.pending_review }}</strong>
-      <span class="stat-meta">{{ counts.approved }} disetujui</span>
+
+    <article class="dash-kpi-card">
+      <div class="dash-kpi-head">
+        <span class="stat-label">Pending review</span>
+        <span class="dash-kpi-icon dash-kpi-icon--warning">{{ kpi_icon('pending') }}</span>
+      </div>
+      <div class="dash-kpi-body">
+        <div class="dash-kpi-value-row">
+          <strong class="stat-value{% if summary_kpi.pending_review == 0 %} stat-value--zero{% endif %}" data-count="drafted">{{ summary_kpi.pending_review }}</strong>
+          {% if summary_kpi.pending_review > 0 %}
+          <span class="status-pill status-pill--warning" data-pill="drafted">Ready</span>
+          {% endif %}
+        </div>
+        <span class="stat-meta" data-meta="drafted">{{ counts.approved }} approved</span>
+      </div>
     </article>
-    <article class="stat-card">
-      <span class="stat-label">Lamaran aktif</span>
-      <strong class="stat-value{% if summary_kpi.active_applications == 0 %} stat-value--zero{% endif %}" data-count="active_applications">{{ summary_kpi.active_applications }}</strong>
-      <span class="stat-meta">{{ counts.applied }} terkirim · {{ counts.interview }} wawancara</span>
+
+    <article class="dash-kpi-card">
+      <div class="dash-kpi-head">
+        <span class="stat-label">Active applications</span>
+        <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('rocket') }}</span>
+      </div>
+      <div class="dash-kpi-body">
+        <div class="dash-kpi-value-row">
+          <strong class="stat-value{% if summary_kpi.active_applications == 0 %} stat-value--zero{% endif %}" data-count="active_applications">{{ summary_kpi.active_applications }}</strong>
+          <span class="dash-trend" data-rate="response"{% if response_rate is none %} hidden{% endif %}>{{ response_rate or 0 }}% response</span>
+        </div>
+        <span class="stat-meta" data-meta="active_applications">{{ counts.applied }} sent · {{ counts.interview }} interview</span>
+      </div>
     </article>
-    <article class="stat-card">
-      <span class="stat-label">Tawaran &amp; diterima</span>
-      <strong class="stat-value{% if summary_kpi.positive_outcomes == 0 %} stat-value--zero{% endif %}" data-count="positive_outcomes">{{ summary_kpi.positive_outcomes }}</strong>
+
+    <article class="dash-kpi-card">
+      <div class="dash-kpi-head">
+        <span class="stat-label">Offers &amp; hired</span>
+        <span class="dash-kpi-icon dash-kpi-icon--success">{{ kpi_icon('trophy') }}</span>
+      </div>
+      <div class="dash-kpi-body">
+        <div class="dash-kpi-value-row">
+          <strong class="stat-value{% if summary_kpi.positive_outcomes == 0 %} stat-value--zero{% endif %}" data-count="positive_outcomes">{{ summary_kpi.positive_outcomes }}</strong>
+          {% if summary_kpi.positive_outcomes > 0 %}
+          <span class="status-pill status-pill--success" data-pill="outcomes">{% if counts.hired > 0 %}Hired{% else %}Offer{% endif %}</span>
+          {% endif %}
+        </div>
+        <span class="stat-meta" data-meta="positive_outcomes">{% if top_offer_company %}{{ top_offer_company }}{% else %}{{ counts.offer }} offers · {{ counts.hired }} hired{% endif %}</span>
+      </div>
     </article>
   </div>
 </section>
 
-<section class="section grid grid--2">
-  <article class="card" id="approval-queue">
+<section class="section dash-split">
+  <article class="dash-card" id="approval-queue">
     <div class="card-head">
-      <h2>Antrean persetujuan</h2>
-      {% if approval_queue %}
-      <span class="card-meta">{{ approval_queue|length }} menunggu</span>
-      {% endif %}
+      <div class="dash-card-title-row">
+        <h2>Approval queue</h2>
+        {% if approval_queue %}
+        <span class="status-pill status-pill--info">{{ approval_queue|length }} pending</span>
+        {% endif %}
+      </div>
     </div>
     {% if approval_queue %}
-    <ul class="attention-list">
+    <ul class="draft-list">
       {% for item in approval_queue %}
-      <li class="attention-item">
-        <div class="attention-item-body">
-          <strong>{{ item.role }} — {{ item.company }}</strong>
-          <span class="card-meta">
-            Diperbarui: {{ item.date_display }}
-            {% if item.fit_rating is not none %} · Skor fit: {{ item.fit_rating }}{% endif %}
-          </span>
+      <li class="draft-row">
+        <span class="avatar-initials" aria-hidden="true">{{ item.initials }}</span>
+        <div class="draft-row-body">
+          <div class="draft-row-main">
+            <strong class="draft-row-title">{{ item.role }} — {{ item.company }}</strong>
+            <span class="draft-row-meta">
+              {% if item.location %}{{ item.location }} · {% endif %}{% if item.portal %}{{ item.portal }} · {% endif %}<span class="nowrap">Updated {{ item.date_display }}</span>
+            </span>
+          </div>
+          {% if item.fit_rating is not none %}
+          <span class="status-pill status-pill--{{ item.fit_tone }}">Fit score: {{ item.fit_rating }}</span>
+          {% endif %}
         </div>
       </li>
       {% endfor %}
     </ul>
     {% else %}
-    <p class="empty">Belum ada draf menunggu persetujuan.</p>
+    <p class="empty">No drafts awaiting approval.</p>
     {% endif %}
     {% if gmail_pending_count > 0 %}
-    <p class="source-note">Proposal Gmail Sync menunggu: <strong>{{ gmail_pending_count }}</strong></p>
+    <p class="source-note">Pending Gmail Sync proposals: <strong>{{ gmail_pending_count }}</strong></p>
     {% endif %}
   </article>
 
-  <article class="card" id="scrape-status">
-    <div class="card-head">
-      <h2>Status scrape</h2>
-    </div>
-    <dl class="scheduler-meta">
-      <div>
-        <dt>Scrape terakhir</dt>
-        <dd>
-          {{ scrape_status.last_run_display }} ({{ scrape_status.last_status_label or scrape_status.last_status }})
-        </dd>
+  <div class="dash-side-stack">
+    <article class="dash-card" id="scrape-status">
+      <div class="card-head">
+        <h2>Scrape status</h2>
       </div>
-      <div>
-        <dt>Berikutnya</dt>
-        <dd>{{ scrape_status.next_run_relative or '-' }}</dd>
+      <dl class="scrape-panel">
+        {% set last_status_txt = scrape_status.last_status_label or scrape_status.last_status %}
+        {% set is_duplicate_status = (scrape_status.last_run_display|default('')|string|lower == last_status_txt|default('')|string|lower) %}
+        <div>
+          <dt>Last scrape</dt>
+          <dd class="{% if scrape_status.last_run_display and scrape_status.last_run_display|lower != 'never' %}dash-mono{% endif %}">{% if is_duplicate_status %}{{ last_status_txt }}{% else %}{{ scrape_status.last_run_display }}{% endif %}</dd>
+          {% if not is_duplicate_status %}
+          <span class="scrape-sub{% if scrape_status.last_status == 'ok' %} scrape-sub--ok{% endif %}">{{ last_status_txt }}{% if scrape_status.last_new_count is not none %} · +{{ scrape_status.last_new_count }} jobs{% endif %}</span>
+          {% else %}
+          <span class="scrape-sub">Waiting for first run</span>
+          {% endif %}
+        </div>
+        <div>
+          <dt>Next run</dt>
+          <dd>{{ scrape_status.next_run_relative or '-' }}</dd>
+          <span class="scrape-sub">Every {{ scrape_status.interval_hours or 3 }}h</span>
+        </div>
+      </dl>
+      {% if connected_portals %}
+      <div class="portal-strip">
+        <span class="portal-strip-label">Connected portals</span>
+        <ul class="portal-chips">
+          {% for portal in connected_portals %}
+          <li class="portal-chip{% if not portal.allowed or not portal.enabled %} portal-chip--locked{% endif %}">
+            <span class="portal-dot" aria-hidden="true"></span>
+            <span>{{ portal.label }}</span>
+          </li>
+          {% endfor %}
+        </ul>
       </div>
-    </dl>
-  </article>
+      {% endif %}
+    </article>
+
+    <article
+      class="dash-card"
+      id="pipeline-funnel"
+      data-funnel-7d-scraped="{{ funnel['7d'].scraped }}"
+      data-funnel-7d-scraped-pct="{{ funnel['7d'].scraped_pct }}"
+      data-funnel-7d-ranked="{{ funnel['7d'].ranked }}"
+      data-funnel-7d-ranked-pct="{{ funnel['7d'].ranked_pct }}"
+      data-funnel-7d-applied="{{ funnel['7d'].applied }}"
+      data-funnel-7d-applied-pct="{{ funnel['7d'].applied_pct }}"
+      data-funnel-7d-interviews="{{ funnel['7d'].interviews }}"
+      data-funnel-7d-interviews-pct="{{ funnel['7d'].interviews_pct }}"
+      data-funnel-30d-scraped="{{ funnel['30d'].scraped }}"
+      data-funnel-30d-scraped-pct="{{ funnel['30d'].scraped_pct }}"
+      data-funnel-30d-ranked="{{ funnel['30d'].ranked }}"
+      data-funnel-30d-ranked-pct="{{ funnel['30d'].ranked_pct }}"
+      data-funnel-30d-applied="{{ funnel['30d'].applied }}"
+      data-funnel-30d-applied-pct="{{ funnel['30d'].applied_pct }}"
+      data-funnel-30d-interviews="{{ funnel['30d'].interviews }}"
+      data-funnel-30d-interviews-pct="{{ funnel['30d'].interviews_pct }}"
+      data-funnel-all-scraped="{{ funnel['all'].scraped }}"
+      data-funnel-all-scraped-pct="{{ funnel['all'].scraped_pct }}"
+      data-funnel-all-ranked="{{ funnel['all'].ranked }}"
+      data-funnel-all-ranked-pct="{{ funnel['all'].ranked_pct }}"
+      data-funnel-all-applied="{{ funnel['all'].applied }}"
+      data-funnel-all-applied-pct="{{ funnel['all'].applied_pct }}"
+      data-funnel-all-interviews="{{ funnel['all'].interviews }}"
+      data-funnel-all-interviews-pct="{{ funnel['all'].interviews_pct }}"
+    >
+      <div class="card-head">
+        <h2>Pipeline funnel</h2>
+        <span class="funnel-tag" data-funnel-period-label>All time</span>
+      </div>
+      <div class="funnel-list">
+        <div class="funnel-item">
+          <div class="funnel-label-row">
+            <span>Jobs found</span>
+            <span class="funnel-value" data-funnel-val="scraped">{{ funnel['all'].scraped }}</span>
+          </div>
+          <progress class="funnel-progress" data-funnel-bar="scraped" max="100" value="{{ funnel['all'].scraped_pct }}"></progress>
+        </div>
+        <div class="funnel-item">
+          <div class="funnel-label-row">
+            <span>Ranked</span>
+            <span class="funnel-value" data-funnel-val="ranked">{{ funnel['all'].ranked }} ({{ funnel['all'].ranked_pct }}%)</span>
+          </div>
+          <progress class="funnel-progress funnel-progress--2" data-funnel-bar="ranked" max="100" value="{{ funnel['all'].ranked_pct }}"></progress>
+        </div>
+        <div class="funnel-item">
+          <div class="funnel-label-row">
+            <span>Applied</span>
+            <span class="funnel-value" data-funnel-val="applied">{{ funnel['all'].applied }} ({{ funnel['all'].applied_pct }}%)</span>
+          </div>
+          <progress class="funnel-progress funnel-progress--3" data-funnel-bar="applied" max="100" value="{{ funnel['all'].applied_pct }}"></progress>
+        </div>
+        <div class="funnel-item">
+          <div class="funnel-label-row">
+            <span>Interviews</span>
+            <span class="funnel-value funnel-value--accent" data-funnel-val="interviews">{{ funnel['all'].interviews }} ({{ funnel['all'].interviews_pct }}%)</span>
+          </div>
+          <progress class="funnel-progress funnel-progress--4" data-funnel-bar="interviews" max="100" value="{{ funnel['all'].interviews_pct }}"></progress>
+        </div>
+      </div>
+    </article>
+  </div>
 </section>
 
 {% if attention_items %}
 <section class="section">
-  <article class="card" id="attention-list">
+  <article class="dash-card" id="attention-list">
     <div class="card-head">
-      <h2>Perhatian</h2>
-      <span class="card-meta">{{ attention_items|length }} item</span>
+      <div class="dash-card-title-row">
+        <h2>Needs attention</h2>
+        <span class="status-pill status-pill--warning">{{ attention_items|length }} items</span>
+      </div>
     </div>
     <ul class="attention-list">
       {% for item in attention_items %}
@@ -92,7 +278,7 @@
           <span class="card-meta">{{ item.detail }}</span>
         </div>
         <div class="attention-item-actions">
-          <span class="card-meta">{{ item.badge_label }}</span>
+          <span class="status-pill status-pill--neutral">{{ item.badge_label }}</span>
         </div>
       </li>
       {% endfor %}
@@ -101,33 +287,53 @@
 </section>
 {% endif %}
 
-<section class="section card">
+<section class="section dash-table-card">
   <div class="card-head">
-    <h2>Lamaran terbaru</h2>
+    <h2>Recent applications</h2>
   </div>
   {% if latest %}
   <div class="table-wrap">
     <table>
       <thead>
         <tr>
-          <th class="col-fit">Tanggal</th>
-          <th class="col-meta">Perusahaan</th>
-          <th class="col-prose">Posisi</th>
-          <th class="col-fit">Status</th>
-          <th class="col-fit">Dokumen</th>
+          <th class="col-prose">Role &amp; company</th>
+          <th class="col-fit">Portal</th>
+          <th class="col-fit">Score</th>
+          <th class="col-fit">Date</th>
+          <th class="col-fit">Documents</th>
+          <th class="col-fit col-end">Status</th>
         </tr>
       </thead>
       <tbody>
       {% for row in latest %}
         <tr>
-          <td class="col-fit">{{ row.date or '-' }}</td>
-          <td class="col-meta">{{ row.company or '-' }}</td>
-          <td class="col-prose">{{ row.role or '-' }}</td>
-          <td class="col-fit">{{ row.status or '-' }}</td>
+          <td class="col-prose">
+            <div class="dash-role-cell">
+              <span class="dash-role-title">{{ row.role or '-' }}</span>
+              <span class="card-meta">{{ row.company or '-' }}</span>
+            </div>
+          </td>
+          <td class="col-fit">{{ row.portal or '-' }}</td>
           <td class="col-fit">
-            {% if row.cv_file %}<a href="/download?path={{ row.cv_file|urlencode }}">CV</a>{% endif %}
-            {% if row.cover_letter_file %}<a href="/download?path={{ row.cover_letter_file|urlencode }}">Cover letter</a>{% endif %}
-            {% if not row.cv_file and not row.cover_letter_file %}-{% endif %}
+            {% if row.fit_rating is not none %}
+            <span class="dash-mono dash-mono--primary">{{ row.fit_rating }}</span>
+            {% else %}
+            <span class="card-meta">-</span>
+            {% endif %}
+          </td>
+          <td class="col-fit"><span class="dash-mono">{{ row.date or '-' }}</span></td>
+          <td class="col-fit">
+            {% if row.cv_file or row.cover_letter_file %}
+            <span class="dash-doc-links">
+              {% if row.cv_file %}<a href="/download?path={{ row.cv_file|urlencode }}">CV</a>{% endif %}
+              {% if row.cover_letter_file %}<a href="/download?path={{ row.cover_letter_file|urlencode }}">Cover letter</a>{% endif %}
+            </span>
+            {% else %}-{% endif %}
+          </td>
+          <td class="col-fit col-end">
+            {% if row.status %}
+            <span class="status-pill status-pill--{{ row.status_tone }}">{{ row.status }}</span>
+            {% else %}-{% endif %}
           </td>
         </tr>
       {% endfor %}
@@ -135,7 +341,11 @@
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada lamaran.</p>
+  <p class="empty">No applications yet.</p>
   {% endif %}
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='dashboard.js') }}" defer></script>
 {% endblock %}

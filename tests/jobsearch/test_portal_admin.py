@@ -102,7 +102,7 @@ class PortalAdminTest(unittest.TestCase):
 
         redirect = self.client.get("/setup", follow_redirects=False)
         self.assertEqual(redirect.status_code, 303)
-        self.assertEqual(redirect.headers["location"], "/settings#profil")
+        self.assertEqual(redirect.headers["location"], "/settings#profile")
         self.assertEqual(self.client.get("/setup").status_code, 200)
 
     def test_profile_edit_roundtrip_and_path_safety(self):
@@ -118,7 +118,7 @@ class PortalAdminTest(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 303)
         self.assertTrue(response.headers["location"].startswith("/settings?"))
-        self.assertTrue(response.headers["location"].endswith("#profil"))
+        self.assertTrue(response.headers["location"].endswith("#profile"))
         followed = self.client.get(response.headers["location"])
         self.assertEqual(followed.status_code, 200)
         self.assertIn("Profil disimpan: CLAUDE.md", followed.text)
@@ -152,7 +152,7 @@ class PortalAdminTest(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(self.config.read_bytes(), before)
         self.assertIn("send_temperature", response.text)
-        self.assertIn('id="profil"', response.text)
+        self.assertIn('id="profile"', response.text)
         self.assertIn('action="/setup/profile"', response.text)
 
     def test_settings_valid_saves_and_doctor_runs(self):
@@ -176,13 +176,13 @@ class PortalAdminTest(unittest.TestCase):
         self.assertEqual(cfg.llm.max_completion_tokens, 4096)
         self.assertEqual(cfg.search.provider, "brave")
         self.assertEqual(cfg.search.fallback_providers, ["tavily", "duckduckgo"])
-        self.assertIn("Konfigurasi disimpan", response.text)
+        self.assertIn("Settings saved.", response.text)
 
     def test_settings_doctor_shows_health_summary(self):
         response = self.client.get("/settings")
         self.assertEqual(response.status_code, 200)
-        self.assertIn("Pemeriksaan sistem", response.text)
-        self.assertIn("sehat", response.text)
+        self.assertIn("System check", response.text)
+        self.assertIn("healthy", response.text)
         self.assertNotIn("Tidak ada masalah yang terdeteksi.", response.text)
         self.assertNotIn("Python &gt;= 3.11", response.text)
 
@@ -193,7 +193,7 @@ class PortalAdminTest(unittest.TestCase):
         ):
             response = self.client.get("/settings")
         self.assertEqual(response.status_code, 200)
-        self.assertIn("perlu perhatian", response.text)
+        self.assertIn("needs attention", response.text)
         self.assertNotIn(pipeline.DOCTOR_MISSING_MESSAGE, response.text)
         self.assertNotIn("No module named 'jobsearch'", response.text)
         self.assertNotIn("Traceback", response.text)
@@ -206,7 +206,7 @@ class PortalAdminTest(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual((self.root / "CLAUDE.md").read_text(), before)
         self.assertIn("RESET", response.text)
-        self.assertIn('id="profil"', response.text)
+        self.assertIn('id="profile"', response.text)
         self.assertIn('action="/setup/profile"', response.text)
 
     def test_reset_with_full_confirmation_runs(self):

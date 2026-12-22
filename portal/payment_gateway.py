@@ -80,8 +80,8 @@ class DummyPaymentGateway(PaymentGatewayAdapter):
     provider_name = "dummy"
     is_dummy = True
     mode_notice = (
-        "Gateway aktif: Dummy (no-op lokal). Pembayaran disimulasikan tanpa "
-        "Midtrans/Xendit/Stripe live."
+        "Active gateway: Dummy (local no-op). Payments are simulated without "
+        "live Midtrans, Xendit, or Stripe."
     )
 
     def create_checkout(
@@ -105,8 +105,8 @@ class DummyPaymentGateway(PaymentGatewayAdapter):
             amount_idr=max(0, int(amount_idr)),
             currency="IDR",
             message=(
-                f"Checkout dummy berhasil untuk paket {plan.get('name', plan.get('id', 'pro'))} "
-                f"(tanpa transaksi live)."
+                f"Dummy checkout succeeded for {plan.get('name', plan.get('id', 'pro'))} plan "
+                f"(no live charge)."
             ),
         )
 
@@ -125,7 +125,7 @@ class DummyPaymentGateway(PaymentGatewayAdapter):
             is_dummy=True,
             external_subscription_id=str(external_subscription_id or ""),
             canceled=True,
-            message="Langganan dijadwalkan berhenti pada akhir periode (dummy gateway).",
+            message="Subscription scheduled to cancel at the end of this period (dummy gateway).",
         )
 
 
@@ -135,5 +135,5 @@ def resolve_gateway(provider: str | None = None) -> PaymentGatewayAdapter:
     if selected in {"", "dummy", "noop"}:
         return DummyPaymentGateway()
     raise ValueError(
-        f"Provider payment gateway '{selected}' belum diintegrasikan; hanya 'dummy' yang aktif saat ini."
+        f"Payment gateway provider '{selected}' is not integrated yet; only 'dummy' is available."
     )

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import kpi_icon %}
 
 {% block title %}Scrape — lamarin.ai{% endblock %}
 {% block page_title %}Scrape{% endblock %}
@@ -8,15 +9,15 @@
   <form class="form" method="post" action="/scrape">
     {% include "_csrf.html" %}
     <div class="fab" data-fab>
-      <nav class="fab-actions" id="fab-actions" data-fab-actions aria-label="Aksi cepat" aria-hidden="true" inert>
-        <button class="fab-action" type="submit" data-busy-label="Mencari lowongan…" aria-label="Cari lowongan" tabindex="-1">
-          <span class="fab-label" aria-hidden="true">Cari lowongan</span>
+      <nav class="fab-actions" id="fab-actions" data-fab-actions aria-label="Quick actions" aria-hidden="true" inert>
+        <button class="fab-action" type="submit" data-busy-label="Scraping…" aria-label="Find jobs" tabindex="-1">
+          <span class="fab-label" aria-hidden="true">Find jobs</span>
           <span class="fab-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/><path d="M10.5 7.5v6M7.5 10.5h6"/></svg>
           </span>
         </button>
       </nav>
-      <button class="fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Buka aksi cepat">
+      <button class="fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Open quick actions">
         <svg class="fab-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
       </button>
     </div>
@@ -25,71 +26,120 @@
 
 {% include "_job.html" %}
 
-<section class="section card" id="scheduler">
-  <div class="card-head">
-    <h2>Penjadwal otomatis</h2>
-  </div>
-  {% if message %}
-    <p class="alert alert--info" role="status">{{ message }}</p>
-  {% endif %}
-  <dl class="scheduler-meta">
+<section class="section scrape-top-grid">
+  <article class="card dash-card scrape-card" id="scheduler">
     <div>
-      <dt>Interval</dt>
-      <dd>Setiap {{ scheduler.interval_hours }} jam (<a href="/settings#penjadwal">Ubah di pengaturan</a>)</dd>
+      <div class="card-head">
+        <div class="dash-card-title-row">
+          <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('schedule') }}</span>
+          <h2>Auto-scheduler</h2>
+        </div>
+        {% if scheduler.enabled %}
+        <span class="status-pill status-pill--success"><span class="scrape-status-dot" aria-hidden="true"></span>Active</span>
+        {% else %}
+        <span class="status-pill status-pill--danger"><span class="scrape-status-dot" aria-hidden="true"></span>Stopped</span>
+        {% endif %}
+      </div>
+
+      {% if message %}
+        <p class="alert alert--info" role="status">{{ message }}</p>
+      {% endif %}
+
+      <dl class="scrape-meta-grid">
+        <div>
+          <dt>Interval</dt>
+          <dd>Every {{ scheduler.interval_hours }}h.</dd>
+        </div>
+        <div>
+          <dt>Last run</dt>
+          <dd class="{% if scheduler.last_run_display and scheduler.last_run_display|lower != 'never' %}dash-mono{% endif %}">{{ scheduler.last_run_display }}</dd>
+        </div>
+        <div>
+          <dt>Next run</dt>
+          <dd class="{% if scheduler.next_run_display and scheduler.next_run_display != '-' %}dash-mono{% endif %}">{{ scheduler.next_run_display }}</dd>
+        </div>
+        <div>
+          <dt>Last result</dt>
+          <dd>{{ scheduler.last_result_display }}</dd>
+        </div>
+      </dl>
     </div>
+
+    <div class="scrape-card-actions">
+      {% if scheduler.last_job_id %}
+      <a class="button button--secondary" href="/scrape?job={{ scheduler.last_job_id }}">View last log</a>
+      {% endif %}
+      {% if scheduler.enabled %}
+      <form class="table-action-form" method="post" action="/scrape/scheduler/stop">
+        {% include "_csrf.html" %}
+        <button class="button button--danger-soft" type="submit" data-busy-label="Stopping…">{{ kpi_icon('stop') }}<span>Stop</span></button>
+      </form>
+      {% else %}
+      <form class="table-action-form" method="post" action="/scrape/scheduler/start">
+        {% include "_csrf.html" %}
+        <button class="button button--secondary" type="submit" data-busy-label="Starting…">Start</button>
+      </form>
+      {% endif %}
+      <form class="table-action-form" method="post" action="/scrape/scheduler/run">
+        {% include "_csrf.html" %}
+        <button class="button" type="submit" data-busy-label="Running…">{{ kpi_icon('play') }}<span>Run now</span></button>
+      </form>
+    </div>
+  </article>
+
+  <article class="card dash-card scrape-card" id="adapters">
     <div>
-      <dt>Terakhir jalan</dt>
-      <dd>{{ scheduler.last_run_display }}</dd>
+      <div class="card-head">
+        <div class="dash-card-title-row">
+          <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('layers') }}</span>
+          <h2>Sources ({{ plan.name if plan else '-' }})</h2>
+        </div>
+      </div>
+
+      <div class="scrape-adapter-body">
+        <div class="scrape-adapter-group">
+          <span class="portal-strip-label">Active sources</span>
+          <ul class="portal-chips">
+            {% set active_adapters = adapters | selectattr('allowed_for_plan') | selectattr('enabled') | list %}
+            {% if active_adapters %}
+              {% for item in active_adapters %}
+              <li class="portal-chip"><span class="portal-dot" aria-hidden="true"></span><span class="scrape-source-slug">{{ item.name }}</span></li>
+              {% endfor %}
+            {% else %}
+              <li class="card-meta">No active adapters.</li>
+            {% endif %}
+          </ul>
+        </div>
+        {% set locked_adapters = adapters | rejectattr('allowed_for_plan') | list %}
+        {% if locked_adapters %}
+        <div class="scrape-adapter-group">
+          <span class="portal-strip-label">Locked (Pro)</span>
+          <ul class="portal-chips">
+            {% for item in locked_adapters %}
+            <li class="portal-chip portal-chip--locked"><span class="portal-dot" aria-hidden="true"></span><span class="scrape-source-slug">{{ item.name }}</span></li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+      </div>
     </div>
-    <div>
-      <dt>Berikutnya</dt>
-      <dd>{{ scheduler.next_run_display }}</dd>
+
+    <div class="scrape-card-actions">
+      <a class="scrape-inline-link" href="/portals">Details &amp; ToS</a>
+      <form class="table-action-form" method="post" action="/scrape/adapters">
+        {% include "_csrf.html" %}
+        <button class="button button--secondary" type="submit" data-busy-label="Running…">Run adapters</button>
+      </form>
     </div>
-    <div>
-      <dt>Hasil run terakhir</dt>
-      <dd>{{ scheduler.last_result_display }}</dd>
-    </div>
-  </dl>
-  <div class="actions actions--end">
-    <form class="table-action-form" method="post" action="/scrape/scheduler/run">
-      {% include "_csrf.html" %}
-      <button class="button" type="submit" data-busy-label="Menjalankan…">Jalankan sekarang</button>
-    </form>
-    {% if scheduler.enabled %}
-    <form class="table-action-form" method="post" action="/scrape/scheduler/stop">
-      {% include "_csrf.html" %}
-      <button class="button button--danger" type="submit" data-busy-label="Menghentikan…">Hentikan</button>
-    </form>
-    {% else %}
-    <form class="table-action-form" method="post" action="/scrape/scheduler/start">
-      {% include "_csrf.html" %}
-      <button class="button button--secondary" type="submit" data-busy-label="Mengaktifkan…">Aktifkan</button>
-    </form>
-    {% endif %}
-    {% if scheduler.last_job_id %}<a class="button button--secondary" href="/scrape?job={{ scheduler.last_job_id }}">Lihat log terakhir</a>{% endif %}
-  </div>
+  </article>
 </section>
 
-<section class="section card">
+<section class="section card dash-card" id="manual-html">
   <div class="card-head">
-    <h2>Sumber &amp; adapter paket {{ plan.name if plan else '-' }}</h2>
-    <span class="card-meta"><a href="/portals">Lihat detail &amp; ToS</a></span>
-  </div>
-  <p>
-    Sumber aktif:
-    {% for item in adapters if item.allowed_for_plan and item.enabled %}{{ item.name }}{% if not loop.last %}, {% endif %}{% endfor %}{% for item in adapters if not item.allowed_for_plan %}{% if loop.first %} · Terkunci (Pro): {% else %}, {% endif %}{{ item.name }} (Pro){% endfor %}
-  </p>
-  <form class="form" method="post" action="/scrape/adapters">
-    {% include "_csrf.html" %}
-    <div class="actions actions--end">
-      <button class="button button--secondary" type="submit" data-busy-label="Menjalankan adapter…">Jalankan adapter sumber paket</button>
+    <div class="dash-card-title-row">
+      <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('code') }}</span>
+      <h2>Upload HTML</h2>
     </div>
-  </form>
-</section>
-
-<section class="section card" id="manual-html">
-  <div class="card-head">
-    <h2>Unggah atau tempel HTML lowongan</h2>
   </div>
   {% if ingest_message %}
     <p class="alert alert--success" role="status">{{ ingest_message }}</p>
@@ -101,61 +151,119 @@
     {% include "_csrf.html" %}
     <div class="field-grid">
       <div class="field">
-        <label for="ingest-url">URL lowongan</label>
+        <label for="ingest-url">Job URL</label>
         <input id="ingest-url" name="url" type="url" value="{{ ingest_url or '' }}" placeholder="https://..." aria-describedby="ingest-url-help">
-        <p class="field-help" id="ingest-url-help">Isi jika halaman HTML Anda tidak memuat URL kanonis.</p>
+        <p class="field-help" id="ingest-url-help">Required only if the HTML lacks a canonical URL.</p>
       </div>
       <div class="field">
-        <label for="html-file">Unggah file HTML</label>
-        <input id="html-file" name="html_file" type="file" accept=".html,.htm,text/html" aria-describedby="html-file-help">
-        <p class="field-help" id="html-file-help">Maksimal 5 MB, hanya file .html atau .htm.</p>
+        <label for="html-file">Upload HTML file</label>
+        <label class="file-dropzone" for="html-file">
+          <span class="file-dropzone-left">
+            <span class="file-dropzone-btn">Choose file</span>
+            <span class="file-dropzone-name" id="html-file-name">No file selected</span>
+          </span>
+          <span class="file-dropzone-icon" aria-hidden="true">{{ kpi_icon('upload') }}</span>
+        </label>
+        <input class="sr-only" id="html-file" name="html_file" type="file" accept=".html,.htm,text/html" aria-describedby="html-file-help">
+        <p class="field-help" id="html-file-help">Max 5 MB, .html or .htm only.</p>
       </div>
     </div>
     <div class="field">
-      <label for="html-text">Tempel kode HTML</label>
-      <textarea id="html-text" name="html_text" rows="5" placeholder="<!doctype html>..." aria-describedby="html-text-help"></textarea>
-      <p class="field-help" id="html-text-help">Maksimal 5 MB. HTML tidak dirender dan selalu melewati pemeriksaan posting_guard.</p>
+      <label for="html-text">Paste HTML</label>
+      <textarea class="scrape-textarea" id="html-text" name="html_text" rows="5" placeholder="<!doctype html>..." aria-describedby="html-text-help"></textarea>
+      <p class="field-help" id="html-text-help">Max 5MB.</p>
     </div>
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Memproses HTML…">Impor HTML lowongan</button>
+      <button class="button" type="submit" data-busy-label="Importing…">{{ kpi_icon('download_done') }}<span>Import HTML</span></button>
     </div>
   </form>
 </section>
 
-<section class="section card">
+<section class="section dash-table-card" id="jobs-found">
   <div class="card-head">
-    <h2>Lowongan ditemukan</h2>
-    <span class="card-meta">{{ rows|length }} entri</span>
+    <div class="dash-card-title-row">
+      <h2>Jobs found</h2>
+      <span class="status-pill status-pill--info">{{ rows|length }} entries</span>
+    </div>
   </div>
+  {% if history_message %}
+    <p class="alert alert--success" role="status">{{ history_message }}</p>
+  {% endif %}
+  {% if history_error %}
+    <p class="alert alert--error" role="alert">{{ history_error }}</p>
+  {% endif %}
   {% if rows %}
   <div class="table-wrap">
     <table>
       <thead>
         <tr>
-          <th class="col-meta">Portal</th>
-          <th class="col-prose">Posisi</th>
-          <th class="col-meta">Perusahaan</th>
-          <th class="col-fit">Kecocokan</th>
+          <th class="col-prose">Role &amp; company</th>
+          <th class="col-meta">Source</th>
+          <th class="col-fit">Fit</th>
           <th class="col-status">Status</th>
+          <th class="col-actions col-end">Actions</th>
         </tr>
       </thead>
       <tbody>
       {% for row in rows %}
+        {% set st = (row.status or '')|string|lower %}
+        {% if st in ('drafted', 'approved', 'shortlisted') %}
+          {% set pill_tone = 'success' %}
+        {% elif st.startswith('gagal') or st == 'unreachable' %}
+          {% set pill_tone = 'danger' %}
+        {% elif st.startswith('queued') or st.startswith('running') %}
+          {% set pill_tone = 'warning' %}
+        {% elif st in ('new', 'ranked') %}
+          {% set pill_tone = 'info' %}
+        {% else %}
+          {% set pill_tone = 'neutral' %}
+        {% endif %}
         <tr>
+          <td class="col-prose">
+            <div class="dash-role-cell">
+              <span class="dash-role-title">{{ row.title }}</span>
+              <span class="scrape-table-sub">{{ row.company }}</span>
+            </div>
+          </td>
           <td class="col-meta">
-            {{ row.portal }}
+            <span class="scrape-source-slug">{{ row.portal }}</span>
             {% if row.also_found_on %}
-              <div class="table-subnote">+{{ row.also_found_on|length }} sumber lain</div>
+              <div class="table-subnote">+{{ row.also_found_on|length }} more sources</div>
             {% endif %}
           </td>
-          <td class="col-prose">{{ row.title }}</td>
-          <td class="col-meta">{{ row.company }}</td>
-          <td class="col-fit">{{ row.fit }}</td>
-          <td class="col-status">
-            {{ row.status }}
-            {% if row.manual_reason %}
-              <div class="table-subnote">{{ row.manual_reason }}</div>
+          <td class="col-fit">
+            {% if row.fit and row.fit != '-' %}
+            <span class="dash-mono dash-mono--primary">{{ row.fit }}</span>
+            {% else %}
+            <span class="card-meta">-</span>
             {% endif %}
+          </td>
+          <td class="col-status">
+            <span class="status-pill status-pill--{{ pill_tone }}">{{ row.status }}</span>
+            {% if row.status_reason %}
+              <div class="table-subnote">{{ row.status_reason }}</div>
+            {% endif %}
+            {% if row.activity_id %}
+              <div class="table-subnote"><a class="scrape-inline-link" href="/activity?id={{ row.activity_id }}">Activity details</a></div>
+            {% endif %}
+          </td>
+          <td class="col-actions col-end">
+            <div class="scrape-action-group">
+              {% if row.can_process %}
+                <form class="table-action-form" method="post" action="/scrape/jobs/{{ row.key }}/process">
+                  {% include "_csrf.html" %}
+                  <button class="button button--secondary button--sm" type="submit" data-busy-label="Processing…">Process job</button>
+                </form>
+              {% elif row.app_id and row.app_status == 'drafted' %}
+                <a class="button button--secondary button--sm" href="/apply">Review draft</a>
+              {% elif row.activity_id %}
+                <a class="button button--secondary button--sm" href="/activity?id={{ row.activity_id }}">View log</a>
+              {% endif %}
+              <form class="table-action-form" method="post" action="/scrape/jobs/{{ row.key }}/delete" data-confirm="{{ row.delete_confirm }}">
+                {% include "_csrf.html" %}
+                <button class="button button--danger-soft button--sm" type="submit" data-busy-label="Deleting…">Delete</button>
+              </form>
+            </div>
           </td>
         </tr>
       {% endfor %}
@@ -163,7 +271,32 @@
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada lowongan hasil pemindaian.</p>
+  <p class="empty">No jobs found yet.</p>
   {% endif %}
 </section>
+
+{% if rows %}
+<section class="section card dash-card scrape-danger-card" id="delete-history">
+  <div class="card-head">
+    <h2>Delete all history</h2>
+  </div>
+  <p class="source-note">Deletes all scraped listings and local HTML archives so URLs can be re-scanned. Tracker entries and application drafts are kept.</p>
+  <form class="form" method="post" action="/scrape/history/clear" data-confirm="Delete all scraped job history? Tracker entries and drafts are kept. This cannot be undone.">
+    {% include "_csrf.html" %}
+    <div class="form-row--inline">
+      <div class="field">
+        <label for="confirm-clear-history">Type DELETE to confirm<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
+        <input id="confirm-clear-history" name="confirm_text" placeholder="Type DELETE" required autocomplete="off">
+      </div>
+      <div class="form-actions">
+        <button class="button button--danger" type="submit" data-busy-label="Deleting…">Delete history</button>
+      </div>
+    </div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='scrape.js') }}" defer></script>
 {% endblock %}

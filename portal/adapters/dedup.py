@@ -228,18 +228,34 @@ def dedupe_cross_portal(
     tracker_pairs: set[tuple[str, str]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Deduplicate jobs across portals by normalized URL, canonical job_key, and fuzzy title+company."""
-    seen_urls: set[str] = set()
-    seen_keys: set[str] = set()
-    seen_pairs: list[tuple[str | None, str | None]] = []
+    seen_urls: dict[str, str] = {}
+    seen_keys: dict[str, str] = {}
+    seen_pairs: list[tuple[str, str | None, str | None, bool]] = []
+
+    def _entry_is_healthy(entry: dict[str, Any]) -> bool:
+        status = str(entry.get("status") or "").strip().lower()
+        if status in ("unreachable", "error", "butuh_manual"):
+            return False
+        if entry.get("last_fetch_error") or entry.get("error"):
+            return False
+        if str(entry.get("expired_reason") or "").strip().lower() == "unreachable":
+            return False
+        if status in ("ranked", "drafted", "applied", "skipped"):
+            return True
+        if str(entry.get("title") or "").strip() in ("", "-", "Untitled Posting"):
+            return False
+        return True
 
     for key, entry in (existing_seen or {}).items():
         if not isinstance(entry, dict):
             continue
-        seen_keys.add(str(key))
+        k = str(key)
+        healthy = _entry_is_healthy(entry)
+        seen_keys[k] = k if healthy else f"REFRESH:{k}"
         nurl = normalize_url(entry.get("url"))
         if nurl:
-            seen_urls.add(nurl)
-        seen_pairs.append((entry.get("company"), entry.get("title")))
+            seen_urls[nurl] = k if healthy else f"REFRESH:{k}"
+        seen_pairs.append((k, entry.get("company"), entry.get("title"), healthy))
 
     known_tracker = {
         (_norm_company(c), _norm_title(r))
@@ -288,18 +304,36 @@ def dedupe_cross_portal(
             continue
         key = canonical_job_key(company, title, url)
 
-        if norm_u and norm_u in seen_urls or key in seen_keys:
-            stats["already_seen"] += 1
-            stats["deduped_count"] += 1
-            continue
-        if any(fuzzy_job_match(company, title, ec, et) for ec, et in seen_pairs):
-            stats["already_seen"] += 1
-            stats["deduped_count"] += 1
-            continue
         if (_norm_company(company), _norm_title(title)) in known_tracker:
             stats["already_applied"] += 1
             stats["deduped_count"] += 1
             continue
+
+        matched_refresh_key = ""
+        url_hit = seen_urls.get(norm_u) if norm_u else None
+        key_hit = seen_keys.get(key)
+        if url_hit and not url_hit.startswith("REFRESH:"):
+            stats["already_seen"] += 1
+            stats["deduped_count"] += 1
+            continue
+        if key_hit and not key_hit.startswith("REFRESH:"):
+            stats["already_seen"] += 1
+            stats["deduped_count"] += 1
+            continue
+        pair_hit = next(
+            ((ek, healthy) for ek, ec, et, healthy in seen_pairs if fuzzy_job_match(company, title, ec, et)),
+            None,
+        )
+        if pair_hit is not None and pair_hit[1]:
+            stats["already_seen"] += 1
+            stats["deduped_count"] += 1
+            continue
+        if url_hit and url_hit.startswith("REFRESH:"):
+            matched_refresh_key = url_hit[len("REFRESH:") :]
+        elif pair_hit is not None and not pair_hit[1]:
+            matched_refresh_key = pair_hit[0]
+        elif key_hit and key_hit.startswith("REFRESH:"):
+            matched_refresh_key = key_hit[len("REFRESH:") :]
 
         if norm_u and norm_u in batch_urls:
             _merge_source(batch_urls[norm_u], item, norm_u)
@@ -327,6 +361,8 @@ def dedupe_cross_portal(
 
         item["canonical_url"] = norm_u or url
         item["job_key"] = key
+        if matched_refresh_key:
+            item["_refresh_key"] = matched_refresh_key
         portal = str(item.get("portal") or item.get("source") or "").strip()
         item.setdefault("sources", [portal] if portal else [])
         item.setdefault("also_found_on", [])

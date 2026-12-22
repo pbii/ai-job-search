@@ -566,7 +566,7 @@ class PortalAdaptersUnitTest(unittest.TestCase):
                 )
                 portals_html = client.get("/portals").text
                 self.assertIn("personal-use-only", portals_html)
-                self.assertIn("Terkunci (Pro)", portals_html)
+                self.assertIn("Locked (Pro)", portals_html)
 
                 free_adapters = adapters_for_plan(root, siti_uid, adapters=build_test_adapters())
                 self.assertEqual([a.name for a in free_adapters], ["serp_dork"])

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
-{% block title %}Paket &amp; Kuota — lamarin.ai{% endblock %}
-{% block page_title %}Paket &amp; Kuota{% endblock %}
+{% block title %}Plan &amp; quota — lamarin.ai{% endblock %}
+{% block page_title %}Plan &amp; quota{% endblock %}
 
 {% block content %}
 <section class="section">
@@ -10,16 +10,16 @@
 
   <div class="card">
     <div class="card-head">
-      <h2>Langganan saat ini: {{ billing.plan.name }}</h2>
-      <span class="card-meta">{% if billing.gateway.is_dummy %}Gateway: Dummy (no-op lokal) · {% endif %}Status: {{ billing.subscription.status }}</span>
+      <h2>Current plan: {{ billing.plan.name }}</h2>
+      <span class="card-meta">{% if billing.gateway.is_dummy %}Gateway: Dummy (local no-op) · {% endif %}Status: {{ billing.subscription.status }}</span>
     </div>
     <p class="source-note">
       {% if billing.subscription.status == 'trialing' %}
-        Trial Pro aktif ({{ billing.subscription.trial_days_left }} hari tersisa, berakhir {{ billing.subscription.trial_ends_at[:10] }}). Setelah trial berakhir tanpa upgrade, otomatis turun ke Gratis.
+        Pro trial active ({{ billing.subscription.trial_days_left }} days left, ends {{ billing.subscription.trial_ends_at[:10] }}). Without an upgrade, your plan reverts to Free.
       {% elif billing.subscription.pending_plan_id %}
-        Perubahan ke paket <strong>{{ billing.subscription.pending_plan_id }}</strong> dijadwalkan untuk akhir periode ({{ billing.subscription.current_period_end[:10] }}).
+        Switch to <strong>{{ billing.subscription.pending_plan_id }}</strong> scheduled for the end of this period ({{ billing.subscription.current_period_end[:10] }}).
       {% else %}
-        Periode aktif: {{ billing.subscription.current_period_start[:10] }} s/d {{ billing.subscription.current_period_end[:10] }}.
+        Active period: {{ billing.subscription.current_period_start[:10] }} to {{ billing.subscription.current_period_end[:10] }}.
       {% endif %}
     </p>
     {% if billing.quota.quota_banner %}
@@ -29,19 +29,19 @@
       <article class="stat-card">
         <span class="stat-label">{{ billing.quota.display_label }}</span>
         <strong class="stat-value">{{ billing.quota.applications_used }}/{{ billing.quota.applications_limit }}</strong>
-        <span class="stat-delta">Sisa {{ billing.quota.applications_remaining }} · Antre kuota: {{ billing.quota.queued_count }}</span>
+        <span class="stat-delta">{{ billing.quota.applications_remaining }} left · Queued: {{ billing.quota.queued_count }}</span>
       </article>
       <article class="stat-card">
-        <span class="stat-label">Token LLM ({{ billing.usage.period_month }})</span>
+        <span class="stat-label">LLM tokens ({{ billing.usage.period_month }})</span>
         <strong class="stat-value">{{ billing.usage.llm_tokens }}</strong>
       </article>
       <article class="stat-card">
-        <span class="stat-label">Query SERP ({{ billing.usage.period_month }})</span>
+        <span class="stat-label">SERP queries ({{ billing.usage.period_month }})</span>
         <strong class="stat-value">{{ billing.usage.serp_queries }}</strong>
       </article>
       <article class="stat-card">
-        <span class="stat-label">Batas refresh scrape</span>
-        <strong class="stat-value">{{ billing.quota.scrape_interval_hours }} jam sekali</strong>
+        <span class="stat-label">Scrape refresh limit</span>
+        <strong class="stat-value">Every {{ billing.quota.scrape_interval_hours }}h</strong>
       </article>
     </div>
   </div>
@@ -49,15 +49,15 @@
 
 <section class="section grid grid--2">
   {% set can_downgrade = billing.plan.id == 'pro' and billing.subscription.pending_plan_id != 'free' %}
-  <article class="card card--plan{% if can_downgrade %} card--clickable{% endif %}"{% if can_downgrade %} data-card-submit="1" role="button" tabindex="0" aria-label="Downgrade ke Gratis"{% endif %}>
+  <article class="card card--plan{% if can_downgrade %} card--clickable{% endif %}"{% if can_downgrade %} data-card-submit="1" role="button" tabindex="0" aria-label="Downgrade to Free"{% endif %}>
     <div class="card-head">
-      <h3>Paket {{ billing.plans.free.name }}</h3>
+      <h3>{{ billing.plans.free.name }} plan</h3>
       <span class="card-meta">{{ billing.price_info.free.display }}</span>
     </div>
     <ul>
-      <li>{{ billing.plans.free.monthly_applications_limit }} lamaran / bulan</li>
-      <li>{{ 'Semua sumber lowongan' if billing.plans.free.portal_sources_limit is none else (billing.plans.free.portal_sources_limit ~ ' sumber lowongan') }}</li>
-      <li>Refresh scrape {{ billing.plans.free.scrape_interval_hours }} jam sekali</li>
+      <li>{{ billing.plans.free.monthly_applications_limit }} applications / month</li>
+      <li>{{ 'All job sources' if billing.plans.free.portal_sources_limit is none else (billing.plans.free.portal_sources_limit ~ ' job sources') }}</li>
+      <li>Scrape refresh every {{ billing.plans.free.scrape_interval_hours }}h</li>
     </ul>
     {% if can_downgrade %}
     <form class="card-hidden-form" method="post" action="/billing/downgrade" hidden>
@@ -67,15 +67,15 @@
   </article>
 
   {% set can_upgrade = billing.plan.id != 'pro' or billing.subscription.status == 'trialing' or billing.subscription.pending_plan_id %}
-  <article class="card card--plan{% if can_upgrade %} card--clickable{% endif %}"{% if can_upgrade %} data-card-submit="1" role="button" tabindex="0" aria-label="Upgrade ke Pro"{% endif %}>
+  <article class="card card--plan{% if can_upgrade %} card--clickable{% endif %}"{% if can_upgrade %} data-card-submit="1" role="button" tabindex="0" aria-label="Upgrade to Pro"{% endif %}>
     <div class="card-head">
-      <h3>Paket {{ billing.plans.pro.name }}</h3>
+      <h3>{{ billing.plans.pro.name }} plan</h3>
       <span class="card-meta">{{ billing.price_info.pro.display }}</span>
     </div>
     <ul>
-      <li>{{ billing.plans.pro.monthly_applications_limit }} lamaran / bulan</li>
-      <li>{{ 'Semua sumber lowongan' if billing.plans.pro.portal_sources_limit is none else (billing.plans.pro.portal_sources_limit ~ ' sumber lowongan') }}</li>
-      <li>Refresh scrape {{ billing.plans.pro.scrape_interval_hours }} jam sekali</li>
+      <li>{{ billing.plans.pro.monthly_applications_limit }} applications / month</li>
+      <li>{{ 'All job sources' if billing.plans.pro.portal_sources_limit is none else (billing.plans.pro.portal_sources_limit ~ ' job sources') }}</li>
+      <li>Scrape refresh every {{ billing.plans.pro.scrape_interval_hours }}h</li>
     </ul>
     {% if can_upgrade %}
     <form class="card-hidden-form" method="post" action="/billing/upgrade" hidden>
@@ -88,12 +88,12 @@
 {% if billing.plan.id == 'pro' and billing.subscription.status != 'canceled' %}
 <section class="section card">
   <div class="card-head">
-    <h3>Batalkan langganan</h3>
+    <h3>Cancel subscription</h3>
   </div>
   <form class="form" method="post" action="/billing/cancel">
     {% include "_csrf.html" %}
     <div class="form-actions">
-      <button class="button button--danger" type="submit" data-busy-label="Membatalkan…">Batalkan langganan</button>
+      <button class="button button--danger" type="submit" data-busy-label="Canceling…">Cancel subscription</button>
     </div>
   </form>
 </section>
@@ -101,18 +101,18 @@
 
 <section class="section card" id="invoices">
   <div class="card-head">
-    <h2>Riwayat pembayaran &amp; invoice</h2>
+    <h2>Invoices</h2>
   </div>
   {% if billing.invoices %}
   <div class="table-wrap">
     <table class="table table--wide">
       <thead>
         <tr>
-          <th class="col-fit">Tanggal</th>
+          <th class="col-fit">Date</th>
           <th class="col-meta">Invoice</th>
-          <th class="col-fit">Paket</th>
-          <th class="col-fit">Aksi</th>
-          <th class="col-meta">Jumlah</th>
+          <th class="col-fit">Plan</th>
+          <th class="col-fit">Action</th>
+          <th class="col-meta">Amount</th>
           <th class="col-fit">Status</th>
           <th class="col-fit">Gateway</th>
         </tr>
@@ -133,7 +133,7 @@
     </table>
   </div>
   {% else %}
-  <p class="empty">Belum ada riwayat invoice.</p>
+  <p class="empty">No invoices yet.</p>
   {% endif %}
 </section>
 {% endblock %}

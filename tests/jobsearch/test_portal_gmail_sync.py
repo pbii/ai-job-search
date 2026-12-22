@@ -295,14 +295,14 @@ class PortalGmailSyncTest(unittest.TestCase):
         # Integrations review page and Dashboard both surface the pending proposal.
         integ = client.get("/integrations")
         self.assertEqual(integ.status_code, 200)
-        self.assertIn("Proposal Gmail Sync", integ.text)
+        self.assertIn("Gmail Sync proposals", integ.text)
         self.assertIn("ML Engineer — Acme", integ.text)
-        self.assertIn("Setujui &amp; simpan", integ.text)
-        self.assertIn("Lewati", integ.text)
+        self.assertIn("Approve &amp; save", integ.text)
+        self.assertIn("Skip", integ.text)
 
         dash = client.get("/dashboard")
         self.assertEqual(dash.status_code, 200)
-        self.assertIn("Proposal Gmail Sync menunggu: <strong>1</strong>", dash.text)
+        self.assertIn("Pending Gmail Sync proposals: <strong>1</strong>", dash.text)
         self.assertNotIn("/integrations#gmail-proposals", dash.text)
 
     def test_approve_writes_step_7a_csv_sanitized_and_outcome_md_and_skip_marks_processed(self):

@@ -243,13 +243,13 @@ class PortalApprovalsTest(unittest.TestCase):
 
         rank_page = self.client.get("/rank?shortlisted=1")
         self.assertEqual(rank_page.status_code, 200)
-        self.assertIn("Siapkan lamaran", rank_page.text)
+        self.assertIn("Prepare draft", rank_page.text)
         self.assertIn(f'name="url" value="{job_url}"', rank_page.text)
 
         match = re.search(
             r'<form class="table-action-form" method="post" action="/apply">.*?'
             r'<input type="hidden" name="url" value="([^"]+)">.*?'
-            r"Siapkan lamaran</button>",
+            r"Prepare draft</button>",
             rank_page.text,
             re.DOTALL,
         )
@@ -298,8 +298,8 @@ class PortalApprovalsTest(unittest.TestCase):
         page = self.client.get(f"/apply?job={job}")
         self.assertEqual(page.status_code, 200)
         self.assertIn("Emphasized production Python ML pipeline delivery", page.text)
-        self.assertIn("Pratinjau CV", page.text)
-        self.assertIn("Pratinjau cover letter", page.text)
+        self.assertIn("CV preview", page.text)
+        self.assertIn("Cover letter preview", page.text)
         self.assertIn("Experience in Python and ML systems.", page.text)
         self.assertIn("Tailored cover letter body.", page.text)
         self.assertIn(f'data-app-id="{app_id}" data-app-status="drafted"', page.text)
@@ -366,7 +366,7 @@ class PortalApprovalsTest(unittest.TestCase):
 
         apply_page = self.client.get("/apply")
         self.assertIn(f'action="/apply/{app_id}/mark-applied"', apply_page.text)
-        self.assertIn("Tandai terkirim", apply_page.text)
+        self.assertIn("Mark sent", apply_page.text)
 
         # Tracker remains drafted until manual submission is confirmed
         tracker_rows = tracker.load_tracker(self.root)[1]
@@ -401,7 +401,7 @@ class PortalApprovalsTest(unittest.TestCase):
             )
             dash = restarted_client.get("/dashboard")
             self.assertIn('data-count="active_applications">1<', dash.text)
-            self.assertIn("1 terkirim", dash.text)
+            self.assertIn("1 sent", dash.text)
             rep = restarted_client.get("/report")
             self.assertIn('data-count="applied">1<', rep.text)
 

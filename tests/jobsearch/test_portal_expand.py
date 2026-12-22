@@ -487,7 +487,7 @@ class PortalExpandProfileTest(unittest.TestCase):
             self.assertIn("/expand?run=", scan_res.headers["location"])
 
         expand_html = self.client.get("/expand").text
-        self.assertIn("Tinjau Peta Kompetensi Usulan", expand_html)
+        self.assertIn("Review proposed skills", expand_html)
         self.assertIn("FastAPI", expand_html)
 
         runs = saas_db.list_profile_expansions(self.root, saas_db.OWNER_USER_ID)
@@ -513,7 +513,7 @@ class PortalExpandProfileTest(unittest.TestCase):
 
         cross_view = client_b.get(f"/expand?run={run_id}")
         self.assertEqual(cross_view.status_code, 200)
-        self.assertIn("tidak ditemukan", cross_view.text)
+        self.assertIn("not found", cross_view.text)
 
         cross_confirm = client_b.post(
             f"/api/expand/{run_id}/confirm",

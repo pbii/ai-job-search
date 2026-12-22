@@ -279,9 +279,9 @@ class PortalInterviewPracticeTest(unittest.TestCase):
         self.assertTrue(after_best[1]["is_best"])
 
         html = client.get(f"/interview?prep={prep_key}&q=behav_0").text
-        self.assertIn("Percobaan #1", html)
-        self.assertIn("Percobaan #2", html)
-        self.assertIn("Jawaban terbaik", html)
+        self.assertIn("Attempt #1", html)
+        self.assertIn("Attempt #2", html)
+        self.assertIn("Best answer", html)
 
     def test_mock_interview_runs_all_4_1a_questions_and_summarizes_strongest_weakest(self):
         client, uid, prep_key = self._register_budi_with_prep("budi.mock@example.test")
@@ -330,9 +330,9 @@ class PortalInterviewPracticeTest(unittest.TestCase):
 
         # HTML renders completed mock summary without modifying 4.1a material
         html = client.get(f"/interview?prep={prep_key}&mock={session_id}").text
-        self.assertIn("Ringkasan Mock Interview", html)
-        self.assertIn("Jawaban terkuat", html)
-        self.assertIn("Perlu latihan lagi", html)
+        self.assertIn("Mock interview summary", html)
+        self.assertIn("Strongest answer", html)
+        self.assertIn("Needs more practice", html)
         prep_after = client.get(f"/api/interview/prep/{prep_key}").json()
         self.assertEqual(prep_before["questions"], prep_after["questions"])
         self.assertEqual(prep_before["star_stories"], prep_after["star_stories"])

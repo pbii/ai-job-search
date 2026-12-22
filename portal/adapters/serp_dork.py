@@ -127,7 +127,7 @@ class SerpDorkAdapter(PortalAdapter):
                     "status": STATUS_ERROR,
                     "enabled": True,
                     "query": full_query,
-                    "warning": f"SERP search gagal: {exc}",
+                    "warning": f"SERP search failed: {exc}",
                     "tos_notice": self.tos_notice,
                     "error": str(exc),
                 },
