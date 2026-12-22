@@ -40,6 +40,7 @@ salary_data.json
 **/job_scraper/saas.db
 **/job_scraper/saas.db-*
 **/job_scraper/tenants/
+**/job_scraper/raw_postings/
 **/job_scraper/*.md
 *_BehavioralReport.pdf
 linkedin_Profile.pdf
@@ -134,3 +135,10 @@ company_research/*.json
 
 # Brainstorm mockups (superpowers visual companion) - never ship
 .superpowers/
+
+# Local orchestration state and internal work logs
+logs/
+orchestration/
+
+# Local design-tool cache
+.impeccable/
