@@ -438,20 +438,7 @@ def create_app(
     def _is_admin(request: Request) -> bool:
         if not request.session.get("authenticated"):
             return False
-        uid = _current_user_id(request)
-        user = saas_db.get_user(app.state.root, uid)
-        if not user:
-            return False
-        if user.get("is_owner") or uid == saas_db.OWNER_USER_ID:
-            return True
-        if not bool(user.get("email_verified")):
-            return False
-        allowed = {
-            value.strip().lower()
-            for value in os.environ.get("JOBSEARCH_PORTAL_ADMIN_EMAILS", "").split(",")
-            if value.strip()
-        }
-        return bool(allowed and str(user.get("email", "")).lower() in allowed)
+        return saas_db.is_admin_user(app.state.root, _current_user_id(request))
 
     def _require_admin(request: Request) -> None:
         if not _is_admin(request):
@@ -3919,11 +3906,22 @@ def create_app(
             cleaned_url = ""
         status_filter = status if status in approvals.VALID_STATUSES else None
         counts = approvals.status_counts(ctx.root, user_id=uid)
+        job = _job_record(app, request)
+        if job and isinstance(job.get("result"), dict):
+            result = dict(job["result"])
+            for field, prefix in (
+                ("cv_file", "cv"),
+                ("cover_letter_file", "cover"),
+            ):
+                links = state_views.document_links(ctx.root, str(result.get(field) or ""))
+                result[f"{prefix}_download_path"] = links["download_path"]
+                result[f"{prefix}_blocked"] = links["blocked"]
+            job = {**job, "result": result}
         return render(
             request,
             "apply.html",
             {
-                "job": _job_record(app, request),
+                "job": job,
                 "error": error,
                 "message": message,
                 "url": cleaned_url,
@@ -4103,6 +4101,11 @@ def create_app(
         target = resolve_repo_path(ctx.root, path, allowed_dirs=DOWNLOAD_DIRS)
         if target is None:
             raise HTTPException(status_code=404, detail="file not found")
+        if target.suffix.lower() == ".tex":
+            raise HTTPException(
+                status_code=403,
+                detail="LaTeX source files are not downloadable; compile to PDF first.",
+            )
         if inline:
             is_pdf = target.suffix.lower() == ".pdf"
             media_type = "application/pdf" if is_pdf else None

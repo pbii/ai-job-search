@@ -343,8 +343,20 @@ class PortalPipelineTest(unittest.TestCase):
             self.assertIn("drafted", handle.read())
         page = self.client.get(f"/apply?job={job}")
         self.assertEqual(page.status_code, 200)
-        self.assertIn("Download CV", page.text)
-        self.assertIn("/download?path=", page.text)
+        self.assertIn(
+            '<button class="button" type="button" disabled aria-disabled="true" title="PDF not ready yet">Download CV</button>',
+            page.text,
+        )
+        self.assertIn(
+            '<button class="button button--secondary" type="button" disabled aria-disabled="true" title="PDF not ready yet">Download cover letter</button>',
+            page.text,
+        )
+        self.assertNotIn("/download?path=cv/main_acme_ml.tex", page.text)
+        self.assertNotIn("/download?path=cover_letters/cover_acme_ml.tex", page.text)
+        self.assertEqual(
+            self.client.get("/download", params={"path": "cv/main_acme_ml.tex"}).status_code,
+            403,
+        )
         self.assertNotIn(HIDDEN, page.text)
 
     def test_job_pages_include_polling_script(self):

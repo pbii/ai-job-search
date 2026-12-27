@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 import time
 import unittest
@@ -290,6 +291,8 @@ class PersistentActivityAndChainTests(unittest.TestCase):
 
         scrape_html = self.client.get("/scrape").text
         self.assertIn("Process job", scrape_html)
+        self.assertIn('aria-label="Process job" title="Process job"', scrape_html)
+        self.assertIn('button--secondary button--icon button--sm', scrape_html)
 
         provider = ScriptedProvider(
             [
@@ -371,10 +374,23 @@ class PersistentActivityAndChainTests(unittest.TestCase):
         self.assertEqual(act["job_key"], target_key)
         self.assertIn("drafted", act["last_message"])
 
-        # Scrape table shows drafted status + link to activity
+        # Scrape table shows drafted status + activity icon in the actions column
         updated_scrape = self.client.get("/scrape").text
         self.assertIn("drafted", updated_scrape)
-        self.assertIn(f"/activity?id={job_id}", updated_scrape)
+        self.assertEqual(updated_scrape.count(f"/activity?id={job_id}"), 1)
+        action_groups = re.findall(
+            r'<div class="scrape-action-group">(.*?)</div>', updated_scrape, re.S
+        )
+        actions = next(
+            (group for group in action_groups if job_id in group), None
+        )
+        self.assertIsNotNone(actions)
+        self.assertIn(f'href="/activity?id={job_id}"', actions)
+        self.assertIn('aria-label="View activity details"', actions)
+        self.assertIn('title="View activity details"', actions)
+        self.assertIn('aria-label="Review draft" title="Review draft"', actions)
+        self.assertIn('aria-label="Delete job" title="Delete job"', actions)
+        self.assertNotIn("Activity details</a>", updated_scrape)
 
     def test_not_shortlisted_stops_after_rank_with_reason(self):
         ing = self.client.post(

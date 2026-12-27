@@ -217,3 +217,49 @@ class PortalDashboardUXTest(unittest.TestCase):
         dl_res = client.get(f"/download?path={cv_rel}")
         self.assertEqual(dl_res.status_code, 200)
         self.assertIn("attachment", dl_res.headers.get("content-disposition", "").lower())
+
+    def test_tex_only_documents_are_greyed_out_until_pdf_exists(self):
+        client, uid = self._register_and_login(
+            "texuser@example.test", "password-tex-1", "Candidate TeX"
+        )
+        t_root = tenants.ensure_tenant_workspace(self.root, uid)
+        cv_tex = "cv/main_exampletech_backend.tex"
+        cover_tex = "cover_letters/cover_exampletech_backend.tex"
+        for rel in (cv_tex, cover_tex):
+            path = t_root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("\\documentclass{article}", encoding="utf-8")
+        tracker_csv = t_root / "job_search_tracker.csv"
+        tracker_csv.write_text(
+            "date,company,role,portal,status,fit_rating,cv_file,cover_letter_file\n"
+            f"2026-12-10,ExampleTech,Backend Engineer,remote,applied,88,{cv_tex},{cover_tex}\n",
+            encoding="utf-8",
+        )
+
+        html = client.get("/dashboard").text
+        self.assertIn("View document", html)
+        self.assertIn("Cover letter", html)
+        self.assertNotIn(f'data-pdf-path="{cv_tex}"', html)
+        self.assertNotIn(f'data-pdf-path="{cover_tex}"', html)
+        self.assertEqual(
+            html.count('disabled aria-disabled="true" title="PDF not ready yet"'), 2
+        )
+        self.assertEqual(
+            client.get("/download", params={"path": cv_tex}).status_code, 403
+        )
+        self.assertEqual(
+            client.get("/download", params={"path": cv_tex, "inline": 1}).status_code, 403
+        )
+
+        cv_pdf = "cv/main_exampletech_backend.pdf"
+        pdf_path = t_root / cv_pdf
+        pdf_path.write_bytes(b"%PDF-1.4\n% minimal test pdf\n%%EOF\n")
+        html = client.get("/dashboard").text
+        self.assertIn(f'data-pdf-path="{cv_pdf}"', html)
+        self.assertNotIn(f'data-pdf-path="{cv_tex}"', html)
+        self.assertEqual(
+            html.count('disabled aria-disabled="true" title="PDF not ready yet"'), 1
+        )
+        self.assertEqual(
+            client.get("/download", params={"path": cv_pdf}).status_code, 200
+        )

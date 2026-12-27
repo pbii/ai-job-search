@@ -243,25 +243,31 @@
             {% if row.status_reason %}
               <div class="table-subnote">{{ row.status_reason }}</div>
             {% endif %}
-            {% if row.activity_id %}
-              <div class="table-subnote"><a class="scrape-inline-link" href="/activity?id={{ row.activity_id }}">Activity details</a></div>
-            {% endif %}
           </td>
           <td class="col-actions col-end">
             <div class="scrape-action-group">
               {% if row.can_process %}
                 <form class="table-action-form" method="post" action="/scrape/jobs/{{ row.key }}/process">
                   {% include "_csrf.html" %}
-                  <button class="button button--secondary button--sm" type="submit" data-busy-label="Processing…">Process job</button>
+                  <button class="button button--secondary button--icon button--sm" type="submit" data-busy-label="Processing…" aria-label="Process job" title="Process job">
+                    {{ kpi_icon('play') }}<span class="sr-only btn-label">Process job</span>
+                  </button>
                 </form>
               {% elif row.app_id and row.app_status == 'drafted' %}
-                <a class="button button--secondary button--sm" href="/apply">Review draft</a>
-              {% elif row.activity_id %}
-                <a class="button button--secondary button--sm" href="/activity?id={{ row.activity_id }}">View log</a>
+                <a class="button button--secondary button--icon button--sm" href="/apply" aria-label="Review draft" title="Review draft">
+                  {{ kpi_icon('edit_note') }}<span class="sr-only">Review draft</span>
+                </a>
+              {% endif %}
+              {% if row.activity_id %}
+                <a class="button button--secondary button--icon button--sm" href="/activity?id={{ row.activity_id }}" aria-label="View activity details" title="View activity details">
+                  {{ kpi_icon('history') }}<span class="sr-only">View activity details</span>
+                </a>
               {% endif %}
               <form class="table-action-form" method="post" action="/scrape/jobs/{{ row.key }}/delete" data-confirm="{{ row.delete_confirm }}">
                 {% include "_csrf.html" %}
-                <button class="button button--danger button--sm" type="submit" data-busy-label="Deleting…">Delete</button>
+                <button class="button button--danger button--icon button--sm" type="submit" data-busy-label="Deleting…" aria-label="Delete job" title="Delete job">
+                  {{ kpi_icon('delete') }}<span class="sr-only btn-label">Delete job</span>
+                </button>
               </form>
             </div>
           </td>

@@ -1481,6 +1481,23 @@ def get_user(root: Path, user_id: str) -> dict[str, Any] | None:
     return _row_to_user(row)
 
 
+def is_admin_user(root: Path, user_id: str) -> bool:
+    """Return True for the owner or a verified email in JOBSEARCH_PORTAL_ADMIN_EMAILS."""
+    user = get_user(root, user_id)
+    if not user:
+        return False
+    if user.get("is_owner") or str(user.get("id")) == OWNER_USER_ID:
+        return True
+    if not bool(user.get("email_verified")):
+        return False
+    allowed = {
+        value.strip().lower()
+        for value in os.environ.get("JOBSEARCH_PORTAL_ADMIN_EMAILS", "").split(",")
+        if value.strip()
+    }
+    return bool(allowed and str(user.get("email", "")).lower() in allowed)
+
+
 def list_users(root: Path) -> list[dict[str, Any]]:
     with _connect(root) as conn:
         rows = conn.execute("SELECT * FROM users ORDER BY created_at ASC").fetchall()

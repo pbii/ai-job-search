@@ -14,7 +14,9 @@
       <span class="card-meta">{% if billing.gateway.is_dummy %}Gateway: Dummy (local no-op) · {% endif %}Status: {{ billing.subscription.status }}</span>
     </div>
     <p class="source-note">
-      {% if billing.subscription.status == 'trialing' %}
+      {% if billing.is_admin %}
+        Admin account: plan quotas and scrape intervals are not enforced. Usage is still recorded for monitoring.
+      {% elif billing.subscription.status == 'trialing' %}
         Pro trial active ({{ billing.subscription.trial_days_left }} days left, ends {{ billing.subscription.trial_ends_at[:10] }}). Without an upgrade, your plan reverts to Free.
       {% elif billing.subscription.pending_plan_id %}
         Switch to <strong>{{ billing.subscription.pending_plan_id }}</strong> scheduled for the end of this period ({{ billing.subscription.current_period_end[:10] }}).
@@ -28,8 +30,13 @@
     <div class="stat-grid">
       <article class="stat-card">
         <span class="stat-label">{{ billing.quota.display_label }}</span>
+        {% if billing.quota.unlimited %}
+        <strong class="stat-value">{{ billing.quota.applications_used }} (unlimited)</strong>
+        <span class="stat-delta">Quota not enforced · Queued: {{ billing.quota.queued_count }}</span>
+        {% else %}
         <strong class="stat-value">{{ billing.quota.applications_used }}/{{ billing.quota.applications_limit }}</strong>
         <span class="stat-delta">{{ billing.quota.applications_remaining }} left · Queued: {{ billing.quota.queued_count }}</span>
+        {% endif %}
       </article>
       <article class="stat-card">
         <span class="stat-label">LLM tokens ({{ billing.usage.period_month }})</span>
@@ -41,12 +48,13 @@
       </article>
       <article class="stat-card">
         <span class="stat-label">Scrape refresh limit</span>
-        <strong class="stat-value">Every {{ billing.quota.scrape_interval_hours }}h</strong>
+        <strong class="stat-value">{% if billing.quota.unlimited %}No limit{% else %}Every {{ billing.quota.scrape_interval_hours }}h{% endif %}</strong>
       </article>
     </div>
   </div>
 </section>
 
+{% if not billing.is_admin %}
 <section class="section grid grid--2">
   {% set can_downgrade = billing.plan.id == 'pro' and billing.subscription.pending_plan_id != 'free' %}
   <article class="card card--plan{% if can_downgrade %} card--clickable{% endif %}"{% if can_downgrade %} data-card-submit="1" role="button" tabindex="0" aria-label="Downgrade to Free"{% endif %}>
@@ -84,8 +92,9 @@
     {% endif %}
   </article>
 </section>
+{% endif %}
 
-{% if billing.plan.id == 'pro' and billing.subscription.status != 'canceled' %}
+{% if not billing.is_admin and billing.plan.id == 'pro' and billing.subscription.status != 'canceled' %}
 <section class="section card">
   <div class="card-head">
     <h3>Cancel subscription</h3>

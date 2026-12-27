@@ -306,6 +306,22 @@ class PortalApprovalsTest(unittest.TestCase):
         self.assertIn(f'action="/apply/{app_id}/approve"', page.text)
         self.assertIn(f'action="/apply/{app_id}/skip"', page.text)
         self.assertIn(f'action="/apply/{app_id}/revise"', page.text)
+        self.assertIn(f'form="revise-{app_id}"', page.text)
+        self.assertIn('class="apply-preview-chevron"', page.text)
+        self.assertIn('button button--ghost button--sm button--pill', page.text)
+        decision_match = re.search(
+            r'<div class="apply-decision-bar">(.*?)</div>', page.text, re.S
+        )
+        self.assertIsNotNone(decision_match)
+        decision_bar = decision_match.group(1)
+        skip_pos = decision_bar.find(f'action="/apply/{app_id}/skip"')
+        revise_pos = decision_bar.find(f'action="/apply/{app_id}/revise"')
+        approve_pos = decision_bar.find(f'action="/apply/{app_id}/approve"')
+        self.assertGreaterEqual(skip_pos, 0)
+        self.assertGreater(revise_pos, skip_pos)
+        self.assertGreater(approve_pos, revise_pos)
+        self.assertNotIn("button--danger", decision_bar)
+        self.assertEqual(decision_bar.count("button--secondary"), 2)
         # Must NOT have mark-applied before explicit approval
         self.assertNotIn(f'action="/apply/{app_id}/mark-applied"', page.text)
 

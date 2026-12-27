@@ -641,6 +641,14 @@ def dashboard(
         item["fit_rating"] = (
             matched.get("fit_rating") if matched is not None else None
         ) or (seen_match or {}).get("rank_score")
+        cv_links = document_links(root, str(item.get("cv_file") or ""))
+        cover_links = document_links(root, str(item.get("cover_letter_file") or ""))
+        item["cv_preview_path"] = cv_links["preview_path"]
+        item["cv_blocked"] = cv_links["blocked"]
+        item["cv_download_path"] = cv_links["download_path"]
+        item["cover_preview_path"] = cover_links["preview_path"]
+        item["cover_blocked"] = cover_links["blocked"]
+        item["cover_download_path"] = cover_links["download_path"]
         item["fit_tone"] = _fit_tone(item["fit_rating"])
         latest.append(item)
 
@@ -1047,6 +1055,37 @@ def _pdf_counterpart(root: Path, raw_path: str) -> str | None:
     resolved = resolve_repo_path(root, candidate_rel, allowed_dirs=VERIFY_DIRS)
     return candidate_rel if resolved is not None else None
 
+def document_links(root: Path, raw_path: str) -> dict[str, Any]:
+    """Classify a generated document for safe preview/download controls."""
+    raw = str(raw_path or "").strip()
+    if not raw:
+        return {
+            "exists": False,
+            "is_tex": False,
+            "pdf_path": None,
+            "preview_path": None,
+            "download_path": None,
+            "blocked": False,
+        }
+    resolved = resolve_repo_path(root, raw, allowed_dirs=VERIFY_DIRS)
+    suffix = Path(raw).suffix.lower()
+    is_tex = suffix == ".tex"
+    pdf_counterpart = _pdf_counterpart(root, raw)
+    preview_path = pdf_counterpart or (
+        raw if resolved is not None and suffix == ".pdf" else None
+    )
+    download_path = pdf_counterpart or (
+        raw if resolved is not None and not is_tex else None
+    )
+    return {
+        "exists": resolved is not None,
+        "is_tex": is_tex,
+        "pdf_path": preview_path,
+        "preview_path": preview_path,
+        "download_path": download_path,
+        "blocked": is_tex and not pdf_counterpart,
+    }
+
 
 def apply_review_items(
     root: Path,
@@ -1076,10 +1115,16 @@ def apply_review_items(
         )
         cv_preview, cv_note = _preview_text(cv_resolved)
         cover_preview, cover_note = _preview_text(cover_resolved)
+        cv_links = document_links(root, cv_rel)
+        cover_links = document_links(root, cover_rel)
         entry["cv_exists"] = cv_resolved is not None
         entry["cover_exists"] = cover_resolved is not None
         entry["cv_pdf"] = _pdf_counterpart(root, cv_rel)
         entry["cover_letter_pdf"] = _pdf_counterpart(root, cover_rel)
+        entry["cv_download_path"] = cv_links["download_path"]
+        entry["cv_blocked"] = cv_links["blocked"]
+        entry["cover_download_path"] = cover_links["download_path"]
+        entry["cover_blocked"] = cover_links["blocked"]
         entry["cv_preview"] = cv_preview
         entry["cv_preview_note"] = cv_note
         entry["cover_preview"] = cover_preview

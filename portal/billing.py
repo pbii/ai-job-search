@@ -643,11 +643,12 @@ def get_billing_summary(
     plans = load_plans()
     plan = dict(plans.get(sub["plan_id"]) or plans["free"])
     usage = get_usage(root, uid, now=current_dt)
+    is_admin = saas_db.is_admin_user(root, uid)
 
     limit = int(plan.get("monthly_applications_limit") or 0)
     used = int(usage["applications_sent"])
-    remaining = max(0, limit - used)
-    exhausted = used >= limit
+    remaining = None if is_admin else max(0, limit - used)
+    exhausted = False if is_admin else used >= limit
     queued_count = queued_applications_count(root, uid)
 
     trial_days_left = 0
@@ -659,7 +660,11 @@ def get_billing_summary(
 
     gateway = payment_gateway.resolve_gateway(sub.get("gateway_provider"))
     invoices = list_invoices(root, uid)
-    display_label = f"Applications: {used}/{limit} used this month"
+    display_label = (
+        f"Applications: {used} used this month (unlimited)"
+        if is_admin
+        else f"Applications: {used}/{limit} used this month"
+    )
     quota_banner = None
     if exhausted:
         quota_banner = (
@@ -668,6 +673,7 @@ def get_billing_summary(
         )
 
     return {
+        "is_admin": is_admin,
         "subscription": {
             **sub,
             "trial_days_left": trial_days_left,
@@ -677,12 +683,15 @@ def get_billing_summary(
         "price_info": {pid: format_plan_price(p) for pid, p in plans.items()},
         "usage": usage,
         "quota": {
-            "applications_limit": limit,
+            "unlimited": is_admin,
+            "applications_limit": None if is_admin else limit,
             "applications_used": used,
             "applications_remaining": remaining,
             "quota_exhausted": exhausted,
             "portal_sources_limit": plan.get("portal_sources_limit"),
-            "scrape_interval_hours": int(plan.get("scrape_interval_hours") or 8),
+            "scrape_interval_hours": (
+                None if is_admin else int(plan.get("scrape_interval_hours") or 8)
+            ),
             "queued_count": queued_count,
             "display_label": display_label,
             "quota_banner": quota_banner,
@@ -718,6 +727,8 @@ def effective_scrape_interval(
     now: datetime | None = None,
 ) -> int:
     summary = get_billing_summary(root, user_id, now=now)
+    if summary["quota"].get("unlimited"):
+        return int(requested_hours)
     floor_hours = int(summary["quota"]["scrape_interval_hours"])
     return max(int(requested_hours), floor_hours)
 
@@ -730,6 +741,8 @@ def validate_scrape_interval_for_plan(
     now: datetime | None = None,
 ) -> int:
     summary = get_billing_summary(root, user_id, now=now)
+    if summary["quota"].get("unlimited"):
+        return int(requested_hours)
     plan = summary["plan"]
     floor_hours = int(plan.get("scrape_interval_hours") or 8)
     if int(requested_hours) < floor_hours:
@@ -747,6 +760,8 @@ def check_portal_limit(
     now: datetime | None = None,
 ) -> tuple[bool, str | None]:
     summary = get_billing_summary(root, user_id, now=now)
+    if summary["quota"].get("unlimited"):
+        return True, None
     plan = summary["plan"]
     limit = plan.get("portal_sources_limit")
     if limit is None:
@@ -770,6 +785,8 @@ def check_scrape_quota(
     if saas_db.get_user(root, user_id) is None:
         return True, None
     summary = get_billing_summary(root, user_id, now=now)
+    if summary["quota"].get("unlimited"):
+        return True, None
     plan = summary["plan"]
     limit = plan.get("monthly_scrapes_limit")
     if limit is None:
@@ -794,6 +811,8 @@ def check_llm_quota(
     if saas_db.get_user(root, user_id) is None:
         return True, None
     summary = get_billing_summary(root, user_id, now=now)
+    if summary["quota"].get("unlimited"):
+        return True, None
     plan = summary["plan"]
     limit = plan.get("monthly_llm_tokens_limit")
     if limit is None:

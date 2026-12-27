@@ -100,7 +100,7 @@ window.addEventListener("pageshow", (event) => {
       toggle.setAttribute("aria-expanded", String(open));
       toggle.setAttribute(
         "aria-label",
-        open ? "Close navigation" : "Open navigation"
+        open ? "Close sidebar" : "Open sidebar"
       );
     }
   }
@@ -122,7 +122,7 @@ window.addEventListener("pageshow", (event) => {
       document.body.classList.remove("sidebar-collapsed");
       setOpen(false);
       toggle.setAttribute("aria-expanded", "false");
-      toggle.setAttribute("aria-label", "Open navigation");
+      toggle.setAttribute("aria-label", "Open sidebar");
       syncLinkTitles(false);
       return;
     }
@@ -130,7 +130,7 @@ window.addEventListener("pageshow", (event) => {
     toggle.setAttribute("aria-expanded", String(!collapsed));
     toggle.setAttribute(
       "aria-label",
-      collapsed ? "Expand navigation" : "Collapse navigation"
+      collapsed ? "Expand sidebar" : "Collapse sidebar"
     );
     syncLinkTitles(collapsed);
   }

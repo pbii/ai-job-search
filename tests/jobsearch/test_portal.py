@@ -178,6 +178,24 @@ class PortalTest(unittest.TestCase):
         )
         self.assertNotIn('href="/setup">Profil saya</a>', html)
 
+    def test_nav_toggle_renders_panel_icon_with_button_system_classes(self):
+        self.assertEqual(self.login().status_code, 303)
+        html = self.client.get("/dashboard").text
+        match = re.search(
+            r'<button[^>]*data-nav-toggle[^>]*>.*?</button>', html, re.DOTALL
+        )
+        self.assertIsNotNone(match)
+        tag = match.group(0)
+        classes = re.search(r'class="([^"]*)"', tag).group(1).split()
+        for expected in ("button", "button--secondary", "button--icon", "nav-toggle"):
+            self.assertIn(expected, classes)
+        self.assertIn('aria-controls="sidebar"', tag)
+        self.assertIn('aria-expanded="false"', tag)
+        self.assertIn('aria-label="Toggle sidebar"', tag)
+        self.assertIn('viewBox="0 0 24 24"', tag)
+        self.assertIn('stroke="currentColor"', tag)
+        self.assertNotIn("<span></span>", tag)
+
     def test_setup_redirects_to_settings_profil_and_job_panel_renders_once(self):
         self.assertEqual(self.login().status_code, 303)
         redirect = self.client.get("/setup", follow_redirects=False)

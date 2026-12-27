@@ -2,6 +2,7 @@ import json
 import re
 import tempfile
 import unittest
+from unittest import mock
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -321,6 +322,69 @@ class PortalBillingQuotaTest(unittest.TestCase):
         self.assertIn("upgrade", html)
         self.assertIn("downgrade_scheduled", html)
         self.assertIn("cancel_scheduled", html)
+
+    def test_admin_account_is_exempt_from_plan_quotas(self):
+        client = TestClient(self.app)
+        self.addCleanup(client.close)
+        token = csrf_token(client, "/login")
+        res = post_csrf(
+            client,
+            "/login",
+            token,
+            {"password": OWNER_PASSWORD},
+            follow_redirects=False,
+        )
+        self.assertEqual(res.status_code, 303)
+        uid = client.get("/api/me").json()["user"]["id"]
+        self.assertEqual(uid, saas_db.OWNER_USER_ID)
+
+        billing.record_usage(
+            self.root,
+            uid,
+            applications_sent=999,
+            llm_tokens=9_999_999,
+            serp_queries=999,
+        )
+        self.assertEqual(billing.check_scrape_quota(self.root, uid), (True, None))
+        self.assertEqual(billing.check_llm_quota(self.root, uid), (True, None))
+        self.assertTrue(billing.can_send_application(self.root, uid)[0])
+        self.assertEqual(billing.effective_scrape_interval(self.root, uid, 1), 1)
+        self.assertEqual(billing.validate_scrape_interval_for_plan(self.root, uid, 1), 1)
+        self.assertEqual(billing.check_portal_limit(self.root, uid, 999), (True, None))
+
+        summary = client.get("/api/billing").json()
+        self.assertTrue(summary["is_admin"])
+        self.assertTrue(summary["quota"]["unlimited"])
+        self.assertIsNone(summary["quota"]["applications_limit"])
+        self.assertIsNone(summary["quota"]["applications_remaining"])
+        self.assertFalse(summary["quota"]["quota_exhausted"])
+        self.assertIsNone(summary["quota"]["quota_banner"])
+        self.assertIsNone(summary["quota"]["scrape_interval_hours"])
+
+        html = client.get("/billing").text
+        self.assertIn("Admin account: plan quotas and scrape intervals are not enforced.", html)
+        self.assertIn("999 (unlimited)", html)
+        self.assertIn("No limit", html)
+        self.assertNotIn("Upgrade to Pro", html)
+        self.assertNotIn("Monthly quota reached", client.get("/dashboard").text)
+
+    def test_verified_admin_email_is_exempt_from_plan_quotas(self):
+        client, uid, _ = self._register_dummy_user("admin@example.test", "Email Admin")
+        with saas_db._connect(self.root) as conn:
+            conn.execute(
+                "UPDATE users SET email_verified = 1 WHERE id = ?", (uid,)
+            )
+        with mock.patch.dict(
+            "os.environ", {"JOBSEARCH_PORTAL_ADMIN_EMAILS": "admin@example.test"}
+        ):
+            self.assertTrue(saas_db.is_admin_user(self.root, uid))
+            self.assertTrue(billing.check_scrape_quota(self.root, uid)[0])
+            summary = billing.get_billing_summary(self.root, uid)
+            self.assertTrue(summary["is_admin"])
+            self.assertTrue(summary["quota"]["unlimited"])
+        with mock.patch.dict("os.environ", {"JOBSEARCH_PORTAL_ADMIN_EMAILS": ""}):
+            self.assertFalse(saas_db.is_admin_user(self.root, uid))
+            self.assertFalse(billing.get_billing_summary(self.root, uid)["is_admin"])
 
     def test_portal_source_limit_enforced_for_gratis(self):
         client, uid, csrf = self._register_dummy_user("portal.limit@example.test", "Portal Limit")
