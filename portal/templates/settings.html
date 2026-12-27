@@ -55,6 +55,7 @@
 <section class="section card" id="settings-form">
   <form class="form settings-form" method="post" action="/settings">
     {% include "_csrf.html" %}
+    {% if is_admin %}
     <fieldset>
       <legend>Model connection</legend>
       <div class="field field--wide">
@@ -110,6 +111,7 @@
         </div>
       </div>
     </fieldset>
+    {% endif %}
 
     <fieldset id="scheduler">
       <legend>Auto-scheduler</legend>
@@ -196,6 +198,7 @@
 </section>
 {% endif %}
 
+{% if is_admin and system_check %}
 <section class="section card settings-doctor-card">
   <div class="card-head settings-doctor-head">
     <div class="dash-card-title-row">
@@ -207,13 +210,14 @@
     </div>
     <span class="status-pill status-pill--{{ system_check.tone }}">{{ system_check.label }}</span>
   </div>
-  {% if doctor.stdout %}
+  {% if doctor and doctor.stdout %}
   <details class="job-log settings-doctor-details">
     <summary class="activity-action-link">Check output</summary>
     <pre class="code-block code-block--log">{{ doctor.stdout }}</pre>
   </details>
   {% endif %}
 </section>
+{% endif %}
 
 <section class="section" id="profile">
   <h2>Profile</h2>

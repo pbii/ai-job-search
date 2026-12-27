@@ -1903,18 +1903,24 @@ def create_app(
         selected_text = next(
             (item["text"] for item in profiles if item["path"] == selected), ""
         )
-        doctor = pipeline.run_doctor(ctx)
+        is_admin = saas_db.is_admin_user(app.state.root, user_id)
+        doctor = pipeline.run_doctor(ctx) if is_admin else None
         scheduler = _scrape_scheduler_for(user_id).status()
-        return {
-            "cfg": cfg,
-            "config_error": config_error,
-            "doctor": doctor,
-            "system_check": state_views.system_check_summary(
+        system_check = (
+            state_views.system_check_summary(
                 cfg,
                 doctor,
                 scheduler=scheduler,
                 config_error=config_error,
-            ),
+            )
+            if is_admin
+            else None
+        )
+        return {
+            "cfg": cfg,
+            "config_error": config_error,
+            "doctor": doctor,
+            "system_check": system_check,
             "scheduler": scheduler,
             "gmail_scheduler": _gmail_scheduler_for(user_id).status(),
             "gmail_ready": bool(
@@ -2240,20 +2246,20 @@ def create_app(
                 raise ConfigError(
                     "Alamat email penerima wajib diisi saat notifikasi diaktifkan."
                 )
-            cfg.llm.base_url = base_url.strip()
-            cfg.llm.model = model.strip()
-            cfg.llm.send_temperature = send_temperature == "true"
-            cfg.llm.send_max_tokens = send_max_tokens == "true"
-            cfg.llm.max_completion_tokens = completion
-            cfg.search.provider = provider.strip()
-            cfg.search.fallback_providers = [
-                item.strip()
-                for item in fallback_providers.split(",")
-                if item.strip()
-            ]
-            config_module.validate(cfg)
             uid = _current_user_id(request)
             if uid == saas_db.OWNER_USER_ID:
+                cfg.llm.base_url = base_url.strip()
+                cfg.llm.model = model.strip()
+                cfg.llm.send_temperature = send_temperature == "true"
+                cfg.llm.send_max_tokens = send_max_tokens == "true"
+                cfg.llm.max_completion_tokens = completion
+                cfg.search.provider = provider.strip()
+                cfg.search.fallback_providers = [
+                    item.strip()
+                    for item in fallback_providers.split(",")
+                    if item.strip()
+                ]
+                config_module.validate(cfg)
                 config_module.save(cfg)
                 app.state.config_path = cfg.path
                 app.state.scheduler.update_interval_hours(cfg.schedule.interval_hours)

@@ -362,6 +362,11 @@ a:hover {
   gap: 0.45rem;
 }
 
+.user-chip {
+  width: 14rem;
+  justify-content: space-between;
+}
+
 .user-avatar {
   display: grid;
   width: 2.1rem;
@@ -376,7 +381,9 @@ a:hover {
 }
 
 .user-chip-label {
-  max-width: 15rem;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5434,6 +5441,10 @@ tbody tr:last-child td {
     padding-inline: 0.75rem;
     flex-wrap: wrap;
     gap: 0.5rem;
+  }
+
+  .user-chip {
+    width: auto;
   }
 
   .user-chip-label {
