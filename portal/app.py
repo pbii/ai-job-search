@@ -1903,11 +1903,19 @@ def create_app(
         selected_text = next(
             (item["text"] for item in profiles if item["path"] == selected), ""
         )
+        doctor = pipeline.run_doctor(ctx)
+        scheduler = _scrape_scheduler_for(user_id).status()
         return {
             "cfg": cfg,
             "config_error": config_error,
-            "doctor": pipeline.run_doctor(ctx),
-            "scheduler": _scrape_scheduler_for(user_id).status(),
+            "doctor": doctor,
+            "system_check": state_views.system_check_summary(
+                cfg,
+                doctor,
+                scheduler=scheduler,
+                config_error=config_error,
+            ),
+            "scheduler": scheduler,
             "gmail_scheduler": _gmail_scheduler_for(user_id).status(),
             "gmail_ready": bool(
                 cfg and cfg.gmail.username and cfg.gmail_password()
@@ -4157,7 +4165,9 @@ def create_app(
             request,
             "activity.html",
             {
-                "activities": activities,
+                "activities": [
+                    state_views.format_activity_row(item) for item in activities
+                ],
                 "selected_activity": selected,
                 "kind_filter": cleaned_kind,
                 "status_filter": cleaned_status,

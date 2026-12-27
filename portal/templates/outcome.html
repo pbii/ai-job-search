@@ -8,14 +8,14 @@
 {% set total_count = history|length %}
 {% set counts = namespace(offer=0, interview=0, rejected=0) %}
 {% for row in history %}
-  {% set st = (row.status or '')|string|lower %}
-  {% if st in ('offer', 'hired') %}
-    {% set counts.offer = counts.offer + 1 %}
-  {% elif st == 'interview' %}
-    {% set counts.interview = counts.interview + 1 %}
-  {% elif st in ('rejected', 'no_response', 'offer_declined', 'withdrawn') %}
-    {% set counts.rejected = counts.rejected + 1 %}
-  {% endif %}
+{% set st = (row.status or '')|string|lower %}
+{% if st in ('offer', 'hired') %}
+{% set counts.offer = counts.offer + 1 %}
+{% elif st == 'interview' %}
+{% set counts.interview = counts.interview + 1 %}
+{% elif st in ('rejected', 'no_response', 'offer_declined', 'withdrawn') %}
+{% set counts.rejected = counts.rejected + 1 %}
+{% endif %}
 {% endfor %}
 
 <section class="section card">
@@ -60,7 +60,7 @@
       <input id="notes" name="notes" placeholder="Brief result or feedback">
     </div>
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Saving…">{{ kpi_icon('save') }}Save</button>
+      <button class="button" type="submit" data-busy-label="Saving…">Save</button>
     </div>
   </form>
 </section>
@@ -73,10 +73,14 @@
     </div>
     {% if history %}
     <div class="outcome-filter-pills" role="group" aria-label="Filter application status">
-      <button class="button button--secondary button--sm button--pill is-active" type="button" data-outcome-filter="all" aria-pressed="true">All ({{ total_count }})</button>
-      <button class="button button--secondary button--sm button--pill" type="button" data-outcome-filter="offer" aria-pressed="false">Offer ({{ counts.offer }})</button>
-      <button class="button button--secondary button--sm button--pill" type="button" data-outcome-filter="interview" aria-pressed="false">Interview ({{ counts.interview }})</button>
-      <button class="button button--secondary button--sm button--pill" type="button" data-outcome-filter="rejected" aria-pressed="false">Rejected ({{ counts.rejected }})</button>
+      <button class="button button--secondary button--sm button--pill is-active" type="button" data-outcome-filter="all"
+        aria-pressed="true">All ({{ total_count }})</button>
+      <button class="button button--secondary button--sm button--pill" type="button" data-outcome-filter="offer"
+        aria-pressed="false">Offer ({{ counts.offer }})</button>
+      <button class="button button--secondary button--sm button--pill" type="button" data-outcome-filter="interview"
+        aria-pressed="false">Interview ({{ counts.interview }})</button>
+      <button class="button button--secondary button--sm button--pill" type="button" data-outcome-filter="rejected"
+        aria-pressed="false">Rejected ({{ counts.rejected }})</button>
     </div>
     {% endif %}
   </div>
@@ -85,27 +89,27 @@
     {% for row in history %}
     {% set st = (row.status or '')|string|lower %}
     {% if st in ('offer', 'hired') %}
-      {% set tone = 'success' %}
-      {% set category = 'offer' %}
+    {% set tone = 'success' %}
+    {% set category = 'offer' %}
     {% elif st == 'interview' %}
-      {% set tone = 'info' %}
-      {% set category = 'interview' %}
+    {% set tone = 'info' %}
+    {% set category = 'interview' %}
     {% elif st in ('rejected', 'no_response', 'offer_declined', 'withdrawn') %}
-      {% set tone = 'danger' %}
-      {% set category = 'rejected' %}
+    {% set tone = 'danger' %}
+    {% set category = 'rejected' %}
     {% elif st in ('applied', 'drafted') %}
-      {% set tone = 'warning' %}
-      {% set category = 'other' %}
+    {% set tone = 'warning' %}
+    {% set category = 'other' %}
     {% else %}
-      {% set tone = 'neutral' %}
-      {% set category = 'other' %}
+    {% set tone = 'neutral' %}
+    {% set category = 'other' %}
     {% endif %}
     {% set raw_company = (row.company or '?')|string|trim %}
     {% set company_words = raw_company.split() %}
     {% if company_words|length >= 2 %}
-      {% set initials = (company_words[0][:1] ~ company_words[1][:1])|upper %}
+    {% set initials = (company_words[0][:1] ~ company_words[1][:1])|upper %}
     {% else %}
-      {% set initials = raw_company[:2]|upper %}
+    {% set initials = raw_company[:2]|upper %}
     {% endif %}
     <article class="outcome-row outcome-row--{{ tone }}" data-outcome-category="{{ category }}">
       <div class="outcome-row-left">

@@ -10,15 +10,25 @@
     {% include "_csrf.html" %}
     <div class="fab" data-fab>
       <nav class="fab-actions" id="fab-actions" data-fab-actions aria-label="Quick actions" aria-hidden="true" inert>
-        <button class="button button--ghost button--sm fab-action" type="submit" data-busy-label="Scraping…" aria-label="Find jobs" tabindex="-1">
+        <button class="button button--ghost button--sm fab-action" type="submit" data-busy-label="Scraping…"
+          aria-label="Find jobs" tabindex="-1">
           <span class="fab-label" aria-hidden="true">Find jobs</span>
           <span class="fab-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/><path d="M10.5 7.5v6M7.5 10.5h6"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+              stroke-linejoin="round" focusable="false">
+              <circle cx="10.5" cy="10.5" r="6.5" />
+              <path d="M15.5 15.5 21 21" />
+              <path d="M10.5 7.5v6M7.5 10.5h6" />
+            </svg>
           </span>
         </button>
       </nav>
-      <button class="button button--fab fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Open quick actions">
-        <svg class="fab-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
+      <button class="button button--fab fab-toggle" type="button" data-fab-toggle aria-expanded="false"
+        aria-controls="fab-actions" aria-label="Open quick actions">
+        <svg class="fab-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+          stroke-linecap="round" aria-hidden="true" focusable="false">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
       </button>
     </div>
   </form>
@@ -35,14 +45,16 @@
           <h2>Auto-scheduler</h2>
         </div>
         {% if scheduler.enabled %}
-        <span class="status-pill status-pill--success"><span class="scrape-status-dot" aria-hidden="true"></span>Active</span>
+        <span class="status-pill status-pill--success"><span class="scrape-status-dot"
+            aria-hidden="true"></span>Active</span>
         {% else %}
-        <span class="status-pill status-pill--danger"><span class="scrape-status-dot" aria-hidden="true"></span>Stopped</span>
+        <span class="status-pill status-pill--danger"><span class="scrape-status-dot"
+            aria-hidden="true"></span>Stopped</span>
         {% endif %}
       </div>
 
       {% if message %}
-        <p class="alert alert--info" role="status">{{ message }}</p>
+      <p class="alert alert--info" role="status">{{ message }}</p>
       {% endif %}
 
       <dl class="scrape-meta-grid">
@@ -52,11 +64,14 @@
         </div>
         <div>
           <dt>Last run</dt>
-          <dd class="{% if scheduler.last_run_display and scheduler.last_run_display|lower != 'never' %}dash-mono{% endif %}">{{ scheduler.last_run_display }}</dd>
+          <dd
+            class="{% if scheduler.last_run_display and scheduler.last_run_display|lower != 'never' %}dash-mono{% endif %}">
+            {{ scheduler.last_run_display }}</dd>
         </div>
         <div>
           <dt>Next run</dt>
-          <dd class="{% if scheduler.next_run_display and scheduler.next_run_display != '-' %}dash-mono{% endif %}">{{ scheduler.next_run_display }}</dd>
+          <dd class="{% if scheduler.next_run_display and scheduler.next_run_display != '-' %}dash-mono{% endif %}">{{
+            scheduler.next_run_display }}</dd>
         </div>
         <div>
           <dt>Last result</dt>
@@ -72,7 +87,8 @@
       {% if scheduler.enabled %}
       <form class="table-action-form" method="post" action="/scrape/scheduler/stop">
         {% include "_csrf.html" %}
-        <button class="button button--danger" type="submit" data-busy-label="Stopping…">{{ kpi_icon('stop') }}<span>Stop</span></button>
+        <button class="button button--danger" type="submit" data-busy-label="Stopping…">{{ kpi_icon('stop')
+          }}<span>Stop</span></button>
       </form>
       {% else %}
       <form class="table-action-form" method="post" action="/scrape/scheduler/start">
@@ -82,7 +98,8 @@
       {% endif %}
       <form class="table-action-form" method="post" action="/scrape/scheduler/run">
         {% include "_csrf.html" %}
-        <button class="button" type="submit" data-busy-label="Running…">{{ kpi_icon('play') }}<span>Run now</span></button>
+        <button class="button" type="submit" data-busy-label="Running…">{{ kpi_icon('play') }}<span>Run
+            now</span></button>
       </form>
     </div>
   </article>
@@ -92,7 +109,7 @@
       <div class="card-head">
         <div class="dash-card-title-row">
           <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('layers') }}</span>
-          <h2>Sources ({{ plan.name if plan else '-' }})</h2>
+          <h2>Sources</h2>
         </div>
       </div>
 
@@ -102,11 +119,12 @@
           <ul class="portal-chips">
             {% set active_adapters = adapters | selectattr('allowed_for_plan') | selectattr('enabled') | list %}
             {% if active_adapters %}
-              {% for item in active_adapters %}
-              <li class="portal-chip"><span class="portal-dot" aria-hidden="true"></span><span class="scrape-source-slug">{{ item.name }}</span></li>
-              {% endfor %}
+            {% for item in active_adapters %}
+            <li class="portal-chip"><span class="portal-dot" aria-hidden="true"></span><span
+                class="scrape-source-slug">{{ item.name }}</span></li>
+            {% endfor %}
             {% else %}
-              <li class="card-meta">No active adapters.</li>
+            <li class="card-meta">No active adapters.</li>
             {% endif %}
           </ul>
         </div>
@@ -116,7 +134,8 @@
           <span class="portal-strip-label">Locked (Pro)</span>
           <ul class="portal-chips">
             {% for item in locked_adapters %}
-            <li class="portal-chip portal-chip--locked"><span class="portal-dot" aria-hidden="true"></span><span class="scrape-source-slug">{{ item.name }}</span></li>
+            <li class="portal-chip portal-chip--locked"><span class="portal-dot" aria-hidden="true"></span><span
+                class="scrape-source-slug">{{ item.name }}</span></li>
             {% endfor %}
           </ul>
         </div>
@@ -125,10 +144,9 @@
     </div>
 
     <div class="scrape-card-actions">
-      <a class="scrape-inline-link" href="/portals">Details &amp; ToS</a>
       <form class="table-action-form" method="post" action="/scrape/adapters">
         {% include "_csrf.html" %}
-        <button class="button button--secondary" type="submit" data-busy-label="Running…">Run adapters</button>
+        <button class="button button--secondary" type="submit" data-busy-label="Running…">Run</button>
       </form>
     </div>
   </article>
@@ -142,21 +160,22 @@
     </div>
   </div>
   {% if ingest_message %}
-    <p class="alert alert--success" role="status">{{ ingest_message }}</p>
+  <p class="alert alert--success" role="status">{{ ingest_message }}</p>
   {% endif %}
   {% if ingest_error %}
-    <p class="alert alert--error" role="alert">{{ ingest_error }}</p>
+  <p class="alert alert--error" role="alert">{{ ingest_error }}</p>
   {% endif %}
   <form class="form" method="post" action="/scrape/ingest-html" enctype="multipart/form-data">
     {% include "_csrf.html" %}
     <div class="field-grid">
       <div class="field">
         <label for="ingest-url">Job URL</label>
-        <input id="ingest-url" name="url" type="url" value="{{ ingest_url or '' }}" placeholder="https://..." aria-describedby="ingest-url-help">
+        <input id="ingest-url" name="url" type="url" value="{{ ingest_url or '' }}" placeholder="https://..."
+          aria-describedby="ingest-url-help">
         <p class="field-help" id="ingest-url-help">Required only if the HTML lacks a canonical URL.</p>
       </div>
       <div class="field">
-        <label for="html-file">Upload HTML file</label>
+        <label for="html-file">Upload HTML</label>
         <label class="file-dropzone" for="html-file">
           <span class="file-dropzone-left">
             <span class="button button--secondary button--sm">Choose file</span>
@@ -164,17 +183,19 @@
           </span>
           <span class="file-dropzone-icon" aria-hidden="true">{{ kpi_icon('upload') }}</span>
         </label>
-        <input class="sr-only" id="html-file" name="html_file" type="file" accept=".html,.htm,text/html" aria-describedby="html-file-help">
+        <input class="sr-only" id="html-file" name="html_file" type="file" accept=".html,.htm,text/html"
+          aria-describedby="html-file-help">
         <p class="field-help" id="html-file-help">Max 5 MB, .html or .htm only.</p>
       </div>
     </div>
     <div class="field">
       <label for="html-text">Paste HTML</label>
-      <textarea class="scrape-textarea" id="html-text" name="html_text" rows="5" placeholder="<!doctype html>..." aria-describedby="html-text-help"></textarea>
+      <textarea class="scrape-textarea" id="html-text" name="html_text" rows="5" placeholder="<!doctype html>..."
+        aria-describedby="html-text-help"></textarea>
       <p class="field-help" id="html-text-help">Max 5MB.</p>
     </div>
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Importing…">{{ kpi_icon('download_done') }}<span>Import HTML</span></button>
+      <button class="button" type="submit" data-busy-label="Importing…"><span>Import</span></button>
     </div>
   </form>
 </section>
@@ -187,10 +208,10 @@
     </div>
   </div>
   {% if history_message %}
-    <p class="alert alert--success" role="status">{{ history_message }}</p>
+  <p class="alert alert--success" role="status">{{ history_message }}</p>
   {% endif %}
   {% if history_error %}
-    <p class="alert alert--error" role="alert">{{ history_error }}</p>
+  <p class="alert alert--error" role="alert">{{ history_error }}</p>
   {% endif %}
   {% if rows %}
   <div class="table-wrap">
@@ -205,18 +226,18 @@
         </tr>
       </thead>
       <tbody>
-      {% for row in rows %}
+        {% for row in rows %}
         {% set st = (row.status or '')|string|lower %}
         {% if st in ('drafted', 'approved', 'shortlisted') %}
-          {% set pill_tone = 'success' %}
+        {% set pill_tone = 'success' %}
         {% elif st.startswith('gagal') or st == 'unreachable' %}
-          {% set pill_tone = 'danger' %}
+        {% set pill_tone = 'danger' %}
         {% elif st.startswith('queued') or st.startswith('running') %}
-          {% set pill_tone = 'warning' %}
+        {% set pill_tone = 'warning' %}
         {% elif st in ('new', 'ranked') %}
-          {% set pill_tone = 'info' %}
+        {% set pill_tone = 'info' %}
         {% else %}
-          {% set pill_tone = 'neutral' %}
+        {% set pill_tone = 'neutral' %}
         {% endif %}
         <tr>
           <td class="col-prose">
@@ -228,7 +249,7 @@
           <td class="col-meta">
             <span class="scrape-source-slug">{{ row.portal }}</span>
             {% if row.also_found_on %}
-              <div class="table-subnote">+{{ row.also_found_on|length }} more sources</div>
+            <div class="table-subnote">+{{ row.also_found_on|length }} more sources</div>
             {% endif %}
           </td>
           <td class="col-fit">
@@ -241,38 +262,43 @@
           <td class="col-status">
             <span class="status-pill status-pill--{{ pill_tone }}">{{ row.status }}</span>
             {% if row.status_reason %}
-              <div class="table-subnote">{{ row.status_reason }}</div>
+            <div class="table-subnote">{{ row.status_reason }}</div>
             {% endif %}
           </td>
           <td class="col-actions col-end">
             <div class="scrape-action-group">
               {% if row.can_process %}
-                <form class="table-action-form" method="post" action="/scrape/jobs/{{ row.key }}/process">
-                  {% include "_csrf.html" %}
-                  <button class="button button--secondary button--icon button--sm" type="submit" data-busy-label="Processing…" aria-label="Process job" title="Process job">
-                    {{ kpi_icon('play') }}<span class="sr-only btn-label">Process job</span>
-                  </button>
-                </form>
+              <form class="table-action-form" method="post" action="/scrape/jobs/{{ row.key }}/process">
+                {% include "_csrf.html" %}
+                <button class="button button--secondary button--icon button--sm" type="submit"
+                  data-busy-label="Processing…" aria-label="Process job" title="Process job">
+                  {{ kpi_icon('play') }}<span class="sr-only btn-label">Process job</span>
+                </button>
+              </form>
               {% elif row.app_id and row.app_status == 'drafted' %}
-                <a class="button button--secondary button--icon button--sm" href="/apply" aria-label="Review draft" title="Review draft">
-                  {{ kpi_icon('edit_note') }}<span class="sr-only">Review draft</span>
-                </a>
+              <a class="button button--secondary button--icon button--sm" href="/apply" aria-label="Review draft"
+                title="Review draft">
+                {{ kpi_icon('edit_note') }}<span class="sr-only">Review draft</span>
+              </a>
               {% endif %}
               {% if row.activity_id %}
-                <a class="button button--secondary button--icon button--sm" href="/activity?id={{ row.activity_id }}" aria-label="View activity details" title="View activity details">
-                  {{ kpi_icon('history') }}<span class="sr-only">View activity details</span>
-                </a>
+              <a class="button button--secondary button--icon button--sm" href="/activity?id={{ row.activity_id }}"
+                aria-label="View activity details" title="View activity details">
+                {{ kpi_icon('history') }}<span class="sr-only">View activity details</span>
+              </a>
               {% endif %}
-              <form class="table-action-form" method="post" action="/scrape/jobs/{{ row.key }}/delete" data-confirm="{{ row.delete_confirm }}">
+              <form class="table-action-form" method="post" action="/scrape/jobs/{{ row.key }}/delete"
+                data-confirm="{{ row.delete_confirm }}">
                 {% include "_csrf.html" %}
-                <button class="button button--danger button--icon button--sm" type="submit" data-busy-label="Deleting…" aria-label="Delete job" title="Delete job">
+                <button class="button button--danger button--icon button--sm" type="submit" data-busy-label="Deleting…"
+                  aria-label="Delete job" title="Delete job">
                   {{ kpi_icon('delete') }}<span class="sr-only btn-label">Delete job</span>
                 </button>
               </form>
             </div>
           </td>
         </tr>
-      {% endfor %}
+        {% endfor %}
       </tbody>
     </table>
   </div>
@@ -286,12 +312,15 @@
   <div class="card-head">
     <h2>Delete all history</h2>
   </div>
-  <p class="source-note">Deletes all scraped listings and local HTML archives so URLs can be re-scanned. Tracker entries and application drafts are kept.</p>
-  <form class="form" method="post" action="/scrape/history/clear" data-confirm="Delete all scraped job history? Tracker entries and drafts are kept. This cannot be undone.">
+  <p class="source-note">Deletes all scraped listings and local HTML archives so URLs can be re-scanned. Tracker entries
+    and application drafts are kept.</p>
+  <form class="form" method="post" action="/scrape/history/clear"
+    data-confirm="Delete all scraped job history? Tracker entries and drafts are kept. This cannot be undone.">
     {% include "_csrf.html" %}
     <div class="form-row--inline">
       <div class="field">
-        <label for="confirm-clear-history">Type DELETE to confirm<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
+        <label for="confirm-clear-history">Type DELETE to confirm<span class="field-flag" title="Required"
+            aria-hidden="true">*</span></label>
         <input id="confirm-clear-history" name="confirm_text" placeholder="Type DELETE" required autocomplete="off">
       </div>
       <div class="form-actions">

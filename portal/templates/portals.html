@@ -21,7 +21,8 @@
         <input id="url" name="url" type="url" placeholder="https://portal.example/search" required>
       </div>
       <div class="form-actions">
-        <button class="button" type="submit" data-busy-label="Adding portal…">{{ kpi_icon('add_circle') }}<span>Add portal</span></button>
+        <button class="button" type="submit" data-busy-label="Adding portal…"><span>Add
+          </span></button>
       </div>
     </div>
   </form>
@@ -35,7 +36,8 @@
       <span class="dash-kpi-icon dash-kpi-icon--surface">{{ kpi_icon('hub') }}</span>
       <h2>Adapters ({{ plan.name if plan else 'Active' }})</h2>
     </div>
-    <span class="status-pill status-pill--success">{{ adapters|selectattr('allowed_for_plan')|list|length }}/{{ adapters|length }} sources available</span>
+    <span class="status-pill status-pill--success">{{ adapters|selectattr('allowed_for_plan')|list|length }}/{{
+      adapters|length }} sources available</span>
   </div>
   {% if adapters %}
   <div class="table-wrap portal-adapter-wrap">
@@ -49,7 +51,7 @@
         </tr>
       </thead>
       <tbody>
-      {% for item in adapters %}
+        {% for item in adapters %}
         <tr>
           <td class="col-meta">
             <strong class="portal-adapter-name">{{ item.display_name }}</strong>
@@ -58,18 +60,20 @@
           <td class="col-meta">Adapter {{ item.tier }} ({{ item.source_type }})</td>
           <td class="col-status">
             {% if not item.allowed_for_plan %}
-              <span class="status-pill status-pill--warning">Locked (Pro)</span>
-              <div class="table-subnote">{{ item.plan_lock_reason }}</div>
+            <span class="status-pill status-pill--warning">Locked (Pro)</span>
+            <div class="table-subnote">{{ item.plan_lock_reason }}</div>
             {% elif not item.enabled %}
-              <span class="status-pill status-pill--danger">Disabled</span>
-              <div class="table-subnote">{{ item.disabled_reason }}</div>
+            <span class="status-pill status-pill--danger">Disabled</span>
+            <div class="table-subnote">{{ item.disabled_reason }}</div>
             {% else %}
-              <span class="status-pill status-pill--success">Active</span>
+            <span class="status-pill status-pill--success">Active</span>
             {% endif %}
           </td>
-          <td class="col-prose"><p class="portal-tos-note">{{ item.tos_notice }}</p></td>
+          <td class="col-prose">
+            <p class="portal-tos-note">{{ item.tos_notice }}</p>
+          </td>
         </tr>
-      {% endfor %}
+        {% endfor %}
       </tbody>
     </table>
   </div>

@@ -1379,3 +1379,90 @@ def integration_status(cfg) -> dict:
         "gmail": bool(cfg.gmail.username and cfg.gmail_password()),
         "notion": bool(cfg.notion_token()),
     }
+
+
+def system_check_summary(
+    cfg: Any,
+    doctor: dict[str, Any] | None,
+    *,
+    scheduler: dict[str, Any] | None = None,
+    config_error: str | None = None,
+) -> dict[str, str]:
+    """Build an honest UI summary for the Settings 'System check' card."""
+    rc = doctor.get("returncode", 1) if isinstance(doctor, dict) else 1
+    if config_error or rc != 0:
+        return {
+            "status": "needs_attention",
+            "label": "needs attention",
+            "tone": "warning",
+            "icon": "alert_circle",
+            "summary": "Could not load system configuration. Review the check output below.",
+        }
+
+    cfg_exists = bool(cfg is not None and getattr(cfg, "path", None) and cfg.path.exists())
+    has_api_key = bool(cfg is not None and cfg.api_key())
+    key_env = getattr(getattr(cfg, "llm", None), "api_key_env", "API key") if cfg is not None else "API key"
+
+    if not cfg_exists and not has_api_key:
+        return {
+            "status": "not_configured",
+            "label": "not configured",
+            "tone": "warning",
+            "icon": "alert_circle",
+            "summary": "No config file or LLM API key found yet.",
+        }
+    if not cfg_exists:
+        return {
+            "status": "not_configured",
+            "label": "not configured",
+            "tone": "warning",
+            "icon": "alert_circle",
+            "summary": "No config file created yet (using defaults).",
+        }
+    if not has_api_key:
+        return {
+            "status": "not_configured",
+            "label": "not configured",
+            "tone": "warning",
+            "icon": "alert_circle",
+            "summary": f"LLM API key is not set ({key_env}). Set it to enable AI workflows.",
+        }
+
+    sched_state = "on" if (scheduler and scheduler.get("enabled")) else "off"
+    return {
+        "status": "configured",
+        "label": "configured",
+        "tone": "success",
+        "icon": "check_circle",
+        "summary": f"Config and LLM API key are set. Scrape scheduler: {sched_state}.",
+    }
+
+
+_MULTI_PORTAL_SCRAPE_RE = re.compile(
+    r"^Scrape multi-portal \(([^)]+)\):\s*(\d+)\s*baru,\s*(\d+)\s*duplikat(?:/ter-dedup)?$",
+    re.IGNORECASE,
+)
+
+
+def format_activity_row(act: dict[str, Any]) -> dict[str, Any]:
+    """Return a shallow copy of *act* with display title, summary, and portals."""
+    row = dict(act)
+    raw_message = str(act.get("last_message") or "").strip()
+    match = _MULTI_PORTAL_SCRAPE_RE.match(raw_message)
+    if match:
+        portals, new_count, dedup_count = match.groups()
+        row["display_title"] = "Multi-portal scrape"
+        row["display_summary"] = f"{new_count} baru · {dedup_count} duplikat"
+        row["display_portals"] = portals.strip()
+        return row
+    fallback_name = (
+        str(act.get("name") or "-")
+        .replace("-", " ")
+        .replace("_", " ")
+        .strip()
+        .capitalize()
+    )
+    row["display_title"] = raw_message or fallback_name
+    row["display_summary"] = ""
+    row["display_portals"] = ""
+    return row

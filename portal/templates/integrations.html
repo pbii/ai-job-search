@@ -18,7 +18,6 @@
           <p class="integrations-sub">Detect interview invites &amp; application updates</p>
         </div>
       </div>
-      <span class="status-pill status-pill--{{ 'success' if status.gmail else 'warning' }}">{% if status.gmail %}Configured{% else %}Not configured{% endif %}</span>
     </div>
     <form class="integrations-sync-form" method="post" action="/integrations">
       {% include "_csrf.html" %}
@@ -26,9 +25,11 @@
       <div class="integrations-card-foot">
         <p class="integrations-meta">
           {% if last_gmail %}Last sync: {{ last_gmail.status }} · {% endif %}
-          Auto-sync: <strong>{{ 'on' if gmail_scheduler.enabled else 'off' }}</strong>{% if gmail_scheduler.enabled %} (every {{ gmail_scheduler.interval_hours }}h, next {{ gmail_scheduler.next_run_display }}){% endif %} · <a class="scrape-inline-link" href="/settings#scheduler">Schedule</a>
+          Auto-sync: <strong>{{ 'on' if gmail_scheduler.enabled else 'off' }}</strong>{% if gmail_scheduler.enabled %}
+          (every {{ gmail_scheduler.interval_hours }}h, next {{ gmail_scheduler.next_run_display }}){% endif %} · <a
+            class="scrape-inline-link" href="/settings#scheduler">Schedule</a>
         </p>
-        <button class="button button--sm" type="submit" data-busy-label="Syncing…">{{ kpi_icon('sync') }}<span>Sync Gmail</span></button>
+        <button class="button button--sm" type="submit" data-busy-label="Syncing…"{% if not status.gmail %} disabled{% endif %}><span>Sync</span></button>
       </div>
     </form>
   </article>
@@ -36,13 +37,13 @@
   <article class="card integrations-card">
     <div class="integrations-card-head">
       <div class="integrations-card-title">
-        <span class="integrations-icon integrations-icon--neutral" aria-hidden="true">{{ kpi_icon('view_kanban') }}</span>
+        <span class="integrations-icon integrations-icon--neutral" aria-hidden="true">{{ kpi_icon('view_kanban')
+          }}</span>
         <div>
           <h2>Notion</h2>
           <p class="integrations-sub">Export jobs &amp; interview notes to your workspace</p>
         </div>
       </div>
-      <span class="status-pill status-pill--{{ 'success' if status.notion else 'warning' }}">{% if status.notion %}Configured{% else %}Not configured{% endif %}</span>
     </div>
     <form class="integrations-sync-form" method="post" action="/integrations">
       {% include "_csrf.html" %}
@@ -51,7 +52,7 @@
         <p class="integrations-meta">
           {% if last_notion %}Last sync: {{ last_notion.status }}{% else %}No Notion sync yet.{% endif %}
         </p>
-        <button class="button button--sm" type="submit" data-busy-label="Syncing…">{{ kpi_icon('sync') }}<span>Sync Notion</span></button>
+        <button class="button button--sm" type="submit" data-busy-label="Syncing…"{% if not status.notion %} disabled{% endif %}><span>Sync</span></button>
       </div>
     </form>
   </article>
@@ -90,7 +91,8 @@
         <p class="proposal-row-summary">{{ item.summary }}</p>
         {% endif %}
         {% if item.proposed_status == 'offer' %}
-        <p class="proposal-row-note">Approving sets status to <code>offer</code>; record final outcome in <a href="/outcome">Outcome</a>.</p>
+        <p class="proposal-row-note">Approving sets status to <code>offer</code>; record final outcome in <a
+            href="/outcome">Outcome</a>.</p>
         {% endif %}
         {% if item.current_status == 'drafted' %}
         <form class="form proposal-date-form" method="post" action="/integrations/gmail/{{ item.id }}/approve">
@@ -98,10 +100,12 @@
           <div class="form-row--inline">
             <div class="field">
               <label for="submitted-date-{{ item.id }}">Actual sent date</label>
-              <input id="submitted-date-{{ item.id }}" name="submitted_date" type="date" value="{{ item.date_change or item.email_date }}">
+              <input id="submitted-date-{{ item.id }}" name="submitted_date" type="date"
+                value="{{ item.date_change or item.email_date }}">
             </div>
             <div class="form-actions">
-              <button class="button button--secondary button--sm" type="submit" data-busy-label="Approving…">Approve &amp; save</button>
+              <button class="button button--secondary button--sm" type="submit" data-busy-label="Approving…">Approve
+                &amp; save</button>
             </div>
           </div>
         </form>
@@ -115,7 +119,8 @@
         </form>
         <form class="table-action-form" method="post" action="/integrations/gmail/{{ item.id }}/approve">
           {% include "_csrf.html" %}
-          <button class="button button--secondary button--sm" type="submit" data-busy-label="Approving…">Approve &amp; save</button>
+          <button class="button button--secondary button--sm" type="submit" data-busy-label="Approving…">Approve &amp;
+            save</button>
         </form>
         {% else %}
         <form class="table-action-form" method="post" action="/integrations/gmail/{{ item.id }}/skip">

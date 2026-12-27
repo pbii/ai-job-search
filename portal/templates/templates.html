@@ -33,7 +33,7 @@
       <input id="source" name="source" placeholder="File path or source URL" required>
     </div>
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Registering…">{{ kpi_icon('add_circle') }}<span>Register template</span></button>
+      <button class="button" type="submit" data-busy-label="Registering…"><span>Register</span></button>
     </div>
   </form>
 </section>
@@ -66,7 +66,8 @@
           <p class="template-row-path">{{ item.path }}</p>
         </div>
       </div>
-      <span class="template-row-meta{% if item.active %} is-active{% endif %}">{{ 'Active' if item.active else 'Inactive' }}</span>
+      <span class="template-row-meta{% if item.active %} is-active{% endif %}">{{ 'Active' if item.active else
+        'Inactive' }}</span>
     </article>
     {% endfor %}
   </div>

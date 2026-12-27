@@ -10,26 +10,37 @@
     {% include "_csrf.html" %}
     <div class="fab" data-fab>
       <nav class="fab-actions" id="fab-actions" data-fab-actions aria-label="Quick actions" aria-hidden="true" inert>
-        <a class="button button--ghost button--sm fab-action" href="/report/offline" aria-label="View report" tabindex="-1">
+        <a class="button button--ghost button--sm fab-action" href="/report/offline" aria-label="View report"
+          tabindex="-1">
           <span class="fab-label" aria-hidden="true">View report</span>
           <span class="fab-icon" aria-hidden="true">{{ kpi_icon('visibility') }}</span>
         </a>
-        <button class="button button--ghost button--sm fab-action" type="submit" data-busy-label="Regenerating report…" aria-label="Regenerate report" tabindex="-1">
+        <button class="button button--ghost button--sm fab-action" type="submit" data-busy-label="Regenerating report…"
+          aria-label="Regenerate report" tabindex="-1">
           <span class="fab-label" aria-hidden="true">Regenerate report</span>
           <span class="fab-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 20h16"/><path d="M6.5 17v-6M12 17V7M17.5 17v-4"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+              stroke-linejoin="round" focusable="false">
+              <path d="M4 20h16" />
+              <path d="M6.5 17v-6M12 17V7M17.5 17v-4" />
+            </svg>
           </span>
         </button>
       </nav>
-      <button class="button button--fab fab-toggle" type="button" data-fab-toggle aria-expanded="false" aria-controls="fab-actions" aria-label="Open quick actions">
-        <svg class="fab-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
+      <button class="button button--fab fab-toggle" type="button" data-fab-toggle aria-expanded="false"
+        aria-controls="fab-actions" aria-label="Open quick actions">
+        <svg class="fab-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+          stroke-linecap="round" aria-hidden="true" focusable="false">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
       </button>
     </div>
   </form>
 </section>
 
 <section class="section card" id="markdown-report">
-  {% set md_total = (counts.new + counts.ranked + counts.shortlisted + counts.applied + counts.interview + counts.offer + counts.hired) if counts else 0 %}
+  {% set md_total = (counts.new + counts.ranked + counts.shortlisted + counts.applied + counts.interview + counts.offer
+  + counts.hired) if counts else 0 %}
   {% set has_md_data = report_exists or md_total > 0 %}
   <div class="card-head report-card-head">
     <div class="dash-card-title-row">
@@ -37,7 +48,6 @@
       <h2>Markdown report</h2>
     </div>
     <div class="report-md-actions">
-      <span id="md-status" class="report-md-status">{% if report_exists %}Report ready{% else %}No report yet{% endif %}</span>
       <button class="button button--secondary button--sm" type="button" data-copy-target="report-md-source">
         {{ kpi_icon('content_copy') }}<span data-copy-label>Copy Markdown</span>
       </button>
@@ -47,7 +57,8 @@
     </div>
   </div>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
-  <pre id="report-md-source" hidden># Pipeline Summary — lamarin.ai
+  <pre id="report-md-source"
+    hidden># Pipeline Summary — lamarin.ai
 
 ## Pipeline
 - {{ counts.new }} new. {{ counts.ranked }} ranked. {{ counts.shortlisted }} shortlisted.
@@ -70,7 +81,8 @@
         </article>
         <article class="report-stat-card">
           <span class="report-stat-label">Shortlisted</span>
-          <strong class="report-stat-value report-stat-value--primary" data-md-count="shortlisted">{{ counts.shortlisted }}</strong>
+          <strong class="report-stat-value report-stat-value--primary" data-md-count="shortlisted">{{ counts.shortlisted
+            }}</strong>
         </article>
       </div>
     </div>
@@ -98,7 +110,7 @@
   </div>
   {% else %}
   <div class="report-md-empty" id="report-md-preview">
-    <p>Your pipeline summary appears here after your first scrape, rank, or application run.</p>
+    <p>No data available.</p>
   </div>
   {% endif %}
 </section>
@@ -146,15 +158,19 @@
     <div class="report-pipeline-grid">
       <article class="report-metric-card">
         <span class="report-stat-label">New</span>
-        <strong class="report-pipeline-value{% if counts.new == 0 %} is-zero{% endif %}" data-count="new">{{ counts.new }}</strong>
+        <strong class="report-pipeline-value{% if counts.new == 0 %} is-zero{% endif %}" data-count="new">{{ counts.new
+          }}</strong>
       </article>
       <article class="report-metric-card">
         <span class="report-stat-label">Ranked</span>
-        <strong class="report-pipeline-value{% if counts.ranked == 0 %} is-zero{% endif %}" data-count="ranked">{{ counts.ranked }}</strong>
+        <strong class="report-pipeline-value{% if counts.ranked == 0 %} is-zero{% endif %}" data-count="ranked">{{
+          counts.ranked }}</strong>
       </article>
       <article class="report-metric-card{% if counts.shortlisted > 0 %} report-metric-card--success{% endif %}">
         <span class="report-stat-label">Shortlisted</span>
-        <strong class="report-pipeline-value{% if counts.shortlisted > 0 %} report-pipeline-value--success{% else %} is-zero{% endif %}" data-count="shortlisted">{{ counts.shortlisted }}</strong>
+        <strong
+          class="report-pipeline-value{% if counts.shortlisted > 0 %} report-pipeline-value--success{% else %} is-zero{% endif %}"
+          data-count="shortlisted">{{ counts.shortlisted }}</strong>
       </article>
     </div>
   </div>
@@ -164,39 +180,50 @@
     <div class="report-app-grid">
       <article class="report-app-stat">
         <span class="report-stat-label">Drafted</span>
-        <strong class="report-app-value{% if counts.drafted == 0 %} is-zero{% endif %}" data-count="drafted">{{ counts.drafted }}</strong>
+        <strong class="report-app-value{% if counts.drafted == 0 %} is-zero{% endif %}" data-count="drafted">{{
+          counts.drafted }}</strong>
       </article>
       <article class="report-app-stat">
         <span class="report-stat-label">Approved</span>
-        <strong class="report-app-value{% if counts.approved == 0 %} is-zero{% endif %}" data-count="approved">{{ counts.approved }}</strong>
+        <strong class="report-app-value{% if counts.approved == 0 %} is-zero{% endif %}" data-count="approved">{{
+          counts.approved }}</strong>
       </article>
       <article class="report-app-stat">
         <span class="report-stat-label">Applied</span>
-        <strong class="report-app-value{% if counts.applied == 0 %} is-zero{% endif %}" data-count="applied">{{ counts.applied }}</strong>
+        <strong class="report-app-value{% if counts.applied == 0 %} is-zero{% endif %}" data-count="applied">{{
+          counts.applied }}</strong>
       </article>
       <article class="report-app-stat">
         <span class="report-stat-label">Skipped</span>
-        <strong class="report-app-value{% if counts.skipped == 0 %} is-zero{% endif %}" data-count="skipped">{{ counts.skipped }}</strong>
+        <strong class="report-app-value{% if counts.skipped == 0 %} is-zero{% endif %}" data-count="skipped">{{
+          counts.skipped }}</strong>
       </article>
       <article class="report-app-stat">
         <span class="report-stat-label">Interview</span>
-        <strong class="report-app-value{% if counts.interview > 0 %} report-app-value--primary{% else %} is-zero{% endif %}" data-count="interview">{{ counts.interview }}</strong>
+        <strong
+          class="report-app-value{% if counts.interview > 0 %} report-app-value--primary{% else %} is-zero{% endif %}"
+          data-count="interview">{{ counts.interview }}</strong>
       </article>
       <article class="report-app-stat{% if counts.offer > 0 %} report-app-stat--success{% endif %}">
         <span class="report-stat-label">Offer</span>
-        <strong class="report-app-value{% if counts.offer > 0 %} report-app-value--success{% else %} is-zero{% endif %}" data-count="offer">{{ counts.offer }}</strong>
+        <strong class="report-app-value{% if counts.offer > 0 %} report-app-value--success{% else %} is-zero{% endif %}"
+          data-count="offer">{{ counts.offer }}</strong>
       </article>
       <article class="report-app-stat">
         <span class="report-stat-label">Hired</span>
-        <strong class="report-app-value{% if counts.hired == 0 %} is-zero{% endif %}" data-count="hired">{{ counts.hired }}</strong>
+        <strong class="report-app-value{% if counts.hired == 0 %} is-zero{% endif %}" data-count="hired">{{ counts.hired
+          }}</strong>
       </article>
       <article class="report-app-stat">
         <span class="report-stat-label">Rejected</span>
-        <strong class="report-app-value{% if counts.rejected > 0 %} report-app-value--danger{% else %} is-zero{% endif %}" data-count="rejected">{{ counts.rejected }}</strong>
+        <strong
+          class="report-app-value{% if counts.rejected > 0 %} report-app-value--danger{% else %} is-zero{% endif %}"
+          data-count="rejected">{{ counts.rejected }}</strong>
       </article>
       <article class="report-app-stat">
         <span class="report-stat-label">No response</span>
-        <strong class="report-app-value{% if counts.no_response == 0 %} is-zero{% endif %}" data-count="no_response">{{ counts.no_response }}</strong>
+        <strong class="report-app-value{% if counts.no_response == 0 %} is-zero{% endif %}" data-count="no_response">{{
+          counts.no_response }}</strong>
       </article>
     </div>
   </div>

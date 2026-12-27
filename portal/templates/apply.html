@@ -14,7 +14,8 @@
   </div>
   {% if billing and billing.quota.quota_exhausted %}
   <p class="alert alert--error" role="status">
-    <strong>{{ billing.plan.name }}:</strong> {{ billing.quota.display_label }} ({{ billing.quota.applications_remaining }} left).
+    <strong>{{ billing.plan.name }}:</strong> {{ billing.quota.display_label }} ({{ billing.quota.applications_remaining
+    }} left).
     Quota reached—new applications wait for a Pro upgrade or next month's reset. <a href="/billing">Manage plan</a>
   </p>
   {% endif %}
@@ -28,7 +29,7 @@
         <input id="url" name="url" type="url" value="{{ url|default('', true) }}" placeholder="https://..." required>
       </div>
       <div class="form-actions">
-        <button class="button" type="submit" data-busy-label="Preparing…">{{ kpi_icon('sparkles') }}<span>Prepare draft</span></button>
+        <button class="button" type="submit" data-busy-label="Preparing…"><span>Prepare</span></button>
       </div>
     </div>
   </form>
@@ -45,7 +46,8 @@
     {% endif %}
   </div>
   {% if job.result.decision == 'applied' %}
-  <p>Draft for <strong>{{ job.result.role or '-' }}</strong> at <strong>{{ job.result.company or '-' }}</strong> is ready for review.</p>
+  <p>Draft for <strong>{{ job.result.role or '-' }}</strong> at <strong>{{ job.result.company or '-' }}</strong> is
+    ready for review.</p>
   {% if job.result.tailoring_decisions %}
   <h3 class="apply-tailoring-heading">Tailoring summary</h3>
   <ul class="apply-tailoring-list">
@@ -57,11 +59,17 @@
   <div class="actions actions--end">
     {% if job.result.cv_blocked %}
     <button class="button" type="button" disabled aria-disabled="true" title="PDF not ready yet">Download CV</button>
-    {% elif job.result.cv_file %}<a class="button" href="/download?path={{ (job.result.cv_download_path or job.result.cv_file)|urlencode }}">Download CV</a>{% endif %}
+    {% elif job.result.cv_file %}<a class="button"
+      href="/download?path={{ (job.result.cv_download_path or job.result.cv_file)|urlencode }}">Download CV</a>{% endif
+    %}
     {% if job.result.cover_blocked %}
-    <button class="button button--secondary" type="button" disabled aria-disabled="true" title="PDF not ready yet">Download cover letter</button>
-    {% elif job.result.cover_letter_file %}<a class="button button--secondary" href="/download?path={{ (job.result.cover_download_path or job.result.cover_letter_file)|urlencode }}">Download cover letter</a>{% endif %}
-    {% if job.result.app_id %}<a class="button button--secondary" href="#review-{{ job.result.app_id }}">Review &amp; approve</a>{% endif %}
+    <button class="button button--secondary" type="button" disabled aria-disabled="true"
+      title="PDF not ready yet">Download cover letter</button>
+    {% elif job.result.cover_letter_file %}<a class="button button--secondary"
+      href="/download?path={{ (job.result.cover_download_path or job.result.cover_letter_file)|urlencode }}">Download
+      cover letter</a>{% endif %}
+    {% if job.result.app_id %}<a class="button button--secondary" href="#review-{{ job.result.app_id }}">Review &amp;
+      approve</a>{% endif %}
   </div>
   {% elif job.result.decision == 'skipped_not_fit' %}
   <p>Skipped because this role did not match your criteria.</p>
@@ -78,11 +86,16 @@
       <h2>Review &amp; approve</h2>
     </div>
     <nav class="rank-filter-pills" aria-label="Filter application status">
-      <a class="button button--secondary button--sm button--pill{% if not status_filter %} is-active{% endif %}" href="/apply">All ({{ total_applications }})</a>
-      <a class="button button--secondary button--sm button--pill{% if status_filter == 'drafted' %} is-active{% endif %}" href="/apply?status=drafted">Drafted ({{ counts.drafted }})</a>
-      <a class="button button--secondary button--sm button--pill{% if status_filter == 'approved' %} is-active{% endif %}" href="/apply?status=approved">Approved ({{ counts.approved }})</a>
-      <a class="button button--secondary button--sm button--pill{% if status_filter == 'applied' %} is-active{% endif %}" href="/apply?status=applied">Sent ({{ counts.applied }})</a>
-      <a class="button button--secondary button--sm button--pill{% if status_filter == 'skipped' %} is-active{% endif %}" href="/apply?status=skipped">Skipped ({{ counts.skipped }})</a>
+      <a class="button button--secondary button--sm button--pill{% if not status_filter %} is-active{% endif %}"
+        href="/apply">All ({{ total_applications }})</a>
+      <a class="button button--secondary button--sm button--pill{% if status_filter == 'drafted' %} is-active{% endif %}"
+        href="/apply?status=drafted">Drafted ({{ counts.drafted }})</a>
+      <a class="button button--secondary button--sm button--pill{% if status_filter == 'approved' %} is-active{% endif %}"
+        href="/apply?status=approved">Approved ({{ counts.approved }})</a>
+      <a class="button button--secondary button--sm button--pill{% if status_filter == 'applied' %} is-active{% endif %}"
+        href="/apply?status=applied">Sent ({{ counts.applied }})</a>
+      <a class="button button--secondary button--sm button--pill{% if status_filter == 'skipped' %} is-active{% endif %}"
+        href="/apply?status=skipped">Skipped ({{ counts.skipped }})</a>
     </nav>
   </div>
 
@@ -92,20 +105,21 @@
     {% set raw_company = (item.company or '?')|string|trim %}
     {% set company_words = raw_company.split() %}
     {% if company_words|length >= 2 %}
-      {% set initials = (company_words[0][:1] ~ company_words[1][:1])|upper %}
+    {% set initials = (company_words[0][:1] ~ company_words[1][:1])|upper %}
     {% else %}
-      {% set initials = raw_company[:2]|upper %}
+    {% set initials = raw_company[:2]|upper %}
     {% endif %}
     {% if item.status == 'drafted' %}
-      {% set pill_tone = 'warning' %}
+    {% set pill_tone = 'warning' %}
     {% elif item.status == 'approved' %}
-      {% set pill_tone = 'info' %}
+    {% set pill_tone = 'info' %}
     {% elif item.status == 'applied' %}
-      {% set pill_tone = 'success' %}
+    {% set pill_tone = 'success' %}
     {% else %}
-      {% set pill_tone = 'neutral' %}
+    {% set pill_tone = 'neutral' %}
     {% endif %}
-    <article class="apply-row" id="review-{{ item.id }}" data-app-id="{{ item.id }}" data-app-status="{{ item.status }}">
+    <article class="apply-row" id="review-{{ item.id }}" data-app-id="{{ item.id }}"
+      data-app-status="{{ item.status }}">
       <div class="apply-row-head">
         <div class="apply-row-left">
           <span class="avatar-initials" aria-hidden="true">{{ initials }}</span>
@@ -119,7 +133,8 @@
             </div>
             <p class="apply-row-meta">
               <span class="nowrap">Updated {{ item.date_display }}</span>
-              {% if item.url and item.url.startswith(('http://', 'https://')) %} · <a class="scrape-inline-link" href="{{ item.url }}" target="_blank" rel="noopener noreferrer">Open posting</a>{% endif %}
+              {% if item.url and item.url.startswith(('http://', 'https://')) %} · <a class="scrape-inline-link"
+                href="{{ item.url }}" target="_blank" rel="noopener noreferrer">Open posting</a>{% endif %}
             </p>
           </div>
         </div>
@@ -140,7 +155,8 @@
         </div>
 
         {% if item.queued_for_quota %}
-        <p class="alert alert--error" role="alert"><strong>Queued (quota reached):</strong> {{ item.quota_reason or 'Waiting for a Pro upgrade or next month reset.' }} <a href="/billing">Upgrade</a></p>
+        <p class="alert alert--error" role="alert"><strong>Queued (quota reached):</strong> {{ item.quota_reason or
+          'Waiting for a Pro upgrade or next month reset.' }} <a href="/billing">Upgrade</a></p>
         {% endif %}
 
         {% if item.revision_note %}
@@ -149,34 +165,30 @@
 
         <div class="apply-doc-actions">
           {% if item.cv_pdf %}
-          <button
-            class="button button--secondary button--sm"
-            type="button"
-            data-pdf-preview-trigger
-            data-pdf-path="{{ item.cv_pdf }}"
-            data-pdf-doc-type="CV"
-            data-pdf-company="{{ item.company or '' }}"
+          <button class="button button--secondary button--sm" type="button" data-pdf-preview-trigger
+            data-pdf-path="{{ item.cv_pdf }}" data-pdf-doc-type="CV" data-pdf-company="{{ item.company or '' }}"
             data-pdf-role="{{ item.role or '' }}"
-            aria-label="View CV PDF for {{ item.company or 'application' }} — {{ item.role or '' }}"
-          >View document</button>
+            aria-label="View CV PDF for {{ item.company or 'application' }} — {{ item.role or '' }}">View
+            document</button>
           {% elif item.cv_blocked %}
-          <button class="button button--secondary button--sm" type="button" disabled aria-disabled="true" title="PDF not ready yet">Download CV</button>
-          {% elif item.cv_download_path %}<a class="button button--secondary button--sm" href="/download?path={{ item.cv_download_path|urlencode }}">Download CV</a>{% endif %}
+          <button class="button button--secondary button--sm" type="button" disabled aria-disabled="true"
+            title="PDF not ready yet">Download CV</button>
+          {% elif item.cv_download_path %}<a class="button button--secondary button--sm"
+            href="/download?path={{ item.cv_download_path|urlencode }}">Download CV</a>{% endif %}
           {% if item.cover_letter_pdf %}
-          <button
-            class="button button--secondary button--sm"
-            type="button"
-            data-pdf-preview-trigger
-            data-pdf-path="{{ item.cover_letter_pdf }}"
-            data-pdf-doc-type="Cover letter"
-            data-pdf-company="{{ item.company or '' }}"
-            data-pdf-role="{{ item.role or '' }}"
-            aria-label="View cover letter PDF for {{ item.company or 'application' }} — {{ item.role or '' }}"
-          >{% if item.cv_pdf %}Cover letter{% else %}View document{% endif %}</button>
+          <button class="button button--secondary button--sm" type="button" data-pdf-preview-trigger
+            data-pdf-path="{{ item.cover_letter_pdf }}" data-pdf-doc-type="Cover letter"
+            data-pdf-company="{{ item.company or '' }}" data-pdf-role="{{ item.role or '' }}"
+            aria-label="View cover letter PDF for {{ item.company or 'application' }} — {{ item.role or '' }}">{% if
+            item.cv_pdf %}Cover letter{% else %}View document{% endif %}</button>
           {% elif item.cover_blocked %}
-          <button class="button button--secondary button--sm" type="button" disabled aria-disabled="true" title="PDF not ready yet">Download cover letter</button>
-          {% elif item.cover_download_path %}<a class="button button--secondary button--sm" href="/download?path={{ item.cover_download_path|urlencode }}">Download cover letter</a>{% endif %}
-          <a class="button button--ghost button--sm button--pill" href="/skill-gaps?company={{ item.company|urlencode }}&role={{ item.role|urlencode }}">{{ kpi_icon('analytics') }}<span>Skill gaps</span></a>
+          <button class="button button--secondary button--sm" type="button" disabled aria-disabled="true"
+            title="PDF not ready yet">Download cover letter</button>
+          {% elif item.cover_download_path %}<a class="button button--secondary button--sm"
+            href="/download?path={{ item.cover_download_path|urlencode }}">Download cover letter</a>{% endif %}
+          <a class="button button--ghost button--sm button--pill"
+            href="/skill-gaps?company={{ item.company|urlencode }}&role={{ item.role|urlencode }}">{{
+            kpi_icon('analytics') }}<span>Skill gaps</span></a>
         </div>
 
         {% if item.cv_preview or item.cv_preview_note or item.cover_preview or item.cover_preview_note %}
@@ -217,7 +229,8 @@
           <div class="form apply-revise-field">
             <div class="field">
               <label for="notes-{{ item.id }}">Revision notes</label>
-              <input id="notes-{{ item.id }}" name="notes" type="text" form="revise-{{ item.id }}" placeholder="e.g. emphasize Python experience or tighten summary">
+              <input id="notes-{{ item.id }}" name="notes" type="text" form="revise-{{ item.id }}"
+                placeholder="e.g. emphasize Python experience or tighten summary">
             </div>
           </div>
           <div class="apply-decision-bar">
@@ -225,13 +238,16 @@
               {% include "_csrf.html" %}
               <button class="button button--secondary" type="submit" data-busy-label="Skipping…">Skip</button>
             </form>
-            <form class="table-action-form" id="revise-{{ item.id }}" method="post" action="/apply/{{ item.id }}/revise">
+            <form class="table-action-form" id="revise-{{ item.id }}" method="post"
+              action="/apply/{{ item.id }}/revise">
               {% include "_csrf.html" %}
-              <button class="button button--secondary" type="submit" data-busy-label="Requesting…">Request changes</button>
+              <button class="button button--secondary" type="submit" data-busy-label="Requesting…">Request
+                changes</button>
             </form>
             <form class="table-action-form" method="post" action="/apply/{{ item.id }}/approve">
               {% include "_csrf.html" %}
-              <button class="button" type="submit" data-busy-label="Approving…">{{ kpi_icon('check') }}<span>Approve</span></button>
+              <button class="button" type="submit" data-busy-label="Approving…">{{ kpi_icon('check')
+                }}<span>Approve</span></button>
             </form>
           </div>
         </div>
@@ -240,7 +256,8 @@
           <div class="form apply-revise-field">
             <div class="field">
               <label for="notes-{{ item.id }}">Revision notes</label>
-              <input id="notes-{{ item.id }}" name="notes" type="text" form="revise-{{ item.id }}" placeholder="e.g. refine emphasis before sending">
+              <input id="notes-{{ item.id }}" name="notes" type="text" form="revise-{{ item.id }}"
+                placeholder="e.g. refine emphasis before sending">
             </div>
           </div>
           <div class="apply-decision-bar">
@@ -248,13 +265,16 @@
               {% include "_csrf.html" %}
               <button class="button button--secondary" type="submit" data-busy-label="Skipping…">Skip</button>
             </form>
-            <form class="table-action-form" id="revise-{{ item.id }}" method="post" action="/apply/{{ item.id }}/revise">
+            <form class="table-action-form" id="revise-{{ item.id }}" method="post"
+              action="/apply/{{ item.id }}/revise">
               {% include "_csrf.html" %}
-              <button class="button button--secondary" type="submit" data-busy-label="Requesting…">Request changes</button>
+              <button class="button button--secondary" type="submit" data-busy-label="Requesting…">Request
+                changes</button>
             </form>
             <form class="table-action-form" method="post" action="/apply/{{ item.id }}/mark-applied">
               {% include "_csrf.html" %}
-              <button class="button" type="submit" data-busy-label="Saving…">{{ kpi_icon('send') }}<span>Mark sent</span></button>
+              <button class="button" type="submit" data-busy-label="Saving…">{{ kpi_icon('send') }}<span>Mark
+                  sent</span></button>
             </form>
           </div>
         </div>
@@ -270,7 +290,8 @@
             <form class="table-action-form" method="post" action="/apply">
               {% include "_csrf.html" %}
               <input type="hidden" name="url" value="{{ item.url }}">
-              <button class="button button--secondary button--sm" type="submit" data-busy-label="Preparing…">Prepare again</button>
+              <button class="button button--secondary button--sm" type="submit"
+                data-busy-label="Preparing…">Prepare</button>
             </form>
           </div>
           {% endif %}
