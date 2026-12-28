@@ -4,6 +4,7 @@
   const modal = document.querySelector("[data-pdf-modal]");
   if (!modal) return;
 
+  const dialogEl = modal.querySelector(".modal-dialog");
   const titleEl = modal.querySelector("[data-pdf-title]");
   const downloadEl = modal.querySelector("[data-pdf-download]");
   const frameEl = modal.querySelector("[data-pdf-frame]");
@@ -16,13 +17,19 @@
   let loadToken = 0;
 
   function showError() {
-    if (stageEl) stageEl.hidden = true;
+    if (stageEl) {
+      stageEl.classList.remove("is-loading");
+      stageEl.hidden = true;
+    }
     if (errorEl) errorEl.hidden = false;
   }
 
   function showPreview(inlineUrl) {
     if (errorEl) errorEl.hidden = true;
-    if (stageEl) stageEl.hidden = false;
+    if (stageEl) {
+      stageEl.classList.remove("is-loading");
+      stageEl.hidden = false;
+    }
     if (frameEl) {
       frameEl.setAttribute("src", inlineUrl);
     }
@@ -57,8 +64,12 @@
       downloadEl.setAttribute("aria-label", `Download ${title}`);
     }
     if (errorEl) errorEl.hidden = true;
-    if (stageEl) stageEl.hidden = false;
+    if (stageEl) {
+      stageEl.hidden = false;
+      stageEl.classList.add("is-loading");
+    }
 
+    if (window.__portalModal) window.__portalModal.setOrigin(dialogEl, trigger);
     modal.hidden = false;
     document.body.classList.add("modal-open");
     if (closeBtn instanceof HTMLElement) {
@@ -111,9 +122,12 @@
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !modal.hidden) {
+    if (modal.hidden) return;
+    if (event.key === "Escape") {
       event.preventDefault();
       closeModal();
+      return;
     }
+    if (window.__portalModal) window.__portalModal.trapFocus(modal, event);
   });
 })();

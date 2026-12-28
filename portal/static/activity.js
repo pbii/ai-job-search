@@ -121,10 +121,13 @@
     }
 
     document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && !detailModal.hidden) {
+      if (detailModal.hidden) return;
+      if (event.key === "Escape") {
         event.preventDefault();
         closeDetailModal();
+        return;
       }
+      if (window.__portalModal) window.__portalModal.trapFocus(detailModal, event);
     });
 
     const openTriggers = container.querySelectorAll("[data-open-activity-detail]");
@@ -147,10 +150,11 @@
           }
           const item = await response.json();
           populateDetailModal(item);
+          const dialog = detailModal.querySelector(".modal-dialog");
+          if (window.__portalModal) window.__portalModal.setOrigin(dialog, trigger);
           detailModal.hidden = false;
           document.body.classList.add("modal-open");
           syncUrlId(id);
-          const dialog = detailModal.querySelector(".modal-dialog");
           if (dialog) dialog.focus();
         } catch (error) {
           window.location.href = trigger.href;

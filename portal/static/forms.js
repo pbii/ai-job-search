@@ -362,3 +362,182 @@ document.addEventListener("click", (event) => {
     submitCardForm(card);
   });
 })();
+
+(function () {
+  const FOCUSABLE = [
+    "a[href]",
+    "button:not([disabled])",
+    "input:not([disabled]):not([type='hidden'])",
+    "select:not([disabled])",
+    "textarea:not([disabled])",
+    "[tabindex]:not([tabindex='-1'])",
+  ].join(", ");
+
+  function getFocusable(container) {
+    return Array.from(container.querySelectorAll(FOCUSABLE)).filter((el) => {
+      if (!(el instanceof HTMLElement)) return false;
+      if (el.hidden || el.closest("[hidden]")) return false;
+      return el.offsetParent !== null || el === document.activeElement;
+    });
+  }
+
+  function trapFocus(modal, event) {
+    if (!modal || modal.hidden || event.key !== "Tab") return;
+    const items = getFocusable(modal);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey) {
+      if (active === first || !modal.contains(active)) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !modal.contains(active)) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  function setOrigin(dialog, trigger) {
+    if (!(dialog instanceof HTMLElement)) return;
+    if (!(trigger instanceof HTMLElement)) {
+      dialog.style.removeProperty("--modal-offset-x");
+      dialog.style.removeProperty("--modal-offset-y");
+      return;
+    }
+    const rect = trigger.getBoundingClientRect();
+    const dx = Math.round(rect.left + rect.width / 2 - window.innerWidth / 2);
+    const dy = Math.round(rect.top + rect.height / 2 - window.innerHeight / 2);
+    const clamp = (v, lim) => Math.max(-lim, Math.min(lim, v));
+    dialog.style.setProperty("--modal-offset-x", clamp(dx * 0.15, 48) + "px");
+    dialog.style.setProperty("--modal-offset-y", clamp(dy * 0.15, 40) + "px");
+  }
+
+  window.__portalModal = { trapFocus, setOrigin };
+})();
+
+(function () {
+  const region = document.querySelector("[data-toast-region]");
+  if (!region) return;
+
+  const AUTO_DISMISS_MS = 5000;
+  const reducedMotion = () =>
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function iconSvg(tone) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.9");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    circle.setAttribute("cx", "12");
+    circle.setAttribute("cy", "12");
+    circle.setAttribute("r", "9");
+    svg.appendChild(circle);
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    if (tone === "success") {
+      path.setAttribute("d", "m8.5 12 2.4 2.4 4.6-4.8");
+    } else if (tone === "error") {
+      path.setAttribute("d", "M12 8v4.5M12 16h.01");
+    } else {
+      path.setAttribute("d", "M12 11v5M12 8h.01");
+    }
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function showToast(content, tone, role) {
+    const safeTone = tone === "success" || tone === "error" ? tone : "info";
+    const toast = document.createElement("div");
+    toast.className = "toast toast--" + safeTone;
+    toast.setAttribute("role", role || (safeTone === "error" ? "alert" : "status"));
+
+    const icon = document.createElement("span");
+    icon.className = "toast-icon";
+    icon.appendChild(iconSvg(safeTone));
+
+    const body = document.createElement("div");
+    body.className = "toast-body";
+    if (typeof content === "string") {
+      body.textContent = content;
+    } else if (content instanceof Node) {
+      body.appendChild(content);
+    }
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "toast-close";
+    closeBtn.setAttribute("aria-label", "Dismiss notification");
+    closeBtn.textContent = "\u00d7";
+
+    let timer = 0;
+    let dismissed = false;
+
+    function dismiss() {
+      if (dismissed) return;
+      dismissed = true;
+      if (timer) window.clearTimeout(timer);
+      if (reducedMotion()) {
+        toast.remove();
+        return;
+      }
+      toast.classList.add("is-dismissing");
+      window.setTimeout(() => toast.remove(), 170);
+    }
+
+    function startTimer() {
+      if (safeTone === "error" || dismissed) return;
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(dismiss, AUTO_DISMISS_MS);
+    }
+
+    function pauseTimer() {
+      if (timer) {
+        window.clearTimeout(timer);
+        timer = 0;
+      }
+    }
+
+    closeBtn.addEventListener("click", dismiss);
+    toast.addEventListener("mouseenter", pauseTimer);
+    toast.addEventListener("mouseleave", startTimer);
+    toast.addEventListener("focusin", pauseTimer);
+    toast.addEventListener("focusout", startTimer);
+
+    toast.append(icon, body, closeBtn);
+    region.appendChild(toast);
+    startTimer();
+    return toast;
+  }
+
+  function promoteAlerts() {
+    const candidates = document.querySelectorAll(
+      ".content-inner > .alert, .content-inner > .section:not(.card) > .alert"
+    );
+    candidates.forEach((el) => {
+      if (!(el instanceof HTMLElement)) return;
+      if (el.hasAttribute("data-inline-alert")) return;
+      if (el.closest(".card, .auth-card")) return;
+      const text = (el.textContent || "").trim();
+      if (!text) return;
+      const tone = el.classList.contains("alert--success")
+        ? "success"
+        : el.classList.contains("alert--error")
+        ? "error"
+        : "info";
+      const role = el.getAttribute("role") || (tone === "error" ? "alert" : "status");
+      const frag = document.createDocumentFragment();
+      while (el.firstChild) frag.appendChild(el.firstChild);
+      showToast(frag, tone, role);
+      el.remove();
+    });
+  }
+
+  promoteAlerts();
+  window.__portalToast = { show: showToast };
+})();

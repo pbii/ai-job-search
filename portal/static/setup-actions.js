@@ -126,6 +126,13 @@
     }
   }
 
+  function pulseElement(el, cls) {
+    if (!el) return;
+    el.classList.remove("is-confirmed", "is-error-shake");
+    void el.offsetWidth;
+    el.classList.add(cls);
+  }
+
   function open(action, job) {
     active = action;
     const meta = ACTIONS[action] || { label: action, description: "" };
@@ -134,8 +141,11 @@
     clearResult();
     render(job);
     restoreFocus = button(action) || toggle;
+    if (window.__portalModal) window.__portalModal.setOrigin(dialog, restoreFocus);
     modal.hidden = false;
     document.body.classList.add("modal-open");
+    if (job && job.status === "done") pulseElement(statusEl, "is-confirmed");
+    if (job && job.status === "error") pulseElement(statusEl, "is-error-shake");
     dialog.focus();
   }
 
@@ -250,10 +260,13 @@
   closeBtn.addEventListener("click", closeModal);
   backdrop.addEventListener("click", closeModal);
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !modal.hidden) {
+    if (modal.hidden) return;
+    if (event.key === "Escape") {
       event.preventDefault();
       closeModal();
+      return;
     }
+    if (window.__portalModal) window.__portalModal.trapFocus(modal, event);
   });
 
   if (window.location.hash === "#profile") {

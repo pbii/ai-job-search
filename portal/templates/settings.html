@@ -10,7 +10,7 @@
   {% if message %}<p class="alert alert--info" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
   {% endif %}
-  {% if config_error %}<p class="alert alert--error" role="alert">Settings could not be loaded. Check the fields below.
+  {% if config_error %}<p class="alert alert--error" role="alert" data-inline-alert>Settings could not be loaded. Check the fields below.
   </p>{% endif %}
   <form class="form" method="post" action="/setup/run">
     {% include "_csrf.html" %}
