@@ -50,6 +50,8 @@ linkedin_Profile.pdf
 .env
 .env.*
 portal_secret
+admin_secrets.json
+**/admin_secrets.json
 
 # Personal photos and signatures
 *.jpg

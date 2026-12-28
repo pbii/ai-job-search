@@ -23,19 +23,21 @@
 {% set sub_label = (billing.subscription.status or '-')|capitalize %}
 {% endif %}
 <section class="section card">
-  <div class="card-head">
+  <div class="card-head billing-current-head">
     <h2>Current plan: {{ billing.plan.name }}</h2>
     <span class="status-pill status-pill--{{ sub_tone }}">{{ sub_label }}</span>
   </div>
   <p class="source-note">
     {% if billing.is_admin %}
-      Admin account: plan quotas and scrape intervals are not enforced. Usage is still recorded for monitoring.
+    Admin account: plan quotas and scrape intervals are not enforced. Usage is still recorded for monitoring.
     {% elif billing.subscription.status == 'trialing' %}
-      Pro trial active ({{ billing.subscription.trial_days_left }} days left, ends {{ billing.subscription.trial_ends_at[:10] }}). Without an upgrade, your plan reverts to Free.
+    Pro trial active ({{ billing.subscription.trial_days_left }} days left, ends {{
+    billing.subscription.trial_ends_at[:10] }}). Without an upgrade, your plan reverts to Free.
     {% elif billing.subscription.pending_plan_id %}
-      Switch to <strong>{{ billing.subscription.pending_plan_id }}</strong> scheduled for the end of this period ({{ billing.subscription.current_period_end[:10] }}).
+    Switch to <strong>{{ billing.subscription.pending_plan_id }}</strong> scheduled for the end of this period ({{
+    billing.subscription.current_period_end[:10] }}).
     {% else %}
-      Active period: {{ billing.subscription.current_period_start[:10] }} to {{ billing.subscription.current_period_end[:10] }}.
+    Active until <b>{{ billing.subscription.current_period_end[:10] }}</b>
     {% endif %}
   </p>
   {% if billing.quota.quota_banner %}
@@ -44,15 +46,15 @@
   <div class="report-md-grid report-md-grid--4 billing-stat-grid">
     <article class="report-stat-card billing-stat-card">
       <span class="report-stat-label">Applications</span>
-      <div class="billing-stat-bottom">
-        {% if billing.quota.unlimited %}
-        <strong class="report-stat-value">{{ billing.quota.applications_used }}</strong>
-        <span class="billing-stat-delta">Quota not enforced · {{ billing.quota.queued_count }} queued</span>
-        {% else %}
-        <strong class="report-stat-value">{{ billing.quota.applications_used }}/{{ billing.quota.applications_limit }}</strong>
-        <span class="billing-stat-delta">{{ billing.quota.applications_remaining }} left · {{ billing.quota.queued_count }} queued</span>
-        {% endif %}
-      </div>
+      {% if billing.quota.unlimited %}
+      <strong class="report-stat-value">{{ billing.quota.applications_used }}</strong>
+      <span class="billing-stat-delta">Quota not enforced · {{ billing.quota.queued_count }} queued</span>
+      {% else %}
+      <strong class="report-stat-value">{{ billing.quota.applications_used }}/{{ billing.quota.applications_limit
+        }}</strong>
+      <span class="billing-stat-delta">{{ billing.quota.applications_remaining }} left · {{ billing.quota.queued_count
+        }} queued</span>
+      {% endif %}
     </article>
     <article class="report-stat-card billing-stat-card">
       <span class="report-stat-label">LLM tokens</span>
@@ -64,7 +66,8 @@
     </article>
     <article class="report-stat-card billing-stat-card">
       <span class="report-stat-label">Scrape refresh</span>
-      <strong class="report-stat-value billing-stat-value--text">{% if billing.quota.unlimited %}No limit{% else %}Every {{ billing.quota.scrape_interval_hours }}h{% endif %}</strong>
+      <strong class="report-stat-value">{% if billing.quota.unlimited %}No limit{% else %}Every {{
+        billing.quota.scrape_interval_hours }}h{% endif %}</strong>
     </article>
   </div>
 </section>
@@ -72,10 +75,9 @@
 {% if not billing.is_admin %}
 <section class="section grid grid--2">
   {% set free_active = billing.plan.id == 'free' %}
-  {% set can_downgrade = billing.plan.id == 'pro' and billing.subscription.pending_plan_id != 'free' %}
   {% set free_sources = billing.plans.free.portal_sources_limit %}
   {% set free_price = billing.price_info.free.display %}
-  <article class="card card--plan{% if free_active %} card--plan-active{% endif %}{% if can_downgrade %} card--clickable{% endif %}"{% if can_downgrade %} data-card-submit="1" role="button" tabindex="0" aria-label="Downgrade to Free"{% endif %}>
+  <article class="card card--plan{% if free_active %} card--plan-active{% endif %}">
     <div class="billing-plan-head">
       <h3>{{ billing.plans.free.name }} plan</h3>
       <div class="billing-plan-badges">
@@ -84,58 +86,82 @@
     </div>
     <p class="billing-plan-price">{{ free_price }}</p>
     <ul class="billing-feature-list">
-      <li><span class="billing-check" aria-hidden="true">{{ kpi_icon('check') }}</span><span>{{ billing.plans.free.monthly_applications_limit }} applications / month</span></li>
-      <li><span class="billing-check" aria-hidden="true">{{ kpi_icon('check') }}</span><span>{% if free_sources is none %}All job sources{% elif free_sources == 1 %}1 job source{% else %}{{ free_sources }} job sources{% endif %}</span></li>
-      <li><span class="billing-check" aria-hidden="true">{{ kpi_icon('check') }}</span><span>Scrape refresh every {{ billing.plans.free.scrape_interval_hours }}h</span></li>
+      <li><span class="billing-check" aria-hidden="true">{{ kpi_icon('check') }}</span><span>{{
+          billing.plans.free.monthly_applications_limit }} applications / month</span></li>
+      <li><span class="billing-check" aria-hidden="true">{{ kpi_icon('check') }}</span><span>{% if free_sources is none
+          %}All job sources{% elif free_sources == 1 %}1 job source{% else %}{{ free_sources }} job sources{% endif
+          %}</span></li>
+      <li><span class="billing-check" aria-hidden="true">{{ kpi_icon('check') }}</span><span>Scrape refresh every {{
+          billing.plans.free.scrape_interval_hours }}h</span></li>
     </ul>
-    {% if can_downgrade %}
-    <form class="card-hidden-form" method="post" action="/billing/downgrade" hidden>
-      {% include "_csrf.html" %}
-    </form>
-    {% endif %}
   </article>
 
   {% set pro_active = billing.plan.id == 'pro' %}
-  {% set can_upgrade = billing.plan.id != 'pro' or billing.subscription.status == 'trialing' or billing.subscription.pending_plan_id %}
+  {% set can_upgrade = billing.plan.id != 'pro' or billing.subscription.status == 'trialing' %}
   {% set pro_sources = billing.plans.pro.portal_sources_limit %}
   {% set pro_price = billing.price_info.pro.display %}
-  <article class="card card--plan{% if pro_active %} card--plan-active{% endif %}{% if can_upgrade %} card--clickable{% endif %}"{% if can_upgrade %} data-card-submit="1" role="button" tabindex="0" aria-label="Upgrade to Pro"{% endif %}>
+  {% set pro_coming_soon = pro_price and 'coming soon' in pro_price|lower %}
+  <article class="card card--plan{% if pro_active %} card--plan-active{% endif %}">
     <div class="billing-plan-head">
       <h3>{{ billing.plans.pro.name }} plan</h3>
       <div class="billing-plan-badges">
         {% if pro_active %}<span class="status-pill status-pill--success">Current plan</span>{% endif %}
-        {% if pro_price and 'coming soon' in pro_price|lower %}<span class="status-pill status-pill--neutral">{{ pro_price }}</span>{% endif %}
+        {% if pro_coming_soon %}<span class="status-pill status-pill--neutral">{{ pro_price }}</span>{% endif %}
       </div>
     </div>
-    {% if not (pro_price and 'coming soon' in pro_price|lower) %}
+    {% if not pro_coming_soon %}
     <p class="billing-plan-price">{{ pro_price }}</p>
     {% endif %}
     <ul class="billing-feature-list">
-      <li><span class="billing-check" aria-hidden="true">{{ kpi_icon('check') }}</span><span>{{ billing.plans.pro.monthly_applications_limit }} applications / month</span></li>
-      <li><span class="billing-check" aria-hidden="true">{{ kpi_icon('check') }}</span><span>{% if pro_sources is none %}All job sources{% elif pro_sources == 1 %}1 job source{% else %}{{ pro_sources }} job sources{% endif %}</span></li>
-      <li><span class="billing-check" aria-hidden="true">{{ kpi_icon('check') }}</span><span>Scrape refresh every {{ billing.plans.pro.scrape_interval_hours }}h</span></li>
+      <li><span class="billing-check" aria-hidden="true">{{ kpi_icon('check') }}</span><span>{{
+          billing.plans.pro.monthly_applications_limit }} applications / month</span></li>
+      <li><span class="billing-check" aria-hidden="true">{{ kpi_icon('check') }}</span><span>{% if pro_sources is none
+          %}All job sources{% elif pro_sources == 1 %}1 job source{% else %}{{ pro_sources }} job sources{% endif
+          %}</span></li>
+      <li><span class="billing-check" aria-hidden="true">{{ kpi_icon('check') }}</span><span>Scrape refresh every {{
+          billing.plans.pro.scrape_interval_hours }}h</span></li>
     </ul>
-    {% if can_upgrade %}
-    <form class="card-hidden-form" method="post" action="/billing/upgrade" hidden>
-      {% include "_csrf.html" %}
-    </form>
+    {% if can_upgrade and not pro_coming_soon %}
+    <div class="actions">
+      <form method="post" action="/billing/upgrade" data-confirm="Proceed to upgrade to the Pro plan?">
+        {% include "_csrf.html" %}
+        <button class="button button--primary" type="submit" data-busy-label="Upgrading…">Upgrade to Pro</button>
+      </form>
+    </div>
     {% endif %}
   </article>
 </section>
 {% endif %}
 
-{% if not billing.is_admin and billing.plan.id == 'pro' and billing.subscription.status != 'canceled' %}
+{% if not billing.is_admin and billing.plan.id == 'pro' %}
 <section class="section card">
+  {% if billing.subscription.pending_plan_id == 'free' or billing.subscription.status == 'canceled' %}
+  <div class="billing-cancel-row">
+    <div class="billing-cancel-copy">
+      <h3>Subscription canceled</h3>
+      <p class="source-note">Your Pro access remains active until {{ billing.subscription.current_period_end[:10] }}.
+        After that, your account reverts to Free.</p>
+    </div>
+    <form class="table-action-form" method="post" action="/billing/resume"
+      data-confirm="Resume your Pro subscription? Access continues with no new charge for this period.">
+      {% include "_csrf.html" %}
+      <button class="button button--primary" type="submit" data-busy-label="Updating…">Resume subscription</button>
+    </form>
+  </div>
+  {% else %}
   <div class="billing-cancel-row">
     <div class="billing-cancel-copy">
       <h3>Cancel subscription</h3>
-      <p class="source-note">Your Pro access remains active until the end of the current billing period.</p>
+      <p class="source-note">Your Pro access remains active until <b>{{ billing.subscription.current_period_end[:10] }}.
+        </b></p>
     </div>
-    <form class="table-action-form" method="post" action="/billing/cancel">
+    <form class="table-action-form" method="post" action="/billing/cancel"
+      data-confirm="Cancel your Pro subscription? Access remains active until {{ billing.subscription.current_period_end[:10] }}.">
       {% include "_csrf.html" %}
-      <button class="button button--danger" type="submit" data-busy-label="Canceling…">Cancel subscription</button>
+      <button class="button button--danger" type="submit" data-busy-label="Canceling…">Cancel</button>
     </form>
   </div>
+  {% endif %}
 </section>
 {% endif %}
 
@@ -145,12 +171,15 @@
   </div>
   {% if billing.invoices %}
   {% set action_labels = {
-    'upgrade': 'Upgrade',
-    'downgrade': 'Downgrade',
-    'downgrade_scheduled': 'Downgrade scheduled',
-    'trial_start': 'Trial started',
-    'cancel': 'Canceled',
-    'canceled': 'Canceled',
+  'upgrade': 'Upgrade',
+  'downgrade': 'Downgrade',
+  'downgrade_scheduled': 'Downgrade scheduled',
+  'period_expired': 'Period expired',
+  'upgrade_pending': 'Upgrade pending',
+  'upgrade_failed': 'Upgrade failed',
+  'trial_start': 'Trial started',
+  'cancel': 'Canceled',
+  'canceled': 'Canceled',
   } %}
   <div class="table-wrap">
     <table class="table table--wide">
@@ -180,9 +209,12 @@
           <td class="col-fit">{{ inv.created_at[:10] }}</td>
           <td class="col-meta"><code>{{ inv.id }}</code></td>
           <td class="col-fit">{{ (inv.plan_name or '')|replace('Trial 7 hari', '7-day trial') }}</td>
-          <td class="col-fit">{{ action_labels.get((inv.action or '')|lower, (inv.action or '-')|replace('_', ' ')|capitalize) }}</td>
-          <td class="col-meta">{% if inv.amount_idr %}Rp {{ inv.amount_idr }}{% else %}{{ billing.price_info.pro.display if inv.plan_id == 'pro' and inv.action == 'upgrade' else 'Rp 0' }}{% endif %}</td>
-          <td class="col-fit"><span class="status-pill status-pill--{{ inv_tone }}">{{ (inv.status or '-')|capitalize }}</span></td>
+          <td class="col-fit">{{ action_labels.get((inv.action or '')|lower, (inv.action or '-')|replace('_', '
+            ')|capitalize) }}</td>
+          <td class="col-meta">{% if inv.amount_idr %}Rp {{ inv.amount_idr }}{% else %}{{ billing.price_info.pro.display
+            if inv.plan_id == 'pro' and inv.action == 'upgrade' else 'Rp 0' }}{% endif %}</td>
+          <td class="col-fit"><span class="status-pill status-pill--{{ inv_tone }}">{{ (inv.status or '-')|capitalize
+              }}</span></td>
         </tr>
         {% endfor %}
       </tbody>

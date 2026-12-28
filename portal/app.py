@@ -359,7 +359,9 @@ def create_app(
         interval_hours=initial_gmail_interval,
     )
     app.state.login_limiter = auth.LoginRateLimiter()
+    app.state.register_limiter = auth.LoginRateLimiter(max_attempts=10, window_seconds=15 * 60)
     app.state.reset_limiter = auth.LoginRateLimiter()
+    app.state.upload_limiter = auth.LoginRateLimiter(max_attempts=15, window_seconds=15 * 60)
     app.state.llm_limiter = auth.LoginRateLimiter(max_attempts=60, window_seconds=60)
     app.state.scrape_limiter = auth.LoginRateLimiter(max_attempts=20, window_seconds=60)
 
@@ -518,7 +520,7 @@ def create_app(
         same_site="lax",
         https_only=secure_cookie_flag,
     )
-    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware, enable_hsts=secure_cookie_flag)
     app.add_middleware(ExtensionCORSMiddleware)
 
     @app.get("/", response_class=HTMLResponse)
@@ -841,7 +843,7 @@ def create_app(
                     reset_url=reset_url,
                 )
             elif dev_reset_available:
-                logger.info("[DEV] Local password reset link: %s", reset_url)
+                logger.info("[DEV] Local password reset link generated (token redacted).")
                 dev_reset_url = reset_url
 
         # Identical base response regardless of whether the email exists or belongs to owner.
@@ -967,6 +969,15 @@ def create_app(
         password: str = Form(""),
         name: str = Form(""),
     ):
+        limiter = app.state.register_limiter
+        ip = request.client.host if request.client else "unknown"
+        if limiter.is_blocked(ip):
+            return PlainTextResponse(
+                "Too many registration attempts. Please try again later.",
+                status_code=429,
+                headers={"Retry-After": str(limiter.retry_after(ip))},
+            )
+        limiter.record_failure(ip)
         try:
             user = saas_db.register_user(
                 app.state.root,
@@ -990,6 +1001,15 @@ def create_app(
 
     @app.post("/api/auth/register")
     async def api_auth_register(request: Request) -> JSONResponse:
+        limiter = app.state.register_limiter
+        ip = request.client.host if request.client else "unknown"
+        if limiter.is_blocked(ip):
+            raise HTTPException(
+                status_code=429,
+                detail="Too many registration attempts. Please try again later.",
+                headers={"Retry-After": str(limiter.retry_after(ip))},
+            )
+        limiter.record_failure(ip)
         try:
             payload = await request.json()
         except Exception as exc:
@@ -1093,22 +1113,41 @@ def create_app(
     @app.post("/billing/upgrade")
     def billing_upgrade_form(request: Request) -> RedirectResponse:
         uid = _current_user_id(request)
-        result = billing.upgrade_to_pro(app.state.root, uid)
+        try:
+            result = billing.upgrade_to_pro(app.state.root, uid)
+        except ValueError as exc:
+            return RedirectResponse(f"/billing?error={quote(str(exc))}", status_code=303)
         msg = result.get("message") or "Upgraded to Pro."
         return RedirectResponse(f"/billing?message={quote(msg)}", status_code=303)
 
     @app.post("/billing/downgrade")
     def billing_downgrade_form(request: Request) -> RedirectResponse:
         uid = _current_user_id(request)
-        result = billing.schedule_downgrade_to_free(app.state.root, uid)
+        try:
+            result = billing.schedule_downgrade_to_free(app.state.root, uid)
+        except ValueError as exc:
+            return RedirectResponse(f"/billing?error={quote(str(exc))}", status_code=303)
         msg = result.get("message") or "Downgrade scheduled for the end of this period."
+        return RedirectResponse(f"/billing?message={quote(msg)}", status_code=303)
+
+    @app.post("/billing/resume")
+    def billing_resume_form(request: Request) -> RedirectResponse:
+        uid = _current_user_id(request)
+        try:
+            result = billing.resume_subscription(app.state.root, uid)
+        except ValueError as exc:
+            return RedirectResponse(f"/billing?error={quote(str(exc))}", status_code=303)
+        msg = result.get("message") or "Your Pro subscription stays active."
         return RedirectResponse(f"/billing?message={quote(msg)}", status_code=303)
 
     @app.post("/billing/cancel")
     def billing_cancel_form(request: Request) -> RedirectResponse:
         uid = _current_user_id(request)
-        result = billing.cancel_subscription(app.state.root, uid)
-        msg = result.get("message") or "Langganan dijadwalkan berhenti pada akhir periode."
+        try:
+            result = billing.cancel_subscription(app.state.root, uid)
+        except ValueError as exc:
+            return RedirectResponse(f"/billing?error={quote(str(exc))}", status_code=303)
+        msg = result.get("message") or "Subscription scheduled to cancel at the end of this period."
         return RedirectResponse(f"/billing?message={quote(msg)}", status_code=303)
 
     @app.get("/api/billing")
@@ -1117,19 +1156,36 @@ def create_app(
         return billing.get_billing_summary(app.state.root, uid)
 
     @app.post("/api/billing/upgrade")
-    def api_billing_upgrade(request: Request) -> dict:
+    def api_billing_upgrade(request: Request):
         uid = _current_user_id(request)
-        return billing.upgrade_to_pro(app.state.root, uid)
+        try:
+            return billing.upgrade_to_pro(app.state.root, uid)
+        except ValueError as exc:
+            return JSONResponse({"detail": str(exc)}, status_code=409)
 
     @app.post("/api/billing/downgrade")
-    def api_billing_downgrade(request: Request) -> dict:
+    def api_billing_downgrade(request: Request):
         uid = _current_user_id(request)
-        return billing.schedule_downgrade_to_free(app.state.root, uid)
+        try:
+            return billing.schedule_downgrade_to_free(app.state.root, uid)
+        except ValueError as exc:
+            return JSONResponse({"detail": str(exc)}, status_code=409)
+
+    @app.post("/api/billing/resume")
+    def api_billing_resume(request: Request):
+        uid = _current_user_id(request)
+        try:
+            return billing.resume_subscription(app.state.root, uid)
+        except ValueError as exc:
+            return JSONResponse({"detail": str(exc)}, status_code=409)
 
     @app.post("/api/billing/cancel")
-    def api_billing_cancel(request: Request) -> dict:
+    def api_billing_cancel(request: Request):
         uid = _current_user_id(request)
-        return billing.cancel_subscription(app.state.root, uid)
+        try:
+            return billing.cancel_subscription(app.state.root, uid)
+        except ValueError as exc:
+            return JSONResponse({"detail": str(exc)}, status_code=409)
 
     def _render_profile_page(
         request: Request,
@@ -1193,6 +1249,14 @@ def create_app(
     @app.post("/profile/from-cv", response_class=HTMLResponse)
     async def profile_from_cv_form(request: Request) -> HTMLResponse:
         uid = _current_user_id(request)
+        upload_limiter = app.state.upload_limiter
+        if upload_limiter.is_blocked(uid):
+            return PlainTextResponse(
+                "Too many file upload attempts. Please try again later.",
+                status_code=429,
+                headers={"Retry-After": str(upload_limiter.retry_after(uid))},
+            )
+        upload_limiter.record_failure(uid)
         form = await _cached_form(request)
         cv_file = form.get("cv_file")
         started_mono = time.monotonic()
@@ -2346,8 +2410,8 @@ def create_app(
             database_id=database_id.strip() or adapters.DUMMY_NOTION_DATABASE_ID,
         )
         msg = (
-            f"Notion connected in dummy mode ({conn.get('databases_count', 0)} "
-            "sample database(s); no network call)."
+            f"Notion connected. Live integration is not configured yet "
+            f"({conn.get('databases_count', 0)} sample database(s))."
         )
         return RedirectResponse(
             f"/settings?message={quote(msg)}#notion-connection",
@@ -3437,6 +3501,14 @@ def create_app(
 
     @app.post("/verify", response_class=HTMLResponse)
     async def verify_start(request: Request) -> HTMLResponse:
+        uid = _current_user_id(request)
+        upload_limiter = app.state.upload_limiter
+        if upload_limiter.is_blocked(uid):
+            return PlainTextResponse(
+                "Too many file upload attempts. Please try again later.",
+                status_code=429,
+                headers={"Retry-After": str(upload_limiter.retry_after(uid))},
+            )
         form = await _cached_form(request)
         existing = str(form.get("existing") or "")
         upload = form.get("upload")
@@ -3446,6 +3518,7 @@ def create_app(
         selected: dict[str, Any] | None = None
         try:
             if upload is not None and upload.filename:
+                upload_limiter.record_failure(uid)
                 if not upload.filename.lower().endswith(".pdf"):
                     raise HTTPException(
                         status_code=400, detail="Only .pdf files are allowed."
@@ -3453,11 +3526,19 @@ def create_app(
                 temp_dir = tempfile.mkdtemp(prefix="portal-verify-")
                 target = Path(temp_dir) / "candidate.pdf"
                 total = 0
+                first_chunk = True
                 with target.open("wb") as handle:
                     while True:
                         chunk = await upload.read(1024 * 1024)
                         if not chunk:
                             break
+                        if first_chunk:
+                            first_chunk = False
+                            if chunk.lstrip()[:5] != b"%PDF-":
+                                raise HTTPException(
+                                    status_code=400,
+                                    detail="Uploaded file is not a valid PDF.",
+                                )
                         total += len(chunk)
                         if total > 10 * 1024 * 1024:
                             raise HTTPException(

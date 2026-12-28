@@ -38,14 +38,14 @@ DUMMY_NOTION_CONFIG: dict[str, Any] = {
 DUMMY_DATABASES: tuple[dict[str, Any], ...] = (
     {
         "id": "DUMMY-db-applications",
-        "title": "Job Application Tracker (DUMMY)",
+        "title": "Job Application Tracker",
         "kind": "applications",
         "is_dummy": True,
         "sample_rows": 3,
     },
     {
         "id": "DUMMY-db-interview",
-        "title": "Interview & Skill Notes (DUMMY)",
+        "title": "Interview & Skill Notes",
         "kind": "notes",
         "is_dummy": True,
         "sample_rows": 2,
@@ -105,7 +105,7 @@ def _format_status(record: dict[str, Any]) -> dict[str, Any]:
     connected = bool(record.get("connected"))
     is_dummy = bool(record.get("is_dummy", True))
     if connected:
-        label = "terhubung (dummy)" if is_dummy else "terhubung"
+        label = "Connected (not configured)" if is_dummy else "Connected"
     else:
         label = "belum terhubung"
     databases = list(record.get("databases") or []) if connected else []
@@ -158,7 +158,7 @@ class DummyNotionProvider(NotionProvider):
             is_dummy=True,
             token_placeholder=DUMMY_NOTION_TOKEN,
             database_id=selected_db,
-            workspace_name="Workspace Contoh (DUMMY)",
+            workspace_name="Sample Workspace",
             databases=canned_dbs,
         )
         return _format_status(row)
@@ -231,12 +231,11 @@ class NotionAdapter(SyncAdapter):
     """Notion integration adapter built on top of `portal/adapters/base.py`."""
 
     name = "notion"
-    display_name = "Notion (Dummy)"
+    display_name = "Notion"
     adapter_tier = 2
     source_type = "notion_dummy"
     tos_notice = (
-        "Notion dummy adapter is active — no network calls are made and "
-        "credentials use a DUMMY placeholder."
+        "Notion integration is not configured yet. No network calls are made."
     )
 
     def __init__(
@@ -409,13 +408,13 @@ class NotionAdapter(SyncAdapter):
             url=f"dummy://notion/{match['id']}",
             canonical_url=f"dummy://notion/{match['id']}",
             title=str(match["title"]),
-            company="Workspace Contoh (DUMMY)",
-            location="Notion (DUMMY)",
+            company="Sample Workspace",
+            location="Notion",
             date=None,
             portal=self.name,
             source=self.source_type,
             query=query,
-            description_text=f"Canned dummy database ({match['kind']})",
+            description_text=f"Sample database ({match['kind']}) — Notion is not configured.",
             status=STATUS_OK,
             is_active=True,
             tos_notice=self.tos_notice,

@@ -99,7 +99,7 @@ class PortalNotionAdapterTest(unittest.TestCase):
             connected = adapter.connect(owner_root=self.root, user_id=saas_db.OWNER_USER_ID)
             self.assertTrue(connected["connected"])
             self.assertEqual(connected["status"], "connected")
-            self.assertEqual(connected["status_label"], "terhubung (dummy)")
+            self.assertEqual(connected["status_label"], "Connected (not configured)")
             self.assertTrue(connected["is_dummy"])
             self.assertEqual(connected["token_placeholder"], "DUMMY")
 

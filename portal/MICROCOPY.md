@@ -44,7 +44,7 @@ This document defines the canonical **English** microcopy standard, glossary, ty
 | Job posting URL | `Job URL` | Posting link, Job address |
 | Job portal URL | `Portal URL` | Portal address |
 | Background job panel | `Job status` | Process status |
-| Simulation mode | `Dummy` (`(Dummy)`) | Fake, Mock gateway |
+| Unconfigured integration / gateway | `Not configured` | Dummy, `(Dummy)`, Fake, Mock gateway |
 | Approval mode | `Approve-first` | Auto-apply |
 | Ranked favorites | `Shortlist` | Shortlisted, Saved |
 | Boolean table values | `Yes` / `No` | True / False |

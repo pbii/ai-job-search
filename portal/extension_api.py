@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import threading
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,18 @@ from . import approvals, billing, saas_db, state_views
 
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _MAX_SUMMARY_CHARS = 300
+_SUBMISSION_LOCKS_GUARD = threading.Lock()
+_SUBMISSION_LOCKS: dict[str, threading.Lock] = {}
+
+
+def _user_submission_lock(user_id: str) -> threading.Lock:
+    key = str(user_id or saas_db.OWNER_USER_ID)
+    with _SUBMISSION_LOCKS_GUARD:
+        lock = _SUBMISSION_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _SUBMISSION_LOCKS[key] = lock
+        return lock
 
 
 def _valid_http_url(raw: object) -> str:
@@ -130,38 +143,39 @@ def record_submission(
         )
 
     store_root = Path(db_root or root)
-    if saas_db.db_path(store_root).is_file() and saas_db.get_user(store_root, user_id) is not None:
-        allowed, _ = billing.can_send_application(store_root, user_id)
-        if not allowed:
-            queued_draft = approvals.record_draft(
-                root,
-                company=company,
-                role=role,
-                url=url,
-                user_id=user_id,
-                db_root=store_root,
-            )
-            reason = billing.queue_application_for_quota(
-                store_root, user_id, queued_draft["id"]
-            )
-            raise approvals.QuotaExceededError(reason)
-
     notes = _normalize_summary(payload)
-    result = tracker.upsert_outcome(
-        root,
-        {
-            "company": company,
-            "role": role,
-            "status": "applied",
-            "date": submitted_date,
-            "channel": "extension",
-            "source": url,
-            "notes": notes,
-        },
-        today=submitted_date,
-    )
-    if saas_db.db_path(store_root).is_file() and saas_db.get_user(store_root, user_id) is not None:
-        billing.record_usage(store_root, user_id, applications_sent=1)
+    with _user_submission_lock(user_id):
+        if saas_db.db_path(store_root).is_file() and saas_db.get_user(store_root, user_id) is not None:
+            allowed, _ = billing.can_send_application(store_root, user_id)
+            if not allowed:
+                queued_draft = approvals.record_draft(
+                    root,
+                    company=company,
+                    role=role,
+                    url=url,
+                    user_id=user_id,
+                    db_root=store_root,
+                )
+                reason = billing.queue_application_for_quota(
+                    store_root, user_id, queued_draft["id"]
+                )
+                raise approvals.QuotaExceededError(reason)
+
+        result = tracker.upsert_outcome(
+            root,
+            {
+                "company": company,
+                "role": role,
+                "status": "applied",
+                "date": submitted_date,
+                "channel": "extension",
+                "source": url,
+                "notes": notes,
+            },
+            today=submitted_date,
+        )
+        if saas_db.db_path(store_root).is_file() and saas_db.get_user(store_root, user_id) is not None:
+            billing.record_usage(store_root, user_id, applications_sent=1)
 
     header, rows = tracker.load_tracker(root)
     matches = tracker._matches(rows, company, role)

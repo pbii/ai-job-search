@@ -37,6 +37,10 @@ REPORT_CONTENT_SECURITY_POLICY = (
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    def __init__(self, app, *, enable_hsts: bool = False) -> None:
+        super().__init__(app)
+        self.enable_hsts = bool(enable_hsts)
+
     async def dispatch(self, request, call_next):
         try:
             response = await call_next(request)
@@ -47,4 +51,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+        if self.enable_hsts:
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+            )
         return response

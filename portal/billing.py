@@ -448,6 +448,51 @@ def resolve_subscription(
                 ).fetchone()
                 sub = _row_to_subscription(row)
 
+        # 3. Auto-downgrade expired active/past_due Pro period without renewal
+        if (
+            sub["plan_id"] != "free"
+            and sub["status"] in {"active", "past_due"}
+            and not sub.get("pending_plan_id")
+        ):
+            period_end = _parse_iso(sub.get("current_period_end"))
+            if period_end is not None and current_dt >= period_end:
+                free_plan = plans["free"]
+                next_end = _iso(current_dt + timedelta(days=30))
+                conn.execute(
+                    """
+                    UPDATE subscriptions
+                    SET plan_id = 'free',
+                        status = 'active',
+                        pending_plan_id = NULL,
+                        cancel_at_period_end = 0,
+                        current_period_start = ?,
+                        current_period_end = ?,
+                        updated_at = ?
+                    WHERE user_id = ?
+                    """,
+                    (now_iso, next_end, now_iso, uid),
+                )
+                _enforce_user_scrape_floor(
+                    conn, uid, int(free_plan["scrape_interval_hours"]), now_iso
+                )
+                _record_invoice(
+                    conn,
+                    user_id=uid,
+                    plan=free_plan,
+                    amount_idr=0,
+                    status="paid",
+                    action="period_expired",
+                    gateway_provider=sub["gateway_provider"],
+                    gateway_reference="period_expired_auto_free",
+                    period_start=now_iso,
+                    period_end=next_end,
+                    now_iso=now_iso,
+                )
+                row = conn.execute(
+                    "SELECT * FROM subscriptions WHERE user_id = ?", (uid,)
+                ).fetchone()
+                sub = _row_to_subscription(row)
+
     return sub
 
 
@@ -839,6 +884,42 @@ def enforce_llm_quota(root: Path, user_id: str, *, now: datetime | None = None) 
         raise UsageLimitError(message or "Monthly LLM token quota reached.", status_code=402)
 
 
+def resume_subscription(
+    root: Path,
+    user_id: str,
+    *,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Cancel a scheduled downgrade/cancellation and keep the current Pro period."""
+    uid = saas_db.validate_user_id(user_id)
+    current_dt = _now_dt(now)
+    now_iso = _iso(current_dt)
+    sub = resolve_subscription(root, uid, now=current_dt)
+
+    if sub["plan_id"] != "pro":
+        raise ValueError("Only an active Pro subscription can be resumed.")
+    if not sub.get("pending_plan_id") and not sub.get("cancel_at_period_end"):
+        raise ValueError("Your Pro subscription is already active with no pending downgrade.")
+
+    with saas_db._connect(root) as conn:
+        conn.execute(
+            """
+            UPDATE subscriptions
+            SET status = 'active',
+                pending_plan_id = NULL,
+                cancel_at_period_end = 0,
+                updated_at = ?
+            WHERE user_id = ?
+            """,
+            (now_iso, uid),
+        )
+    summary = get_billing_summary(root, uid, now=current_dt)
+    summary["message"] = (
+        f"Scheduled downgrade canceled. Your Pro plan stays active until {sub['current_period_end'][:10]}."
+    )
+    return summary
+
+
 def upgrade_to_pro(
     root: Path,
     user_id: str,
@@ -846,11 +927,20 @@ def upgrade_to_pro(
     gateway_provider: str = "dummy",
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Upgrade Gratis/Trial -> Pro immediately and issue a paid invoice."""
+    """Upgrade Gratis/Trial -> Pro after gateway checkout succeeds."""
     uid = saas_db.validate_user_id(user_id)
     current_dt = _now_dt(now)
     now_iso = _iso(current_dt)
     end_iso = _iso(current_dt + timedelta(days=30))
+    sub = resolve_subscription(root, uid, now=current_dt)
+
+    if sub["plan_id"] == "pro" and sub["status"] == "active" and not sub.get("pending_plan_id"):
+        raise ValueError(
+            f"Your Pro subscription is already active until {sub['current_period_end'][:10]}."
+        )
+    if sub["plan_id"] == "pro" and sub.get("pending_plan_id") == "free":
+        return resume_subscription(root, uid, now=current_dt)
+
     plans = load_plans()
     pro_plan = plans["pro"]
 
@@ -865,6 +955,29 @@ def upgrade_to_pro(
         period_start=now_iso,
         period_end=end_iso,
     )
+
+    if str(checkout.status).lower() != "paid":
+        with saas_db._connect(root) as conn:
+            invoice = _record_invoice(
+                conn,
+                user_id=uid,
+                plan=pro_plan,
+                amount_idr=checkout.amount_idr,
+                status=checkout.status,
+                action="upgrade_pending" if str(checkout.status).lower() == "pending" else "upgrade_failed",
+                gateway_provider=checkout.provider,
+                gateway_reference=checkout.reference_id,
+                period_start=now_iso,
+                period_end=end_iso,
+                now_iso=now_iso,
+            )
+        summary = get_billing_summary(root, uid, now=current_dt)
+        summary["last_invoice"] = invoice
+        summary["released_queued_count"] = 0
+        summary["message"] = checkout.message or (
+            f"Payment status is '{checkout.status}'. Your plan has not been changed."
+        )
+        return summary
 
     with saas_db._connect(root) as conn:
         conn.execute(
@@ -935,6 +1048,12 @@ def schedule_downgrade_to_free(
     current_dt = _now_dt(now)
     now_iso = _iso(current_dt)
     sub = resolve_subscription(root, uid, now=current_dt)
+    if sub["plan_id"] != "pro":
+        raise ValueError("You are already on the Free plan.")
+    if sub.get("pending_plan_id") == "free":
+        raise ValueError(
+            f"Downgrade to Free is already scheduled for {sub['current_period_end'][:10]}."
+        )
     plans = load_plans()
     free_plan = plans["free"]
 
@@ -981,6 +1100,12 @@ def cancel_subscription(
     current_dt = _now_dt(now)
     now_iso = _iso(current_dt)
     sub = resolve_subscription(root, uid, now=current_dt)
+    if sub["plan_id"] != "pro":
+        raise ValueError("Only an active Pro subscription can be canceled.")
+    if sub["status"] == "canceled" and sub.get("pending_plan_id") == "free":
+        raise ValueError(
+            f"Subscription is already scheduled to end on {sub['current_period_end'][:10]}."
+        )
     plans = load_plans()
     current_plan = plans.get(sub["plan_id"], plans["free"])
     gateway = payment_gateway.resolve_gateway(sub.get("gateway_provider"))

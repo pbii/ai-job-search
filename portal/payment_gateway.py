@@ -80,8 +80,7 @@ class DummyPaymentGateway(PaymentGatewayAdapter):
     provider_name = "dummy"
     is_dummy = True
     mode_notice = (
-        "Active gateway: Dummy (local no-op). Payments are simulated without "
-        "live Midtrans, Xendit, or Stripe."
+        "Payment gateway is not configured yet. No live charges will be made."
     )
 
     def create_checkout(
@@ -105,8 +104,8 @@ class DummyPaymentGateway(PaymentGatewayAdapter):
             amount_idr=max(0, int(amount_idr)),
             currency="IDR",
             message=(
-                f"Dummy checkout succeeded for {plan.get('name', plan.get('id', 'pro'))} plan "
-                f"(no live charge)."
+                f"Checkout recorded for {plan.get('name', plan.get('id', 'pro'))} plan. "
+                f"Payment gateway is not configured, so no charge was made."
             ),
         )
 
@@ -125,7 +124,7 @@ class DummyPaymentGateway(PaymentGatewayAdapter):
             is_dummy=True,
             external_subscription_id=str(external_subscription_id or ""),
             canceled=True,
-            message="Subscription scheduled to cancel at the end of this period (dummy gateway).",
+            message="Subscription scheduled to cancel at the end of this period.",
         )
 
 
@@ -135,5 +134,5 @@ def resolve_gateway(provider: str | None = None) -> PaymentGatewayAdapter:
     if selected in {"", "dummy", "noop"}:
         return DummyPaymentGateway()
     raise ValueError(
-        f"Payment gateway provider '{selected}' is not integrated yet; only 'dummy' is available."
+        f"Payment gateway provider '{selected}' is not configured yet."
     )

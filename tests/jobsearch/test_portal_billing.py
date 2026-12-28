@@ -409,6 +409,69 @@ class PortalBillingQuotaTest(unittest.TestCase):
         self.assertIn("error=", res.headers["location"])
         self.assertIn("1%20job%20source", res.headers["location"])
 
+    def test_subscription_guards_and_lifecycle_transitions(self):
+        client, uid, csrf = self._register_dummy_user("guards.user@example.test", "Guards User")
+
+        # Billing page no longer uses 1-click auto-submit plan cards or redundant Schedule downgrade button.
+        html = client.get("/billing").text
+        self.assertNotIn("data-card-submit", html)
+        self.assertNotIn("Schedule downgrade", html)
+
+        # Free user (after trial expires) cannot schedule downgrade.
+        after_trial = datetime.now(timezone.utc) + timedelta(days=8)
+        billing.resolve_subscription(self.root, uid, now=after_trial)
+        res_down_free = client.post("/api/billing/downgrade", headers={"X-CSRF-Token": csrf})
+        self.assertEqual(res_down_free.status_code, 409)
+
+        # Pending/failed payment does not activate Pro.
+        class _PendingGateway:
+            provider_name = "dummy"
+            is_dummy = True
+            mode_notice = "Dummy pending test gateway"
+
+            def create_checkout(self, **kwargs):
+                return billing.payment_gateway.CheckoutResult(
+                    provider="dummy",
+                    is_dummy=True,
+                    reference_id="pay_pending_test",
+                    external_subscription_id="sub_pending_test",
+                    status="pending",
+                    amount_idr=99000,
+                    currency="IDR",
+                    message="Payment pending verification.",
+                )
+
+        with mock.patch.object(billing.payment_gateway, "resolve_gateway", return_value=_PendingGateway()):
+            pending_res = billing.upgrade_to_pro(self.root, uid, now=after_trial)
+        self.assertEqual(pending_res["plan"]["id"], "free")
+        self.assertEqual(pending_res["last_invoice"]["action"], "upgrade_pending")
+
+        # Successful upgrade activates Pro; calling upgrade again is rejected (409).
+        up = billing.upgrade_to_pro(self.root, uid, now=after_trial)
+        self.assertEqual(up["plan"]["id"], "pro")
+        period_end = up["subscription"]["current_period_end"]
+        invoice_count = len(up["invoices"])
+        res_dup = client.post("/api/billing/upgrade", headers={"X-CSRF-Token": csrf})
+        self.assertEqual(res_dup.status_code, 409)
+
+        # Scheduling downgrade then resuming ("Keep Pro") preserves period_end with no new invoice.
+        down = billing.schedule_downgrade_to_free(self.root, uid, now=after_trial)
+        self.assertEqual(down["subscription"]["pending_plan_id"], "free")
+        down_invoice_count = len(down["invoices"])
+        resumed = client.post("/api/billing/resume", headers={"X-CSRF-Token": csrf})
+        self.assertEqual(resumed.status_code, 200)
+        resumed_json = resumed.json()
+        self.assertIsNone(resumed_json["subscription"]["pending_plan_id"])
+        self.assertEqual(resumed_json["subscription"]["current_period_end"], period_end)
+        self.assertEqual(len(resumed_json["invoices"]), down_invoice_count)
+        self.assertGreater(down_invoice_count, invoice_count)
+
+        # Expired active Pro period without renewal auto-falls back to Free with period_expired invoice.
+        after_pro_period = after_trial + timedelta(days=31)
+        expired = billing.get_billing_summary(self.root, uid, now=after_pro_period)
+        self.assertEqual(expired["plan"]["id"], "free")
+        self.assertEqual(expired["invoices"][0]["action"], "period_expired")
+
 
 if __name__ == "__main__":
     unittest.main()

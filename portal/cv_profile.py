@@ -124,9 +124,14 @@ def _extract_docx_text(raw_bytes: bytes) -> str:
                 "Isi XML di dalam file .docx terlalu besar untuk diproses. "
                 "Kurangi ukuran dokumen lalu unggah ulang."
             )
+        if info.compress_size > 0 and (info.file_size / info.compress_size) > 100:
+            raise CvProfileError(
+                "Rasio kompresi file .docx tidak normal dan ditolak demi keamanan."
+            )
         xml_bytes = zf.read(info)
 
-    if b"<!DOCTYPE" in xml_bytes[:4096].upper() or b"<!ENTITY" in xml_bytes[:4096].upper():
+    xml_upper = xml_bytes.upper()
+    if b"<!DOCTYPE" in xml_upper or b"<!ENTITY" in xml_upper:
         raise CvProfileError(
             "File .docx memuat deklarasi XML yang tidak diizinkan. Unggah ulang dokumen CV standar."
         )
@@ -171,6 +176,14 @@ def extract_cv_text(raw_bytes: bytes, filename: str) -> str:
     if ext not in ALLOWED_EXTENSIONS:
         raise CvProfileError(
             "Format file tidak didukung. Unggah file CV berformat .pdf atau .docx."
+        )
+    if ext == ".pdf" and not raw_bytes.lstrip()[:5] == b"%PDF-":
+        raise CvProfileError(
+            "Isi file tidak sesuai format PDF yang valid. Unggah ulang file .pdf asli."
+        )
+    if ext == ".docx" and raw_bytes[:4] not in {b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08"}:
+        raise CvProfileError(
+            "Isi file tidak sesuai format DOCX yang valid. Unggah ulang file .docx asli."
         )
 
     raw_text = _extract_pdf_text(raw_bytes) if ext == ".pdf" else _extract_docx_text(raw_bytes)

@@ -334,8 +334,12 @@
     <span class="card-meta">{{ notion_connection.status_label }}</span>
   </div>
   <p class="source-note">
+    {% if notion_connection.token_placeholder == 'DUMMY' or notion_connection.database_id == 'DUMMY' %}
+    Notion integration is not configured yet.
+    {% else %}
     Token = <code>{{ notion_connection.token_placeholder }}</code> · Database ID =
     <code>{{ notion_connection.database_id }}</code>
+    {% endif %}
     {% if notion_connection.connected and notion_connection.workspace_name %} · Workspace: <strong>{{
       notion_connection.workspace_name }}</strong>{% endif %}
   </p>
@@ -347,9 +351,9 @@
       <thead>
         <tr>
           <th class="col-meta">Database ID</th>
-          <th class="col-prose">Database name (Dummy)</th>
+          <th class="col-prose">Database name</th>
           <th class="col-fit">Type</th>
-          <th class="col-fit">Mode</th>
+          <th class="col-fit">Status</th>
         </tr>
       </thead>
       <tbody>
@@ -358,7 +362,7 @@
           <td class="col-meta"><code>{{ db.id }}</code></td>
           <td class="col-prose">{{ db.title }}</td>
           <td class="col-fit">{{ db.kind }}</td>
-          <td class="col-fit">DUMMY</td>
+          <td class="col-fit">Not configured</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -384,7 +388,7 @@
     {% include "_csrf.html" %}
     <input type="hidden" name="database_id" value="{{ notion_connection.database_id }}">
     <div class="form-actions">
-      <button class="button" type="submit" data-busy-label="Syncing…">Sync Notion (Dummy)</button>
+      <button class="button" type="submit" data-busy-label="Syncing…">Sync Notion</button>
     </div>
   </form>
   {% else %}
@@ -392,8 +396,8 @@
     {% include "_csrf.html" %}
     <div class="form-row--inline">
       <div class="field">
-        <label for="notion-dummy-db-id">Database ID (dummy)</label>
-        <input id="notion-dummy-db-id" name="database_id" value="{{ notion_connection.database_id }}" readonly>
+        <label for="notion-db-id">Database ID</label>
+        <input id="notion-db-id" name="database_id" value="{{ '' if notion_connection.database_id == 'DUMMY' else notion_connection.database_id }}" placeholder="Not configured yet" readonly>
       </div>
       <div class="form-actions">
         <button class="button" type="submit" data-busy-label="Connecting…">Connect</button>

@@ -250,6 +250,7 @@ def verify_token(
     candidate = str(raw_token or "").strip()
     if not candidate or not candidate.startswith(TOKEN_PREFIX):
         return None
+    candidate_prefix = candidate[:12]
     store_root = Path(db_root or root)
     now = _utc_now()
     with _LOCK:
@@ -259,8 +260,9 @@ def verify_token(
                     """
                     SELECT id, user_id, label, prefix, salt, hash, last_used_at
                     FROM extension_tokens
-                    WHERE revoked_at IS NULL
-                    """
+                    WHERE revoked_at IS NULL AND prefix = ?
+                    """,
+                    (candidate_prefix,),
                 ).fetchall()
                 for row in rows:
                     salt_hex = str(row["salt"] or "")
@@ -297,6 +299,8 @@ def verify_token(
         matched: dict[str, Any] | None = None
         for item in items:
             if item.get("revoked_at"):
+                continue
+            if str(item.get("prefix") or "") != candidate_prefix:
                 continue
             salt_hex = str(item.get("salt") or "")
             expected_hex = str(item.get("hash") or "")
