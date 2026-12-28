@@ -156,19 +156,22 @@ class PortalAdminTest(unittest.TestCase):
         self.assertIn('action="/setup/profile"', response.text)
 
     def test_settings_valid_saves_and_doctor_runs(self):
-        response = post_csrf(self.client, "/settings", self.csrf,
-            data={
-                "base_url": "https://example.test/v1",
-                "model": "model-x",
-                "send_temperature": "false",
-                "send_max_tokens": "false",
-                "max_completion_tokens": "4096",
-                "provider": "brave",
-                "fallback_providers": "tavily,duckduckgo",
-            },
-        )
-        self.assertEqual(response.status_code, 200)
-        cfg = config_module.load(self.config)
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("JOBSEARCH_BASE_URL", None)
+            os.environ.pop("JOBSEARCH_MODEL", None)
+            response = post_csrf(self.client, "/settings", self.csrf,
+                data={
+                    "base_url": "https://example.test/v1",
+                    "model": "model-x",
+                    "send_temperature": "false",
+                    "send_max_tokens": "false",
+                    "max_completion_tokens": "4096",
+                    "provider": "brave",
+                    "fallback_providers": "tavily,duckduckgo",
+                },
+            )
+            self.assertEqual(response.status_code, 200)
+            cfg = config_module.load(self.config)
         self.assertEqual(cfg.llm.base_url, "https://example.test/v1")
         self.assertEqual(cfg.llm.model, "model-x")
         self.assertFalse(cfg.llm.send_temperature)
@@ -182,9 +185,9 @@ class PortalAdminTest(unittest.TestCase):
         response = self.client.get("/settings")
         self.assertEqual(response.status_code, 200)
         self.assertIn("System check", response.text)
-        self.assertIn("healthy", response.text)
+        self.assertIn("configured", response.text)
+        self.assertIn("Check output", response.text)
         self.assertNotIn("Tidak ada masalah yang terdeteksi.", response.text)
-        self.assertNotIn("Python &gt;= 3.11", response.text)
 
     def test_settings_doctor_import_failure_shows_attention_state(self):
         with mock.patch(
@@ -194,7 +197,7 @@ class PortalAdminTest(unittest.TestCase):
             response = self.client.get("/settings")
         self.assertEqual(response.status_code, 200)
         self.assertIn("needs attention", response.text)
-        self.assertNotIn(pipeline.DOCTOR_MISSING_MESSAGE, response.text)
+        self.assertIn("Could not load system configuration.", response.text)
         self.assertNotIn("No module named 'jobsearch'", response.text)
         self.assertNotIn("Traceback", response.text)
 

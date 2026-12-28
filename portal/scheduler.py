@@ -17,6 +17,11 @@ try:
 except ImportError:  # pragma: no cover - Windows fallback
     fcntl = None  # type: ignore[assignment]
 
+try:
+    import msvcrt
+except ImportError:  # pragma: no cover - POSIX fallback
+    msvcrt = None  # type: ignore[assignment]
+
 from jobsearch import workflow_state
 from jobsearch.config import (
     DEFAULT_SCRAPE_INTERVAL_HOURS,
@@ -334,6 +339,14 @@ class ScrapeScheduler:
                 fh.close()
                 self._run_lock.release()
                 return False
+        elif msvcrt is not None:
+            try:
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError:
+                fh.close()
+                self._run_lock.release()
+                return False
         self._lock_fh = fh
         return True
 
@@ -346,6 +359,9 @@ class ScrapeScheduler:
                 try:
                     if fcntl is not None:
                         fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+                    elif msvcrt is not None:
+                        fh.seek(0)
+                        msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
                 except OSError:
                     pass
                 try:

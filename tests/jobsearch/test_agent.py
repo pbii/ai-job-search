@@ -161,7 +161,7 @@ class AgentTest(unittest.TestCase):
                         "role": "assistant",
                         "content": "",
                         "tool_calls": [
-                            tool_call("call-1", "Bash", {"command": "printf hi"})
+                            tool_call("call-1", "Bash", {"command": "echo hi"})
                         ],
                     },
                     {"role": "assistant", "content": "ok"},

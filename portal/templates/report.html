@@ -15,8 +15,7 @@
           <span class="fab-label" aria-hidden="true">View report</span>
           <span class="fab-icon" aria-hidden="true">{{ kpi_icon('visibility') }}</span>
         </a>
-        <button class="button button--ghost button--sm fab-action" type="submit" data-busy-label="Regenerating report…"
-          aria-label="Regenerate report" tabindex="-1">
+        <button class="button button--ghost button--sm fab-action" type="submit" data-busy-label="Regenerating report…" aria-label="Regenerate report" tabindex="-1">
           <span class="fab-label" aria-hidden="true">Regenerate report</span>
           <span class="fab-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
@@ -57,8 +56,7 @@
     </div>
   </div>
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
-  <pre id="report-md-source"
-    hidden># Pipeline Summary — lamarin.ai
+  <pre id="report-md-source" hidden># Pipeline Summary — lamarin.ai
 
 ## Pipeline
 - {{ counts.new }} new. {{ counts.ranked }} ranked. {{ counts.shortlisted }} shortlisted.

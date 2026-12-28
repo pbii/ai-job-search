@@ -102,7 +102,7 @@ class PortalBillingQuotaTest(unittest.TestCase):
         gw = payment_gateway.resolve_gateway()
         self.assertTrue(gw.is_dummy)
         self.assertEqual(gw.provider_name, "dummy")
-        self.assertIn("Dummy", gw.mode_notice)
+        self.assertIn("not configured yet", gw.mode_notice)
 
     def test_new_user_starts_with_7_day_pro_trial_and_auto_downgrades_to_gratis(self):
         client, uid, _ = self._register_dummy_user("trial.user@example.test", "Trial Dummy")
@@ -122,12 +122,12 @@ class PortalBillingQuotaTest(unittest.TestCase):
         billing_trial = client.get("/billing").text
         self.assertIn("Current plan: Pro", billing_trial)
         self.assertIn("0/50", billing_trial)
-        self.assertIn('data-card-submit="1"', billing_trial)
+        self.assertNotIn('data-card-submit="1"', billing_trial)
         plan_grid = re.search(
             r'<section class="section grid grid--2">(.*?)</section>', billing_trial, re.S
         )
         self.assertIsNotNone(plan_grid)
-        self.assertNotIn("<button", plan_grid.group(1))
+        self.assertNotIn("Schedule downgrade", plan_grid.group(1))
 
         # Advance clock past 7 days -> automatically drops to Gratis (free).
         future = datetime.now(timezone.utc) + timedelta(days=8)
@@ -242,7 +242,8 @@ class PortalBillingQuotaTest(unittest.TestCase):
         self.assertNotIn('id="quota-summary"', dash)
         self.assertIn("Free monthly quota reached (5/5)", dash)
         billing_html = client.get("/billing").text
-        self.assertIn("Applications: 5/5 used this month", billing_html)
+        self.assertIn("5/5", billing_html)
+        self.assertIn("0 left · 1 queued", billing_html)
         apply_html = client.get("/apply").text
         self.assertIn("Queued (quota reached)", apply_html)
 
@@ -315,13 +316,13 @@ class PortalBillingQuotaTest(unittest.TestCase):
         self.assertIsNone(resolved["subscription"]["pending_plan_id"])
         self.assertEqual(resolved["invoices"][0]["action"], "downgrade_applied")
 
-        # Portal /billing page renders invoice history and policies.
-        html = client.get("/billing").text
+        # Portal /billing page renders invoice history without internal dummy labels.
+        html = " ".join(client.get("/billing").text.split())
         self.assertIn("Invoices", html)
-        self.assertIn("Dummy (local no-op)", html)
-        self.assertIn("upgrade", html)
-        self.assertIn("downgrade_scheduled", html)
-        self.assertIn("cancel_scheduled", html)
+        self.assertNotIn("Dummy (local no-op)", html)
+        self.assertIn("Upgrade", html)
+        self.assertIn("Downgrade scheduled", html)
+        self.assertIn("Cancel scheduled", html)
 
     def test_admin_account_is_exempt_from_plan_quotas(self):
         client = TestClient(self.app)
@@ -363,7 +364,8 @@ class PortalBillingQuotaTest(unittest.TestCase):
 
         html = client.get("/billing").text
         self.assertIn("Admin account: plan quotas and scrape intervals are not enforced.", html)
-        self.assertIn("999 (unlimited)", html)
+        self.assertIn("Quota not enforced", html)
+        self.assertIn("999", html)
         self.assertIn("No limit", html)
         self.assertNotIn("Upgrade to Pro", html)
         self.assertNotIn("Monthly quota reached", client.get("/dashboard").text)

@@ -159,11 +159,12 @@ class PortalNotionAdapterTest(unittest.TestCase):
             self.assertEqual(client_a.post("/settings/notion/connect").status_code, 403)
             self.assertEqual(client_a.post("/api/notion/connect").status_code, 403)
 
-            # Both users initially see disconnected + DUMMY markers on /settings
+            # Both users initially see disconnected state without internal dummy labels on /settings
             settings_a0 = client_a.get("/settings").text
             self.assertIn("belum terhubung", settings_a0)
-            self.assertIn("Connect Notion (Dummy)", settings_a0)
-            self.assertIn("DUMMY", settings_a0)
+            self.assertIn("Notion integration is not configured yet.", settings_a0)
+            self.assertNotIn("Connect Notion (Dummy)", settings_a0)
+            self.assertIn('action="/settings/notion/connect"', settings_a0)
 
             # User A connects via /settings/notion/connect
             csrf_a = csrf_token(client_a, "/settings")
@@ -178,8 +179,8 @@ class PortalNotionAdapterTest(unittest.TestCase):
             self.assertIn("#notion-connection", conn_res.headers["location"])
 
             settings_a1 = client_a.get("/settings").text
-            self.assertIn("terhubung (dummy)", settings_a1)
-            self.assertIn("Disconnect Notion", settings_a1)
+            self.assertIn("Connected (not configured)", settings_a1)
+            self.assertIn('action="/settings/notion/disconnect"', settings_a1)
             self.assertIn("DUMMY-db-applications", settings_a1)
 
             # API status & database list for User A

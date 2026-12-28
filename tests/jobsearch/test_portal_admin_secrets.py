@@ -133,7 +133,8 @@ class PortalAdminSecretsTest(unittest.TestCase):
 
         path = self.app.state.admin_secrets_path
         self.assertTrue(path.is_file())
-        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        if os.name != "nt":
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         stored = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(stored["llm_api_key"], "sk-web-1234")
 

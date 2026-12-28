@@ -63,8 +63,7 @@
       href="/download?path={{ (job.result.cv_download_path or job.result.cv_file)|urlencode }}">Download CV</a>{% endif
     %}
     {% if job.result.cover_blocked %}
-    <button class="button button--secondary" type="button" disabled aria-disabled="true"
-      title="PDF not ready yet">Download cover letter</button>
+    <button class="button button--secondary" type="button" disabled aria-disabled="true" title="PDF not ready yet">Download cover letter</button>
     {% elif job.result.cover_letter_file %}<a class="button button--secondary"
       href="/download?path={{ (job.result.cover_download_path or job.result.cover_letter_file)|urlencode }}">Download
       cover letter</a>{% endif %}
@@ -118,8 +117,7 @@
     {% else %}
     {% set pill_tone = 'neutral' %}
     {% endif %}
-    <article class="apply-row" id="review-{{ item.id }}" data-app-id="{{ item.id }}"
-      data-app-status="{{ item.status }}">
+    <article class="apply-row" id="review-{{ item.id }}" data-app-id="{{ item.id }}" data-app-status="{{ item.status }}">
       <div class="apply-row-head">
         <div class="apply-row-left">
           <span class="avatar-initials" aria-hidden="true">{{ initials }}</span>
@@ -273,8 +271,7 @@
             </form>
             <form class="table-action-form" method="post" action="/apply/{{ item.id }}/mark-applied">
               {% include "_csrf.html" %}
-              <button class="button" type="submit" data-busy-label="Saving…">{{ kpi_icon('send') }}<span>Mark
-                  sent</span></button>
+              <button class="button" type="submit" data-busy-label="Saving…">{{ kpi_icon('send') }}<span>Mark sent</span></button>
             </form>
           </div>
         </div>

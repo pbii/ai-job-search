@@ -12,10 +12,11 @@
   <div class="card-head interview-cand-head">
     <div class="dash-card-title-row">
       <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('psychology') }}</span>
-      <h2>Interview prep</h2>
+      <h2>Interview</h2>
     </div>
     {% if total_apps > 0 or saved_preps %}
-    <span class="status-pill status-pill--neutral interview-count-pill">{{ total_apps if total_apps > 0 else saved_preps|length }} active</span>
+    <span class="status-pill status-pill--neutral interview-count-pill">{{ total_apps if total_apps > 0 else
+      saved_preps|length }} active</span>
     {% endif %}
   </div>
 
@@ -28,28 +29,32 @@
     {% set seen_ns.keys = seen_ns.keys + [row.prep_key] %}
     {% set saved_ns = namespace(item=none) %}
     {% for sp in saved_preps %}
-      {% if sp.prep_key == row.prep_key %}
-        {% set saved_ns.item = sp %}
-      {% endif %}
+    {% if sp.prep_key == row.prep_key %}
+    {% set saved_ns.item = sp %}
+    {% endif %}
     {% endfor %}
     {% set saved = saved_ns.item %}
     {% set is_active = active_prep and active_prep.prep_key == row.prep_key %}
     {% set raw_company = (row.company or '?')|string|trim %}
     {% set company_words = raw_company.split() %}
     {% if company_words|length >= 2 %}
-      {% set initials = (company_words[0][:1] ~ company_words[1][:1])|upper %}
+    {% set initials = (company_words[0][:1] ~ company_words[1][:1])|upper %}
     {% else %}
-      {% set initials = raw_company[:2]|upper %}
+    {% set initials = raw_company[:2]|upper %}
     {% endif %}
     <article class="interview-cand-card{% if is_active %} is-active{% endif %}">
       <div class="interview-cand-top">
         <div class="interview-cand-identity">
-          <span class="avatar-initials interview-cand-avatar{% if is_active %} is-active{% elif loop.index0 % 3 == 1 %} is-secondary{% elif loop.index0 % 3 == 2 %} is-tertiary{% endif %}" aria-hidden="true">{{ initials }}</span>
+          <span
+            class="avatar-initials interview-cand-avatar{% if is_active %} is-active{% elif loop.index0 % 3 == 1 %} is-secondary{% elif loop.index0 % 3 == 2 %} is-tertiary{% endif %}"
+            aria-hidden="true">{{ initials }}</span>
           <div class="interview-cand-copy">
             <h3 class="interview-cand-title">{{ row.company or '-' }} · {{ row.role or '-' }}</h3>
             <p class="interview-cand-sub">
-              {% if saved and saved.stage %}{{ saved.stage|replace('_', ' ')|title }}{% else %}{{ row.status or 'applied' }}{% endif %}
-              {% if saved and saved.interview_date %} · <span class="nowrap">{{ saved.interview_date }}</span>{% elif row.date %} · <span class="nowrap">{{ row.date }}</span>{% endif %}
+              {% if saved and saved.stage %}{{ saved.stage|replace('_', ' ')|title }}{% else %}{{ row.status or
+              'applied' }}{% endif %}
+              {% if saved and saved.interview_date %} · <span class="nowrap">{{ saved.interview_date }}</span>{% elif
+              row.date %} · <span class="nowrap">{{ row.date }}</span>{% endif %}
             </p>
           </div>
         </div>
@@ -64,63 +69,65 @@
       <div class="interview-cand-foot">
         <span class="interview-cand-meta">
           {% if saved %}
-            {% if saved.interview_format %}{{ saved.interview_format }}{% else %}Updated <span class="nowrap">{{ saved.updated_at[:10] }}</span>{% endif %}{% if saved.interviewers %} · {{ saved.interviewers }}{% endif %}
+          {% if saved.interview_format %}{{ saved.interview_format }}{% else %}Updated <span class="nowrap">{{
+            saved.updated_at[:10] }}</span>{% endif %}{% if saved.interviewers %} · {{ saved.interviewers }}{% endif %}
           {% else %}
-            Status: {{ row.status or 'applied' }}
+          Status: {{ row.status or 'applied' }}
           {% endif %}
         </span>
         {% if is_active %}
         <a class="button button--secondary button--sm is-active" href="#interview-prep-pack">Open guide</a>
         {% elif row.has_prep or saved %}
-        <a class="button button--secondary button--sm" href="/interview?prep={{ row.prep_key|urlencode }}">Open guide</a>
+        <a class="button button--secondary button--sm" href="/interview?prep={{ row.prep_key|urlencode }}">Open
+          guide</a>
         {% else %}
-        <button
-          class="button button--secondary button--sm"
-          type="button"
-          data-interview-fill
-          data-app-index="{{ loop.index0 }}"
-          data-stage=""
-          data-date=""
-          data-format=""
-          data-interviewers=""
-        >Create guide</button>
+        <button class="button button--secondary button--sm" type="button" data-interview-fill
+          data-app-index="{{ loop.index0 }}" data-stage="" data-date="" data-format="" data-interviewers="">Create
+          guide</button>
         {% endif %}
       </div>
     </article>
     {% endfor %}
 
     {% for sp in saved_preps %}
-      {% if sp.prep_key not in seen_ns.keys %}
-      {% set is_active = active_prep and active_prep.prep_key == sp.prep_key %}
-      {% set raw_company = (sp.company or '?')|string|trim %}
-      {% set company_words = raw_company.split() %}
-      {% if company_words|length >= 2 %}
-        {% set initials = (company_words[0][:1] ~ company_words[1][:1])|upper %}
-      {% else %}
-        {% set initials = raw_company[:2]|upper %}
-      {% endif %}
-      <article class="interview-cand-card{% if is_active %} is-active{% endif %}">
-        <div class="interview-cand-top">
-          <div class="interview-cand-identity">
-            <span class="avatar-initials interview-cand-avatar{% if is_active %} is-active{% else %} is-secondary{% endif %}" aria-hidden="true">{{ initials }}</span>
-            <div class="interview-cand-copy">
-              <h3 class="interview-cand-title">{{ sp.company or '-' }} · {{ sp.role or '-' }}</h3>
-              <p class="interview-cand-sub">
-                {{ (sp.stage or 'general')|replace('_', ' ')|title }}
-                {% if sp.interview_date %} · <span class="nowrap">{{ sp.interview_date }}</span>{% else %} · <span class="nowrap">{{ sp.updated_at[:10] }}</span>{% endif %}
-              </p>
-            </div>
+    {% if sp.prep_key not in seen_ns.keys %}
+    {% set is_active = active_prep and active_prep.prep_key == sp.prep_key %}
+    {% set raw_company = (sp.company or '?')|string|trim %}
+    {% set company_words = raw_company.split() %}
+    {% if company_words|length >= 2 %}
+    {% set initials = (company_words[0][:1] ~ company_words[1][:1])|upper %}
+    {% else %}
+    {% set initials = raw_company[:2]|upper %}
+    {% endif %}
+    <article class="interview-cand-card{% if is_active %} is-active{% endif %}">
+      <div class="interview-cand-top">
+        <div class="interview-cand-identity">
+          <span
+            class="avatar-initials interview-cand-avatar{% if is_active %} is-active{% else %} is-secondary{% endif %}"
+            aria-hidden="true">{{ initials }}</span>
+          <div class="interview-cand-copy">
+            <h3 class="interview-cand-title">{{ sp.company or '-' }} · {{ sp.role or '-' }}</h3>
+            <p class="interview-cand-sub">
+              {{ (sp.stage or 'general')|replace('_', ' ')|title }}
+              {% if sp.interview_date %} · <span class="nowrap">{{ sp.interview_date }}</span>{% else %} · <span
+                class="nowrap">{{ sp.updated_at[:10] }}</span>{% endif %}
+            </p>
           </div>
-          <span class="status-pill {% if is_active %}status-pill--surface{% else %}status-pill--success{% endif %}">Ready</span>
         </div>
-        <div class="interview-cand-foot">
-          <span class="interview-cand-meta">
-            {% if sp.interview_format %}{{ sp.interview_format }}{% else %}Updated <span class="nowrap">{{ sp.updated_at[:10] }}</span>{% endif %}{% if sp.interviewers %} · {{ sp.interviewers }}{% endif %}
-          </span>
-          <a class="button button--secondary button--sm{% if is_active %} is-active{% endif %}" href="{% if is_active %}#interview-prep-pack{% else %}/interview?prep={{ sp.prep_key|urlencode }}{% endif %}">Open guide</a>
-        </div>
-      </article>
-      {% endif %}
+        <span
+          class="status-pill {% if is_active %}status-pill--surface{% else %}status-pill--success{% endif %}">Ready</span>
+      </div>
+      <div class="interview-cand-foot">
+        <span class="interview-cand-meta">
+          {% if sp.interview_format %}{{ sp.interview_format }}{% else %}Updated <span class="nowrap">{{
+            sp.updated_at[:10] }}</span>{% endif %}{% if sp.interviewers %} · {{ sp.interviewers }}{% endif %}
+        </span>
+        <a class="button button--secondary button--sm{% if is_active %} is-active{% endif %}"
+          href="{% if is_active %}#interview-prep-pack{% else %}/interview?prep={{ sp.prep_key|urlencode }}{% endif %}">Open
+          guide</a>
+      </div>
+    </article>
+    {% endif %}
     {% endfor %}
   </div>
   {% else %}
@@ -128,7 +135,7 @@
   {% endif %}
 
   {% if applications %}
-  <details class="interview-gen-details" id="interview-gen-details"{% if not active_prep %} open{% endif %}>
+  <details class="interview-gen-details" id="interview-gen-details" {% if not active_prep %} open{% endif %}>
     <summary class="interview-gen-summary">
       <span>Create or update interview guide</span>
       {{ kpi_icon('chevron_down') }}
@@ -139,8 +146,10 @@
         <label for="application">Application<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
         <select id="application" name="application" required>
           {% for row in applications %}
-          <option value="{{ loop.index0 }}"{% if active_prep and active_prep.prep_key == row.prep_key %} selected{% endif %}>
-            {{ row.company or '-' }} — {{ row.role or '-' }} ({{ row.status or '-' }}){% if row.has_prep %} [Saved]{% endif %}
+          <option value="{{ loop.index0 }}" {% if active_prep and active_prep.prep_key==row.prep_key %} selected{% endif
+            %}>
+            {{ row.company or '-' }} — {{ row.role or '-' }} ({{ row.status or '-' }}){% if row.has_prep %} [Saved]{%
+            endif %}
           </option>
           {% endfor %}
         </select>
@@ -166,13 +175,16 @@
           </div>
           <div class="field field--wide">
             <label for="posting_text">Extra job description</label>
-            <textarea class="textarea--compact" id="posting_text" name="posting_text" rows="4" placeholder="Paste the posting text if not archived for more specific questions."></textarea>
+            <textarea class="textarea--compact" id="posting_text" name="posting_text" rows="4"
+              placeholder="Paste the posting text if not archived for more specific questions."></textarea>
           </div>
         </div>
       </fieldset>
       <div class="form-actions">
-        <button class="button" type="submit" data-busy-label="Generating…">{{ kpi_icon('sparkles') }}<span>Generate guide</span></button>
-        <button class="button button--secondary" type="submit" formaction="/interview" data-busy-label="Preparing…">Prepare via CLI</button>
+        <button class="button" type="submit" data-busy-label="Generating…">{{ kpi_icon('sparkles') }}<span>Generate
+            guide</span></button>
+        <button class="button button--secondary" type="submit" formaction="/interview"
+          data-busy-label="Preparing…">Prepare via CLI</button>
       </div>
     </form>
   </details>
@@ -180,35 +192,36 @@
 </section>
 
 {% if requested_prep and not active_prep %}
-<p class="alert alert--error" role="alert">Interview guide not found in your account. Select an application above to generate one.</p>
+<p class="alert alert--error" role="alert">Interview guide not found in your account. Select an application above to
+  generate one.</p>
 {% endif %}
 
 {% if active_prep %}
 {% set star_ns = namespace(real=0, gap=0) %}
 {% for story in active_prep.star_stories %}
-  {% if story.is_gap %}
-    {% set star_ns.gap = star_ns.gap + 1 %}
-  {% else %}
-    {% set star_ns.real = star_ns.real + 1 %}
-  {% endif %}
+{% if story.is_gap %}
+{% set star_ns.gap = star_ns.gap + 1 %}
+{% else %}
+{% set star_ns.real = star_ns.real + 1 %}
+{% endif %}
 {% endfor %}
 {% set star_total = active_prep.star_stories|length %}
 {% set star_pct = ((star_ns.real * 100) // star_total) if star_total > 0 else 0 %}
 
 {% set mock_ns = namespace(completed=0, score_sum=0) %}
 {% for ms in mock_history %}
-  {% if ms.status == 'completed' and ms.summary %}
-    {% set mock_ns.completed = mock_ns.completed + 1 %}
-    {% set mock_ns.score_sum = mock_ns.score_sum + (ms.summary.average_score|int) %}
-  {% endif %}
+{% if ms.status == 'completed' and ms.summary %}
+{% set mock_ns.completed = mock_ns.completed + 1 %}
+{% set mock_ns.score_sum = mock_ns.score_sum + (ms.summary.average_score|int) %}
+{% endif %}
 {% endfor %}
 {% set mock_avg = (mock_ns.score_sum // mock_ns.completed) if mock_ns.completed > 0 else none %}
 
 {% set app_match = namespace(idx=none) %}
 {% for row in applications %}
-  {% if row.prep_key == active_prep.prep_key %}
-    {% set app_match.idx = loop.index0 %}
-  {% endif %}
+{% if row.prep_key == active_prep.prep_key %}
+{% set app_match.idx = loop.index0 %}
+{% endif %}
 {% endfor %}
 
 <section class="section dash-split interview-main-split">
@@ -224,47 +237,20 @@
         </p>
       </div>
       {% if active_prep.prep_file %}
-      <a class="button button--secondary button--sm" href="/download?path={{ active_prep.prep_file|urlencode }}">{{ kpi_icon('download') }}<span>Download Markdown</span></a>
+      <a class="button button--secondary button--sm" href="/download?path={{ active_prep.prep_file|urlencode }}">{{
+        kpi_icon('download') }}<span>Download Markdown</span></a>
       {% endif %}
     </header>
 
     <div class="interview-tabs" role="tablist" aria-label="Interview guide sections" data-interview-tablist>
-      <button
-        class="button button--secondary button--sm button--pill is-active"
-        type="button"
-        role="tab"
-        id="tab-questions"
-        aria-selected="true"
-        aria-controls="panel-questions"
-        tabindex="0"
-      >Technical</button>
-      <button
-        class="button button--secondary button--sm button--pill"
-        type="button"
-        role="tab"
-        id="tab-star"
-        aria-selected="false"
-        aria-controls="panel-star"
-        tabindex="-1"
-      >STAR stories</button>
-      <button
-        class="button button--secondary button--sm button--pill"
-        type="button"
-        role="tab"
-        id="tab-ask"
-        aria-selected="false"
-        aria-controls="panel-ask"
-        tabindex="-1"
-      >Questions to ask</button>
-      <button
-        class="button button--secondary button--sm button--pill"
-        type="button"
-        role="tab"
-        id="tab-research"
-        aria-selected="false"
-        aria-controls="panel-research"
-        tabindex="-1"
-      >Company research</button>
+      <button class="button button--secondary button--sm button--pill is-active" type="button" role="tab"
+        id="tab-questions" aria-selected="true" aria-controls="panel-questions" tabindex="0">Technical</button>
+      <button class="button button--secondary button--sm button--pill" type="button" role="tab" id="tab-star"
+        aria-selected="false" aria-controls="panel-star" tabindex="-1">STAR stories</button>
+      <button class="button button--secondary button--sm button--pill" type="button" role="tab" id="tab-ask"
+        aria-selected="false" aria-controls="panel-ask" tabindex="-1">Questions to ask</button>
+      <button class="button button--secondary button--sm button--pill" type="button" role="tab" id="tab-research"
+        aria-selected="false" aria-controls="panel-research" tabindex="-1">Company research</button>
     </div>
 
     <div class="interview-panel" role="tabpanel" id="panel-questions" aria-labelledby="tab-questions">
@@ -276,17 +262,19 @@
             <div class="interview-q-head">
               <strong class="interview-q-title">{{ loop.index }}. {{ q.question }}</strong>
               {% if q.has_evidence is defined %}
-                {% if q.has_evidence %}
-                <span class="status-pill status-pill--info">Priority</span>
-                {% else %}
-                <span class="status-pill status-pill--warning">Practice</span>
-                {% endif %}
+              {% if q.has_evidence %}
+              <span class="status-pill status-pill--info">Priority</span>
+              {% else %}
+              <span class="status-pill status-pill--warning">Practice</span>
+              {% endif %}
               {% endif %}
             </div>
             <p class="interview-q-desc">{{ q.reason }}</p>
             <div class="interview-q-foot">
               {% if q.related_skill %}<span class="card-meta">{{ q.related_skill }}</span>{% endif %}
-              <a class="interview-q-link" href="/interview?prep={{ active_prep.prep_key|urlencode }}&q=tech_{{ loop.index0 }}#practice">Practice answer</a>
+              <a class="interview-q-link"
+                href="/interview?prep={{ active_prep.prep_key|urlencode }}&q=tech_{{ loop.index0 }}#practice">Practice
+                answer</a>
             </div>
           </li>
           {% endfor %}
@@ -305,7 +293,9 @@
             <p class="interview-q-desc">{{ q.reason }}</p>
             <div class="interview-q-foot">
               {% if q.star_ref %}<span class="card-meta">STAR reference: {{ q.star_ref }}</span>{% endif %}
-              <a class="interview-q-link" href="/interview?prep={{ active_prep.prep_key|urlencode }}&q=behav_{{ loop.index0 }}#practice">Practice answer</a>
+              <a class="interview-q-link"
+                href="/interview?prep={{ active_prep.prep_key|urlencode }}&q=behav_{{ loop.index0 }}#practice">Practice
+                answer</a>
             </div>
           </li>
           {% endfor %}
@@ -326,7 +316,9 @@
             {% endif %}
             <div class="interview-q-foot">
               <span></span>
-              <a class="interview-q-link" href="/interview?prep={{ active_prep.prep_key|urlencode }}&q=tough_{{ loop.index0 }}#practice">Practice answer</a>
+              <a class="interview-q-link"
+                href="/interview?prep={{ active_prep.prep_key|urlencode }}&q=tough_{{ loop.index0 }}#practice">Practice
+                answer</a>
             </div>
           </li>
           {% endfor %}
@@ -349,10 +341,22 @@
               {% endif %}
             </div>
             <dl class="interview-star-dl">
-              <div><dt>S</dt><dd>{{ story.situation }}</dd></div>
-              <div><dt>T</dt><dd>{{ story.task }}</dd></div>
-              <div><dt>A</dt><dd>{{ story.action }}</dd></div>
-              <div><dt>R</dt><dd>{{ story.result }}</dd></div>
+              <div>
+                <dt>S</dt>
+                <dd>{{ story.situation }}</dd>
+              </div>
+              <div>
+                <dt>T</dt>
+                <dd>{{ story.task }}</dd>
+              </div>
+              <div>
+                <dt>A</dt>
+                <dd>{{ story.action }}</dd>
+              </div>
+              <div>
+                <dt>R</dt>
+                <dd>{{ story.result }}</dd>
+              </div>
             </dl>
             <p class="interview-q-desc"><strong>Takeaway:</strong> {{ story.lesson }}</p>
             {% if story.use_for %}
@@ -389,10 +393,22 @@
         <h3>Company research summary</h3>
         <p class="interview-research-summary">{{ active_prep.company_research.summary }}</p>
         <dl class="interview-session-dl interview-research-dl">
-          <div><dt>Projects / Products</dt><dd>{{ active_prep.company_research.projects }}</dd></div>
-          <div><dt>Values / Culture</dt><dd>{{ active_prep.company_research.values }}</dd></div>
-          <div><dt>Market position</dt><dd>{{ active_prep.company_research.market_position }}</dd></div>
-          <div><dt>Team structure</dt><dd>{{ active_prep.company_research.team_structure }}</dd></div>
+          <div>
+            <dt>Projects / Products</dt>
+            <dd>{{ active_prep.company_research.projects }}</dd>
+          </div>
+          <div>
+            <dt>Values / Culture</dt>
+            <dd>{{ active_prep.company_research.values }}</dd>
+          </div>
+          <div>
+            <dt>Market position</dt>
+            <dd>{{ active_prep.company_research.market_position }}</dd>
+          </div>
+          <div>
+            <dt>Team structure</dt>
+            <dd>{{ active_prep.company_research.team_structure }}</dd>
+          </div>
         </dl>
       </section>
     </div>
@@ -407,7 +423,8 @@
     <dl class="interview-session-dl">
       <div>
         <dt>Session date</dt>
-        <dd class="{% if active_prep.interview_date %}dash-mono{% endif %}">{{ active_prep.interview_date or 'Not scheduled' }}</dd>
+        <dd class="{% if active_prep.interview_date %}dash-mono{% endif %}">{{ active_prep.interview_date or 'Not
+          scheduled' }}</dd>
       </div>
       <div>
         <dt>Interviewers</dt>
@@ -415,22 +432,26 @@
       </div>
       <div>
         <dt>Salary expectation</dt>
-        <dd class="{% if salary_expectation %}dash-mono interview-session-salary{% endif %}">{{ salary_expectation or 'Not set in profile' }}</dd>
+        <dd class="{% if salary_expectation %}dash-mono interview-session-salary{% endif %}">{{ salary_expectation or
+          'Not set in profile' }}</dd>
       </div>
     </dl>
     <p class="interview-session-meta">
       Stage: {{ (active_prep.stage or 'general')|replace('_', ' ')|title }}
       {% if active_prep.interview_format %} · Format: {{ active_prep.interview_format }}{% endif %}
       · Updated <span class="nowrap">{{ active_prep.updated_at[:10] }}</span>
-      · {% if active_prep.generation_source == 'llm' %}AI-generated{% elif active_prep.generation_source == 'deterministic_fallback' %}Local fallback{% else %}Local mode{% endif %}
+      · {% if active_prep.generation_source == 'llm' %}AI-generated{% elif active_prep.generation_source ==
+      'deterministic_fallback' %}Local fallback{% else %}Local mode{% endif %}
     </p>
 
-    <form class="form interview-note-form" method="post" action="/interview/notes" data-interview-note-form data-note-url="/api/interview/prep/{{ active_prep.prep_key|urlencode }}/notes">
+    <form class="form interview-note-form" method="post" action="/interview/notes" data-interview-note-form
+      data-note-url="/api/interview/prep/{{ active_prep.prep_key|urlencode }}/notes">
       {% include "_csrf.html" %}
       <input type="hidden" name="prep_key" value="{{ active_prep.prep_key }}">
       <div class="field">
         <label for="interview-notes">Private prep notes</label>
-        <textarea class="textarea--compact" id="interview-notes" name="notes" rows="4" maxlength="4000" placeholder="Key points to mention or ask during the interview.">{{ active_prep.notes or '' }}</textarea>
+        <textarea class="textarea--compact" id="interview-notes" name="notes" rows="4" maxlength="4000"
+          placeholder="Key points to mention or ask during the interview.">{{ active_prep.notes or '' }}</textarea>
       </div>
       <div class="interview-note-foot">
         <span class="interview-note-status" id="save-note-status" role="status" data-note-status>Auto-saved</span>
@@ -453,11 +474,13 @@
         </div>
         <div class="interview-readiness-stat">
           <span class="interview-readiness-label">Mocks completed</span>
-          <strong class="interview-readiness-val">{{ mock_ns.completed }}{% if mock_avg is not none %} · {{ mock_avg }}/100{% endif %}</strong>
+          <strong class="interview-readiness-val">{{ mock_ns.completed }}{% if mock_avg is not none %} · {{ mock_avg
+            }}/100{% endif %}</strong>
         </div>
       </div>
       {% if star_ns.gap > 0 %}
-      <p class="interview-readiness-note">{{ star_ns.gap }} stories are flagged as skill gaps—prepare honest answers.</p>
+      <p class="interview-readiness-note">{{ star_ns.gap }} stories are flagged as skill gaps—prepare honest answers.
+      </p>
       {% endif %}
     </div>
 
@@ -465,16 +488,10 @@
       <a class="button" href="#practice">{{ kpi_icon('play') }}<span>Start practice</span></a>
       <a class="button button--secondary" href="#mock-interview">Mock interview</a>
       {% if app_match.idx is not none %}
-      <button
-        class="button button--secondary"
-        type="button"
-        data-interview-fill
-        data-app-index="{{ app_match.idx }}"
-        data-stage="{{ active_prep.stage or '' }}"
-        data-date="{{ active_prep.interview_date or '' }}"
+      <button class="button button--secondary" type="button" data-interview-fill data-app-index="{{ app_match.idx }}"
+        data-stage="{{ active_prep.stage or '' }}" data-date="{{ active_prep.interview_date or '' }}"
         data-format="{{ active_prep.interview_format or '' }}"
-        data-interviewers="{{ active_prep.interviewers or '' }}"
-      >Edit details</button>
+        data-interviewers="{{ active_prep.interviewers or '' }}">Edit details</button>
       {% endif %}
     </div>
   </aside>
@@ -492,7 +509,8 @@
   {% if practice_questions %}
   <nav class="interview-q-chips" aria-label="Choose a practice question">
     {% for pq in practice_questions %}
-    <a class="button button--secondary button--sm button--pill{% if selected_question and selected_question.question_id == pq.question_id %} is-active{% endif %}" href="/interview?prep={{ active_prep.prep_key|urlencode }}&q={{ pq.question_id|urlencode }}#practice">
+    <a class="button button--secondary button--sm button--pill{% if selected_question and selected_question.question_id == pq.question_id %} is-active{% endif %}"
+      href="/interview?prep={{ active_prep.prep_key|urlencode }}&q={{ pq.question_id|urlencode }}#practice">
       [{{ pq.category_label }}] {{ pq.question[:48] }}{% if pq.question|length > 48 %}…{% endif %}
     </a>
     {% endfor %}
@@ -506,7 +524,8 @@
       {% if selected_question.reason or selected_question.star_ref %}
       <p class="source-note">
         {% if selected_question.reason %}{{ selected_question.reason }}{% endif %}
-        {% if selected_question.star_ref %} · STAR reference: <strong>{{ selected_question.star_ref }}</strong>{% endif %}
+        {% if selected_question.star_ref %} · STAR reference: <strong>{{ selected_question.star_ref }}</strong>{% endif
+        %}
       </p>
       {% endif %}
     </div>
@@ -516,7 +535,8 @@
       <input type="hidden" name="question_id" value="{{ selected_question.question_id }}">
       <div class="field field--wide">
         <label for="answer_text">Your answer (1–2 min spoken target)<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
-        <textarea class="textarea--compact" id="answer_text" name="answer_text" rows="5" required placeholder="Write your STAR answer (Situation, Task, Action, Result)..."></textarea>
+        <textarea class="textarea--compact" id="answer_text" name="answer_text" rows="5" required
+          placeholder="Write your STAR answer (Situation, Task, Action, Result)..."></textarea>
       </div>
       <div class="form-actions">
         <button class="button" type="submit" data-busy-label="Scoring…">Get feedback</button>
@@ -529,7 +549,8 @@
     {% if practice_history %}
     <div class="interview-attempt-list">
       {% for att in practice_history %}
-      {% set score_tone = 'success' if att.overall_score >= 80 else ('warning' if att.overall_score >= 60 else 'danger') %}
+      {% set score_tone = 'success' if att.overall_score >= 80 else ('warning' if att.overall_score >= 60 else 'danger')
+      %}
       <article class="interview-attempt-item">
         <div class="interview-attempt-head">
           <div class="interview-attempt-title-wrap">
@@ -561,7 +582,9 @@
               <strong>STAR structure</strong>
               <span class="funnel-value">{{ att.feedback.scores.star_structure.score }}/5</span>
             </div>
-            <progress class="rank-progress rank-progress--{{ 'success' if att.feedback.scores.star_structure.score >= 4 else ('warning' if att.feedback.scores.star_structure.score >= 3 else 'danger') }}" max="5" value="{{ att.feedback.scores.star_structure.score }}"></progress>
+            <progress
+              class="rank-progress rank-progress--{{ 'success' if att.feedback.scores.star_structure.score >= 4 else ('warning' if att.feedback.scores.star_structure.score >= 3 else 'danger') }}"
+              max="5" value="{{ att.feedback.scores.star_structure.score }}"></progress>
             <p class="card-meta">{{ att.feedback.scores.star_structure.comment }}</p>
           </div>
           <div class="interview-rubric-item">
@@ -569,7 +592,9 @@
               <strong>Pacing</strong>
               <span class="funnel-value">{{ att.feedback.scores.length_pacing.score }}/5</span>
             </div>
-            <progress class="rank-progress rank-progress--{{ 'success' if att.feedback.scores.length_pacing.score >= 4 else ('warning' if att.feedback.scores.length_pacing.score >= 3 else 'danger') }}" max="5" value="{{ att.feedback.scores.length_pacing.score }}"></progress>
+            <progress
+              class="rank-progress rank-progress--{{ 'success' if att.feedback.scores.length_pacing.score >= 4 else ('warning' if att.feedback.scores.length_pacing.score >= 3 else 'danger') }}"
+              max="5" value="{{ att.feedback.scores.length_pacing.score }}"></progress>
             <p class="card-meta">{{ att.feedback.scores.length_pacing.comment }}</p>
           </div>
           <div class="interview-rubric-item">
@@ -577,7 +602,9 @@
               <strong>Specificity</strong>
               <span class="funnel-value">{{ att.feedback.scores.specificity.score }}/5</span>
             </div>
-            <progress class="rank-progress rank-progress--{{ 'success' if att.feedback.scores.specificity.score >= 4 else ('warning' if att.feedback.scores.specificity.score >= 3 else 'danger') }}" max="5" value="{{ att.feedback.scores.specificity.score }}"></progress>
+            <progress
+              class="rank-progress rank-progress--{{ 'success' if att.feedback.scores.specificity.score >= 4 else ('warning' if att.feedback.scores.specificity.score >= 3 else 'danger') }}"
+              max="5" value="{{ att.feedback.scores.specificity.score }}"></progress>
             <p class="card-meta">{{ att.feedback.scores.specificity.comment }}</p>
           </div>
           <div class="interview-rubric-item">
@@ -585,7 +612,9 @@
               <strong>Consistency</strong>
               <span class="funnel-value">{{ att.feedback.scores.consistency.score }}/5</span>
             </div>
-            <progress class="rank-progress rank-progress--{{ 'success' if att.feedback.scores.consistency.score >= 4 else ('warning' if att.feedback.scores.consistency.score >= 3 else 'danger') }}" max="5" value="{{ att.feedback.scores.consistency.score }}"></progress>
+            <progress
+              class="rank-progress rank-progress--{{ 'success' if att.feedback.scores.consistency.score >= 4 else ('warning' if att.feedback.scores.consistency.score >= 3 else 'danger') }}"
+              max="5" value="{{ att.feedback.scores.consistency.score }}"></progress>
             <p class="card-meta">{{ att.feedback.scores.consistency.comment }}</p>
           </div>
         </div>
@@ -618,7 +647,9 @@
       <h2>Mock interview</h2>
     </div>
     {% if active_mock %}
-    <span class="status-pill {% if active_mock.status == 'completed' %}status-pill--success{% else %}status-pill--info{% endif %}">Status: {{ active_mock.status }}</span>
+    <span
+      class="status-pill {% if active_mock.status == 'completed' %}status-pill--success{% else %}status-pill--info{% endif %}">Status:
+      {{ active_mock.status }}</span>
     {% endif %}
   </div>
 
@@ -640,70 +671,79 @@
   </form>
 
   {% if active_mock %}
-    {% if active_mock.status == 'in_progress' and active_mock.current_index < active_mock.question_order|length %}
-      {% set cur_q = active_mock.question_order[active_mock.current_index] %}
-      {% set mock_total_q = active_mock.question_order|length %}
-      {% set mock_pct = ((active_mock.current_index * 100) // mock_total_q) if mock_total_q > 0 else 0 %}
-      <div class="interview-mock-body">
-        <div class="funnel-item">
-          <div class="funnel-label-row">
-            <span>Question {{ active_mock.current_index + 1 }} of {{ mock_total_q }} ({{ cur_q.category_label }})</span>
-            <span class="funnel-value">{{ mock_pct }}%</span>
-          </div>
-          <progress class="funnel-progress" max="100" value="{{ mock_pct }}"></progress>
+  {% if active_mock.status == 'in_progress' and active_mock.current_index < active_mock.question_order|length %} {% set
+    cur_q=active_mock.question_order[active_mock.current_index] %} {% set mock_total_q=active_mock.question_order|length
+    %} {% set mock_pct=((active_mock.current_index * 100) // mock_total_q) if mock_total_q> 0 else 0 %}
+    <div class="interview-mock-body">
+      <div class="funnel-item">
+        <div class="funnel-label-row">
+          <span>Question {{ active_mock.current_index + 1 }} of {{ mock_total_q }} ({{ cur_q.category_label }})</span>
+          <span class="funnel-value">{{ mock_pct }}%</span>
         </div>
-        <h3>{{ cur_q.question }}</h3>
-        {% if cur_q.reason %}<p class="source-note">{{ cur_q.reason }}</p>{% endif %}
-        <form class="form" method="post" action="/interview/mock/{{ active_mock.id }}/answer">
-          {% include "_csrf.html" %}
-          <div class="field field--wide">
-            <label for="mock_answer_text">Your mock answer<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
-            <textarea class="textarea--compact" id="mock_answer_text" name="answer_text" rows="5" required placeholder="Write your answer for this question..."></textarea>
-          </div>
-          <div class="form-actions">
-            <button class="button" type="submit" data-busy-label="Scoring…">Submit &amp; next</button>
-          </div>
-        </form>
+        <progress class="funnel-progress" max="100" value="{{ mock_pct }}"></progress>
       </div>
+      <h3>{{ cur_q.question }}</h3>
+      {% if cur_q.reason %}<p class="source-note">{{ cur_q.reason }}</p>{% endif %}
+      <form class="form" method="post" action="/interview/mock/{{ active_mock.id }}/answer">
+        {% include "_csrf.html" %}
+        <div class="field field--wide">
+          <label for="mock_answer_text">Your mock answer<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
+          <textarea class="textarea--compact" id="mock_answer_text" name="answer_text" rows="5" required
+            placeholder="Write your answer for this question..."></textarea>
+        </div>
+        <div class="form-actions">
+          <button class="button" type="submit" data-busy-label="Scoring…">Submit &amp; next</button>
+        </div>
+      </form>
+    </div>
     {% elif active_mock.status == 'completed' and active_mock.summary %}
-      <div class="interview-mock-body">
-        <h3>Mock interview summary</h3>
-        <div class="salary-stat-row">
-          <div class="salary-stat">
-            <span class="salary-stat-label">Average score</span>
-            <strong class="salary-stat-val salary-stat-val--primary">{{ active_mock.summary.average_score }}</strong>
-          </div>
-          <div class="salary-stat">
-            <span class="salary-stat-label">Answered</span>
-            <strong class="salary-stat-val">{{ active_mock.summary.answered_count }}/{{ active_mock.summary.total_questions }}</strong>
-          </div>
-          <div class="salary-stat">
-            <span class="salary-stat-label">Most frequent weak area</span>
-            <strong class="salary-stat-val interview-stat-text">{{ active_mock.summary.most_frequent_weak_aspect_label }}</strong>
-            {% if active_mock.summary.most_missing_star_part %}
-            <span class="card-meta">{{ active_mock.summary.most_missing_star_part }} missing most often</span>
-            {% endif %}
-          </div>
+    <div class="interview-mock-body">
+      <h3>Mock interview summary</h3>
+      <div class="salary-stat-row">
+        <div class="salary-stat">
+          <span class="salary-stat-label">Average score</span>
+          <strong class="salary-stat-val salary-stat-val--primary">{{ active_mock.summary.average_score }}</strong>
         </div>
-        <div class="interview-mock-callouts">
-          {% if active_mock.summary.strongest %}
-          <p class="interview-q-desc"><strong>Strongest answer:</strong> {{ active_mock.summary.strongest.question }} (<span class="dash-mono">{{ active_mock.summary.strongest.overall_score }}/100</span>)</p>
-          {% endif %}
-          {% if active_mock.summary.weakest %}
-          <p class="interview-q-desc"><strong>Needs more practice:</strong> {{ active_mock.summary.weakest.question }} (<span class="dash-mono">{{ active_mock.summary.weakest.overall_score }}/100</span> — weak on {{ active_mock.summary.weakest.weakest_aspect_label }})</p>
+        <div class="salary-stat">
+          <span class="salary-stat-label">Answered</span>
+          <strong class="salary-stat-val">{{ active_mock.summary.answered_count }}/{{
+            active_mock.summary.total_questions }}</strong>
+        </div>
+        <div class="salary-stat">
+          <span class="salary-stat-label">Most frequent weak area</span>
+          <strong class="salary-stat-val interview-stat-text">{{ active_mock.summary.most_frequent_weak_aspect_label
+            }}</strong>
+          {% if active_mock.summary.most_missing_star_part %}
+          <span class="card-meta">{{ active_mock.summary.most_missing_star_part }} missing most often</span>
           {% endif %}
         </div>
       </div>
+      <div class="interview-mock-callouts">
+        {% if active_mock.summary.strongest %}
+        <p class="interview-q-desc"><strong>Strongest answer:</strong> {{ active_mock.summary.strongest.question }}
+          (<span class="dash-mono">{{ active_mock.summary.strongest.overall_score }}/100</span>)</p>
+        {% endif %}
+        {% if active_mock.summary.weakest %}
+        <p class="interview-q-desc"><strong>Needs more practice:</strong> {{ active_mock.summary.weakest.question }}
+          (<span class="dash-mono">{{ active_mock.summary.weakest.overall_score }}/100</span> — weak on {{
+          active_mock.summary.weakest.weakest_aspect_label }})</p>
+        {% endif %}
+      </div>
+    </div>
     {% endif %}
-  {% endif %}
+    {% endif %}
 </section>
 {% endif %}
 
 {% include "_job.html" %}
 
 {% if applications %}
-<button class="button button--fab interview-fab" type="button" data-interview-gen-open aria-label="Create interview guide">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
+<button class="button button--fab interview-fab" type="button" data-interview-gen-open
+  aria-label="Create interview guide">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"
+    aria-hidden="true" focusable="false">
+    <path d="M12 5v14M5 12h14" />
+  </svg>
 </button>
 {% endif %}
 
@@ -712,7 +752,8 @@
   <div class="card-head">
     <h2>Prep pack</h2>
     {% if job.result.prep_file %}
-    <a class="button button--secondary button--sm" href="/download?path={{ job.result.prep_file|urlencode }}">Download pack</a>
+    <a class="button button--secondary button--sm" href="/download?path={{ job.result.prep_file|urlencode }}">Download
+      pack</a>
     {% endif %}
   </div>
   {% if job.result.prep_text %}

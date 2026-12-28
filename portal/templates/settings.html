@@ -16,8 +16,7 @@
     {% include "_csrf.html" %}
     <div class="fab" data-fab>
       <nav class="fab-actions" id="fab-actions" data-fab-actions aria-label="Quick actions" aria-hidden="true" inert>
-        <button class="button button--ghost button--sm fab-action" type="submit" data-busy-label="Running setup…"
-          aria-label="Start setup" tabindex="-1">
+        <button class="button button--ghost button--sm fab-action" type="submit" data-busy-label="Running setup…" aria-label="Start setup" tabindex="-1">
           <span class="fab-label" aria-hidden="true">Start setup</span>
           <span class="fab-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
@@ -59,8 +58,7 @@
     <fieldset>
       <legend>Model connection</legend>
       <div class="field field--wide">
-        <label for="base_url">Model server URL<span class="field-flag" title="Required"
-            aria-hidden="true">*</span></label>
+        <label for="base_url">Model server URL<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
         <input id="base_url" name="base_url" value="{{ cfg.llm.base_url }}" required>
       </div>
       <div class="field-grid">
@@ -78,16 +76,14 @@
       </div>
       <div class="field-grid">
         <div class="field">
-          <label for="send_temperature">Send temperature<span class="field-flag" title="Required"
-              aria-hidden="true">*</span></label>
+          <label for="send_temperature">Send temperature<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
           <select id="send_temperature" name="send_temperature">
             <option value="true" {% if cfg.llm.send_temperature %}selected{% endif %}>On</option>
             <option value="false" {% if not cfg.llm.send_temperature %}selected{% endif %}>Off</option>
           </select>
         </div>
         <div class="field">
-          <label for="send_max_tokens">Send max tokens<span class="field-flag" title="Required"
-              aria-hidden="true">*</span></label>
+          <label for="send_max_tokens">Send max tokens<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
           <select id="send_max_tokens" name="send_max_tokens">
             <option value="true" {% if cfg.llm.send_max_tokens %}selected{% endif %}>On</option>
             <option value="false" {% if not cfg.llm.send_max_tokens %}selected{% endif %}>Off</option>
@@ -100,8 +96,7 @@
       <legend>Search</legend>
       <div class="field-grid">
         <div class="field">
-          <label for="provider">Search provider<span class="field-flag" title="Required"
-              aria-hidden="true">*</span></label>
+          <label for="provider">Search provider<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
           <input id="provider" name="provider" value="{{ cfg.search.provider }}" required>
         </div>
         <div class="field">
@@ -116,8 +111,7 @@
     <fieldset id="scheduler">
       <legend>Auto-scheduler</legend>
       <div class="field field--wide">
-        <label for="scrape_interval_hours">Scrape interval (hours)<span class="field-flag" title="Required"
-            aria-hidden="true">*</span></label>
+        <label for="scrape_interval_hours">Scrape interval (hours)<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
         <input id="scrape_interval_hours" name="scrape_interval_hours" type="number"
           min="{{ scheduler.min_interval_hours }}" max="{{ scheduler.max_interval_hours }}" step="1" inputmode="numeric"
           value="{{ scheduler.interval_hours }}" required aria-describedby="scrape_interval_hours-help">
@@ -461,8 +455,7 @@
         </select>
       </div>
       <div class="field">
-        <label for="confirm">Type RESET to confirm<span class="field-flag" title="Required"
-            aria-hidden="true">*</span></label>
+        <label for="confirm">Type RESET to confirm<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
         <input id="confirm" name="confirm" placeholder="RESET" required>
       </div>
     </div>

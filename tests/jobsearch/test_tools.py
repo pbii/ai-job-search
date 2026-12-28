@@ -48,7 +48,7 @@ class FileToolsTest(unittest.TestCase):
 
     def test_bash_runs_only_with_approval(self):
         agent = make_agent(self.root, ScriptedProvider([]), auto_approve=True)
-        result = agent.execute("Bash", {"command": "printf hi"})
+        result = agent.execute("Bash", {"command": "echo hi"})
         self.assertIn("exit_code: 0", result)
         self.assertIn("hi", result)
 

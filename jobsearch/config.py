@@ -210,7 +210,14 @@ class Config:
 
 def default_config_path() -> Path:
     base = os.environ.get("XDG_CONFIG_HOME")
-    root = Path(base) if base else Path.home() / ".config"
+    if base:
+        root = Path(base)
+    else:
+        try:
+            home = Path.home()
+        except RuntimeError:
+            home = Path.cwd()
+        root = home / ".config"
     return root / "jobsearch" / "config.toml"
 
 

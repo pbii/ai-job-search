@@ -10,8 +10,7 @@
     {% include "_csrf.html" %}
     <div class="fab" data-fab>
       <nav class="fab-actions" id="fab-actions" data-fab-actions aria-label="Quick actions" aria-hidden="true" inert>
-        <button class="button button--ghost button--sm fab-action" type="submit" data-busy-label="Scraping…"
-          aria-label="Find jobs" tabindex="-1">
+        <button class="button button--ghost button--sm fab-action" type="submit" data-busy-label="Scraping…" aria-label="Find jobs" tabindex="-1">
           <span class="fab-label" aria-hidden="true">Find jobs</span>
           <span class="fab-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
@@ -98,8 +97,7 @@
       {% endif %}
       <form class="table-action-form" method="post" action="/scrape/scheduler/run">
         {% include "_csrf.html" %}
-        <button class="button" type="submit" data-busy-label="Running…">{{ kpi_icon('play') }}<span>Run
-            now</span></button>
+        <button class="button" type="submit" data-busy-label="Running…">{{ kpi_icon('play') }}<span>Run now</span></button>
       </form>
     </div>
   </article>
@@ -276,8 +274,7 @@
                 </button>
               </form>
               {% elif row.app_id and row.app_status == 'drafted' %}
-              <a class="button button--secondary button--icon button--sm" href="/apply" aria-label="Review draft"
-                title="Review draft">
+              <a class="button button--secondary button--icon button--sm" href="/apply" aria-label="Review draft" title="Review draft">
                 {{ kpi_icon('edit_note') }}<span class="sr-only">Review draft</span>
               </a>
               {% endif %}
@@ -319,8 +316,7 @@
     {% include "_csrf.html" %}
     <div class="form-row--inline">
       <div class="field">
-        <label for="confirm-clear-history">Type DELETE to confirm<span class="field-flag" title="Required"
-            aria-hidden="true">*</span></label>
+        <label for="confirm-clear-history">Type DELETE to confirm<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
         <input id="confirm-clear-history" name="confirm_text" placeholder="Type DELETE" required autocomplete="off">
       </div>
       <div class="form-actions">

@@ -309,7 +309,7 @@ class PortalOfflineReportTest(unittest.TestCase):
         )
         self.assertIsNotNone(empty_preview)
         self.assertIn("report-md-empty", empty_html)
-        self.assertIn("Your pipeline summary appears here", empty_preview.group(1))
+        self.assertIn("No data available.", empty_preview.group(1))
         self.assertNotIn("**", empty_preview.group(1))
         self.assertNotIn("# ", empty_preview.group(1))
         self.assertNotIn('data-md-count="new"', empty_preview.group(1))

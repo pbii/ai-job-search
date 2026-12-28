@@ -142,8 +142,9 @@ class FinalizeTest(unittest.TestCase):
                 "cover_letter_file": "cover_letters/cover_acme_ml.tex",
             },
         )
+        py = "python" if os.name == "nt" else "python3"
         command = (
-            "python3 -c \"from pathlib import Path; "
+            f"{py} -c \"from pathlib import Path; "
             "p = Path('documents/applications/acme_ml_engineer/outcome.md'); "
             "p.parent.mkdir(parents=True, exist_ok=True); "
             "p.write_text('# Outcome: Acme - ML Engineer\\n\\n"

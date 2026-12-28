@@ -275,9 +275,9 @@ class PortalMicrocopyRenderTest(unittest.TestCase):
             self.assertNotIn("Job Search", html, path)
             self.assertNotIn("<footer", html.lower(), path)
             self.assertNotIn("brand-corner", html, path)
-            # Primary authenticated navigation preserves Dashboard, Pricing, Paket & Kuota
+            # Primary authenticated navigation preserves Dashboard and Billing (Pricing removed in 999201e)
             self.assertIn('href="/dashboard"', html, path)
-            self.assertIn('href="/pricing"', html, path)
+            self.assertNotIn('href="/pricing"', html, path)
             self.assertIn('href="/billing"', html, path)
 
         # Email notifications use [lamarin.ai] subject & body

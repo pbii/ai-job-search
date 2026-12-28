@@ -104,8 +104,7 @@
                 value="{{ item.date_change or item.email_date }}">
             </div>
             <div class="form-actions">
-              <button class="button button--secondary button--sm" type="submit" data-busy-label="Approving…">Approve
-                &amp; save</button>
+              <button class="button button--secondary button--sm" type="submit" data-busy-label="Approving…">Approve &amp; save</button>
             </div>
           </div>
         </form>
@@ -119,8 +118,7 @@
         </form>
         <form class="table-action-form" method="post" action="/integrations/gmail/{{ item.id }}/approve">
           {% include "_csrf.html" %}
-          <button class="button button--secondary button--sm" type="submit" data-busy-label="Approving…">Approve &amp;
-            save</button>
+          <button class="button button--secondary button--sm" type="submit" data-busy-label="Approving…">Approve &amp; save</button>
         </form>
         {% else %}
         <form class="table-action-form" method="post" action="/integrations/gmail/{{ item.id }}/skip">
