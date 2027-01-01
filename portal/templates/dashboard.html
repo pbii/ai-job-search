@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import kpi_icon %}
+{% from "_job_card.html" import render_job_card %}
 
 {% block title %}Dashboard — lamarin.ai{% endblock %}
 {% block page_title %}Dashboard{% endblock %}
@@ -131,24 +132,11 @@
       </div>
     </div>
     {% if approval_queue %}
-    <ul class="draft-list">
+    <div class="draft-list job-card-list">
       {% for item in approval_queue %}
-      <li class="draft-row">
-        <span class="avatar-initials" aria-hidden="true">{{ item.initials }}</span>
-        <div class="draft-row-body">
-          <div class="draft-row-main">
-            <strong class="draft-row-title">{{ item.role }} — {{ item.company }}</strong>
-            <span class="draft-row-meta">
-              {% if item.location %}{{ item.location }} · {% endif %}{% if item.portal %}{{ item.portal }} · {% endif %}<span class="nowrap">Updated {{ item.date_display }}</span>
-            </span>
-          </div>
-          {% if item.fit_rating is not none %}
-          <span class="status-pill status-pill--{{ item.fit_tone }}">Fit score: {{ item.fit_rating }}</span>
-          {% endif %}
-        </div>
-      </li>
+        {{ render_job_card(item, variant="compact", show_actions=False) }}
       {% endfor %}
-    </ul>
+    </div>
     {% else %}
     <p class="empty">No drafts awaiting approval.</p>
     {% endif %}

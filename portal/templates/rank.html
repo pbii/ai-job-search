@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import kpi_icon %}
+{% from "_job_card.html" import render_job_card %}
 
 {% block title %}Rank — lamarin.ai{% endblock %}
 {% block page_title %}Rank{% endblock %}
@@ -93,92 +94,9 @@
   </div>
 
   {% if rows %}
-  <div class="rank-list">
+  <div class="rank-list job-card-list">
     {% for row in rows %}
-    <article class="rank-row">
-      <div class="rank-row-left">
-        <span class="rank-star{% if row.shortlisted %} rank-star--active{% endif %}" title="{% if row.shortlisted %}Shortlisted{% else %}Not shortlisted{% endif %}">
-          {{ kpi_icon('star_fill' if row.shortlisted else 'star') }}
-        </span>
-        <span class="avatar-initials" aria-hidden="true">{{ row.initials }}</span>
-        <div class="rank-row-info">
-          <div class="rank-row-head">
-            <h3 class="rank-row-title">{{ row.title }}</h3>
-            {% if row.portal %}
-            <span class="rank-portal-tag">{{ row.portal }}</span>
-            {% endif %}
-            {% if row.shortlisted %}
-            <span class="status-pill status-pill--success">Shortlist</span>
-            {% endif %}
-            {% if row.veto_reasons %}
-            <span class="status-pill status-pill--danger">Disqualified</span>
-            {% elif row.verdict and row.verdict != '-' %}
-            <span class="status-pill status-pill--neutral">{{ row.verdict }}</span>
-            {% endif %}
-          </div>
-          <p class="rank-row-sub">
-            {{ row.company }}{% if row.location %} · {{ row.location }}{% endif %}
-          </p>
-
-          {% if row.reasons or row.veto_reasons %}
-          <details class="rank-row-details">
-            <summary>Score details</summary>
-            <div class="rank-details-body">
-              {% if row.reasons %}
-              <div>
-                <span class="rank-details-heading">Score breakdown</span>
-                <ul class="reason-list">
-                  {% for dimension, reason in row.reasons.items() %}
-                  <li><strong>{{ dimension }}</strong>: {{ reason }}</li>
-                  {% endfor %}
-                </ul>
-              </div>
-              {% endif %}
-              {% if row.veto_reasons %}
-              <div>
-                <span class="rank-details-heading">Disqualification reasons</span>
-                <ul class="reason-list">
-                  {% for reason in row.veto_reasons %}
-                  <li>{{ reason }}</li>
-                  {% endfor %}
-                </ul>
-              </div>
-              {% endif %}
-            </div>
-          </details>
-          {% endif %}
-        </div>
-      </div>
-
-      <div class="rank-row-right">
-        <div class="rank-score-box">
-          <div class="rank-score-head">
-            <span class="rank-score-label">Score</span>
-            <strong class="rank-score-val rank-score-val--{{ row.score_tone }}">{{ row.score if row.score is not none else '-' }}</strong>
-          </div>
-          <progress class="rank-progress rank-progress--{{ row.score_tone }}" max="100" value="{{ row.score_pct }}"></progress>
-        </div>
-
-        <div class="rank-row-actions">
-          <div class="rank-action-buttons">
-            <a class="button button--secondary button--sm" href="/skill-gaps?company={{ row.company|urlencode }}&role={{ row.title|urlencode }}">Skill gaps</a>
-            {% if row.url and row.url.startswith(('http://', 'https://')) %}
-            <form class="table-action-form" method="post" action="/apply">
-              {% include "_csrf.html" %}
-              <input type="hidden" name="url" value="{{ row.url }}">
-              <button class="button button--secondary button--sm" type="submit" data-busy-label="Preparing…">Prepare draft</button>
-            </form>
-            {% endif %}
-          </div>
-          {% if row.app_status %}
-          <div class="rank-meta-links">
-            <span class="card-meta">{{ row.app_status }}</span>
-            {% if row.app_id %}<a class="scrape-inline-link" href="/apply#review-{{ row.app_id }}">Review</a>{% endif %}
-          </div>
-          {% endif %}
-        </div>
-      </div>
-    </article>
+      {{ render_job_card(row, variant="rank", csrf_token=request.session.get('csrf_token', ''), show_actions=True) }}
     {% endfor %}
   </div>
   {% else %}

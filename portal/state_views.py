@@ -116,15 +116,178 @@ def _fit_tone(rating: Any) -> str:
 
 def _status_tone(status: str) -> str:
     slug = str(status or "").strip().casefold()
-    if slug in {"offer", "hired", "approved"}:
+    if slug in {"offer", "hired", "approved", "shortlisted", "shortlist"}:
         return "success"
-    if slug == "interview":
+    if slug in {"interview", "new", "ranked"}:
         return "info"
-    if slug in {"drafted", "applied"}:
+    if (
+        slug in {"drafted", "applied", "queued", "running"}
+        or slug.startswith(("queued", "running"))
+    ):
         return "warning"
-    if slug == "rejected":
+    if (
+        slug in {"rejected", "unreachable", "disqualified"}
+        or slug.startswith(("failed", "gagal", "error"))
+    ):
         return "danger"
     return "neutral"
+
+
+def _score_tone(raw_score: Any, veto_reasons: list[Any] | None = None) -> tuple[int, str]:
+    if isinstance(raw_score, (int, float)):
+        score_pct = max(0, min(100, round(float(raw_score))))
+    else:
+        score_pct = 0
+    if veto_reasons:
+        return score_pct, "danger"
+    if isinstance(raw_score, (int, float)) and raw_score >= 80:
+        return score_pct, "success"
+    if isinstance(raw_score, (int, float)) and raw_score >= 60:
+        return score_pct, "warning"
+    return score_pct, "neutral"
+
+
+def _clean_fact_text(value: Any) -> str:
+    if value is None or isinstance(value, bool):
+        return ""
+    text = " ".join(str(value).split()).strip()
+    return "" if text in {"", "-", "null", "None", "unknown"} else text
+
+
+def _extract_top_reasons(entry: dict[str, Any], *, limit: int = 3) -> list[str]:
+    items: list[str] = []
+
+    def _push(text: str) -> None:
+        cleaned = " ".join(str(text or "").split()).strip()
+        if not cleaned or cleaned in items or len(items) >= limit:
+            return
+        items.append(cleaned[:120] + ("…" if len(cleaned) > 120 else ""))
+
+    for veto in entry.get("score_veto_reasons") or []:
+        _push(f"Flag: {veto}")
+
+    reasons = entry.get("score_reasons")
+    if isinstance(reasons, dict):
+        for dim, val in reasons.items():
+            txt = _clean_fact_text(val)
+            if txt:
+                _push(f"{str(dim).strip()}: {txt}")
+    elif isinstance(reasons, list):
+        for val in reasons:
+            txt = _clean_fact_text(val)
+            if txt:
+                _push(txt)
+
+    if len(items) < limit:
+        for hl in entry.get("highlights") or []:
+            txt = _clean_fact_text(hl)
+            if txt:
+                _push(txt)
+
+    if len(items) < limit:
+        lang_gate = _clean_fact_text(entry.get("language_gate")).lower()
+        lang_note = _clean_fact_text(entry.get("language_note"))
+        if lang_note and lang_gate in {"warn", "fail", "flag"}:
+            _push(f"Language: {lang_note}")
+
+    return items
+
+
+def build_job_card_facts(
+    entry: dict[str, Any] | None,
+    *,
+    title: str = "",
+    company: str = "",
+    today: date | None = None,
+) -> dict[str, Any]:
+    """Extract honest, explicit decision facts from an existing job entry without guessing."""
+    src = entry if isinstance(entry, dict) else {}
+    current_day = today or date.today()
+
+    resolved_title = _clean_fact_text(title or src.get("title")) or "-"
+    resolved_company = _clean_fact_text(company or src.get("company")) or "-"
+
+    salary_val = ""
+    for key in ("salary", "salary_range", "compensation", "pay", "pay_range"):
+        salary_val = _clean_fact_text(src.get(key))
+        if salary_val:
+            break
+    salary_known = bool(salary_val)
+
+    mode_val = ""
+    for key in ("work_mode", "remote_mode", "work_arrangement", "workplace_type"):
+        mode_val = _clean_fact_text(src.get(key))
+        if mode_val:
+            break
+    if not mode_val and src.get("remote") is True:
+        mode_val = "Remote"
+    work_mode_known = bool(mode_val)
+
+    location_val = _clean_fact_text(src.get("location"))
+    location_known = bool(location_val)
+
+    # Strict rule: ONLY read posted_date. Never fall back to first_seen / scrape date.
+    posted_raw = _clean_fact_text(src.get("posted_date"))
+    posted_dt = _parse_iso_date(posted_raw)
+    if posted_dt is not None:
+        age_days = max(0, (current_day - posted_dt).days)
+        if age_days == 0:
+            age_label = "Posted today"
+        elif age_days == 1:
+            age_label = "Posted 1 day ago"
+        else:
+            age_label = f"Posted {age_days} days ago"
+        is_stale = (current_day - posted_dt).days > FRESH_WINDOW_DAYS
+        if is_stale:
+            fresh_tone = "danger"
+            fresh_badge = f"Past {FRESH_WINDOW_DAYS}-day window"
+        elif age_days >= FRESH_WARN_AGE_DAYS:
+            fresh_tone = "warning"
+            fresh_badge = ""
+        else:
+            fresh_tone = "success"
+            fresh_badge = ""
+        posted_known = True
+        posted_display = posted_raw
+    else:
+        age_days = None
+        age_label = ""
+        is_stale = False
+        fresh_tone = "neutral"
+        fresh_badge = ""
+        posted_known = False
+        posted_display = "Date not listed"
+
+    raw_score = src.get("rank_score")
+    veto_reasons = list(src.get("score_veto_reasons") or [])
+    score_pct, score_tone = _score_tone(raw_score, veto_reasons)
+    score_reasons_top = _extract_top_reasons(src, limit=3)
+
+    return {
+        "title": resolved_title,
+        "company": resolved_company,
+        "initials": _company_initials(resolved_company),
+        "salary_known": salary_known,
+        "salary_display": salary_val if salary_known else "Salary not listed",
+        "work_mode_known": work_mode_known,
+        "work_mode_display": mode_val if work_mode_known else "Work mode not listed",
+        "location_known": location_known,
+        "location_display": location_val if location_known else "Location not listed",
+        "posted_known": posted_known,
+        "posted_date": posted_raw if posted_known else None,
+        "posted_display": posted_display,
+        "age_days": age_days,
+        "age_label": age_label,
+        "is_stale": is_stale,
+        "fresh_tone": fresh_tone,
+        "fresh_badge": fresh_badge,
+        "score": raw_score if isinstance(raw_score, (int, float)) else None,
+        "score_pct": score_pct,
+        "score_tone": score_tone,
+        "score_reasons_top": score_reasons_top,
+        "reasons": src.get("score_reasons") or {},
+        "veto_reasons": veto_reasons,
+    }
 
 
 def _seen_entry_date(entry: dict) -> date | None:
@@ -661,16 +824,28 @@ def dashboard(
         pair_key = _norm_pair(item.get("company"), item.get("role"))
         seen_match = (seen_by_url.get(url_key) if url_key else None) or seen_by_pair.get(pair_key)
         fit_val = item.get("fit_rating")
+        facts = build_job_card_facts(
+            seen_match,
+            title=str(item.get("role") or ""),
+            company=str(item.get("company") or ""),
+            today=current_day,
+        )
+        score_val = facts["score"] if facts["score"] is not None else fit_val
+        score_pct, score_tone = _score_tone(score_val, facts["veto_reasons"])
         approval_queue.append(
             {
+                **facts,
                 "id": item["id"],
-                "company": item["company"],
                 "role": item["role"],
-                "initials": _company_initials(item.get("company")),
                 "fit_rating": fit_val,
                 "fit_tone": _fit_tone(fit_val),
+                "score": score_val if isinstance(score_val, (int, float)) else None,
+                "score_pct": score_pct,
+                "score_tone": score_tone,
                 "portal": str((seen_match or {}).get("portal") or ""),
                 "location": str((seen_match or {}).get("location") or ""),
+                "status_label": "Drafted",
+                "status_tone": _status_tone("drafted"),
                 "date_display": str(
                     item.get("updated_at") or item.get("created_at") or ""
                 )[:10]
@@ -797,6 +972,425 @@ def dashboard(
     }
 
 
+def _detect_fetch_layers(log_lines: list[str], result: dict[str, Any], job_name: str) -> list[str]:
+    blob = "\n".join(str(line) for line in log_lines).lower()
+    source_blob = str(result.get("source") or "").lower()
+    combined = f"{blob}\n{source_blob}"
+    layers: list[str] = []
+
+    def _add(label: str) -> None:
+        if label not in layers:
+            layers.append(label)
+
+    if any(k in combined for k in ("ats_api", "ats api", "greenhouse", "lever", "ashby")):
+        _add("ATS API")
+    if any(k in combined for k in ("jsonld", "json-ld", "json_ld")):
+        _add("JSON-LD")
+    if any(k in combined for k in ("scrapling", "fetch_page")):
+        _add("Scrapling")
+    if "webfetch" in combined:
+        _add("WebFetch")
+    if job_name == "ingest_html" or "manual_html" in combined or "ingest_html" in combined:
+        _add("Manual HTML")
+    if not layers and any(k in combined for k in ("adapter", "multi-portal", "remotive", "linkedin", "serp")):
+        for token, label in (
+            ("remotive", "Remotive API"),
+            ("linkedin", "LinkedIn"),
+            ("serp", "SERP"),
+        ):
+            if token in combined:
+                _add(label)
+        if not layers:
+            _add("Adapters")
+    return layers
+
+
+def _clean_error_text(message: str) -> str:
+    text = " ".join(str(message or "").split()).strip()
+    for prefix in ("ERROR:", "FAILED:"):
+        if text.upper().startswith(prefix):
+            text = text[len(prefix) :].strip()
+    return text[:400]
+
+
+def classify_scrape_error(
+    message: str,
+    *,
+    context: str = "scrape",
+    url: str = "",
+) -> dict[str, Any]:
+    """Return structured {stage, what, why, actions} with actionable next steps."""
+    raw = _clean_error_text(message)
+    low = raw.lower()
+    prefill = str(url or "").strip()
+
+    manual_action: dict[str, Any] = {
+        "label": "Import HTML manually",
+        "href": "#manual-html",
+        "focus_target": "#html-text",
+        "role": "secondary",
+    }
+    if prefill:
+        manual_action["prefill_url"] = prefill
+
+    retry_action: dict[str, Any] = {
+        "label": "Try again",
+        "href": "#scheduler",
+        "focus_target": "#scheduler button[type='submit']",
+        "role": "secondary",
+    }
+
+    # 1. Quota / billing limit
+    if any(k in low for k in ("kuota", "quota", "limit reached", "upgrade")):
+        return {
+            "stage": "store",
+            "what": "Scrape quota reached.",
+            "why": raw or "Your current plan has reached its scrape limit for this period.",
+            "actions": [
+                {"label": "View billing", "href": "/billing", "role": "secondary"},
+            ],
+        }
+
+    # 2. robots.txt refusal
+    if any(k in low for k in ("robots.txt", "blocked_robots", "robots")):
+        return {
+            "stage": "fetch",
+            "what": "Automated fetch was blocked by robots.txt.",
+            "why": raw or "This site disallows automated crawling, so lamarin.ai stopped without bypassing it.",
+            "actions": [manual_action],
+        }
+
+    # 3. Challenge / anti-bot / Cloudflare / CAPTCHA
+    if any(k in low for k in ("challenge", "anti-bot", "cloudflare", "captcha", "turnstile", "datadome")):
+        return {
+            "stage": "guard" if context == "ingest" else "fetch",
+            "what": "Job page returned a challenge or anti-bot screen.",
+            "why": raw or "Automated access was stopped by site verification before the job text could be read.",
+            "actions": [manual_action],
+        }
+
+    # 4. File format / size > 5 MB
+    if any(k in low for k in ("5 mb", "melebihi batas", "unsupported file format", "ukuran file", "ukuran teks")):
+        return {
+            "stage": "guard",
+            "what": "HTML input could not be accepted.",
+            "why": raw or "Save only the job posting page (under 5 MB) as a .html or .htm file.",
+            "actions": [
+                {
+                    "label": "Choose HTML file",
+                    "href": "#manual-html",
+                    "focus_target": "#html-file",
+                    "role": "secondary",
+                },
+                {
+                    "label": "Paste HTML",
+                    "href": "#manual-html",
+                    "focus_target": "#html-text",
+                    "role": "ghost",
+                },
+            ],
+        }
+
+    # 5. Missing or invalid URL
+    if any(k in low for k in ("canonical", "og:url", "url posting tidak valid", "url lowongan tidak ditemukan", "url wajib")):
+        return {
+            "stage": "fetch",
+            "what": "Job URL is missing or invalid.",
+            "why": raw or "Provide a complete http:// or https:// job posting URL for deduplication.",
+            "actions": [
+                {
+                    "label": "Add job URL",
+                    "href": "#manual-html",
+                    "focus_target": "#ingest-url",
+                    "role": "secondary",
+                },
+            ],
+        }
+
+    # 6. Empty HTML / missing posting body
+    if any(k in low for k in ("kosong", "empty", "no_text", "guard", "tidak memuat teks", "markup is required")):
+        return {
+            "stage": "guard",
+            "what": "Job posting content could not be verified.",
+            "why": raw or "The page was empty or did not contain enough job posting text.",
+            "actions": [
+                {
+                    "label": "Paste HTML",
+                    "href": "#manual-html",
+                    "focus_target": "#html-text",
+                    "role": "secondary",
+                    **({"prefill_url": prefill} if prefill else {}),
+                },
+                {
+                    "label": "Choose HTML file",
+                    "href": "#manual-html",
+                    "focus_target": "#html-file",
+                    "role": "ghost",
+                },
+            ],
+        }
+
+    # 7. Timeout / network / unreachable
+    if any(k in low for k in ("timeout", "timed out", "connection", "unreachable", "network", "dns", "502", "503", "504", "429")):
+        return {
+            "stage": "fetch",
+            "what": "Fetching the job page timed out or failed to connect.",
+            "why": raw or "The target site did not respond in time.",
+            "actions": [
+                retry_action,
+                {**manual_action, "role": "ghost"},
+            ],
+        }
+
+    # 8. Storage / DB write errors
+    if any(k in low for k in ("store", "simpan", "database", "sqlite", "write", "disk", "seen_jobs")):
+        return {
+            "stage": "store",
+            "what": "Could not save the scraped results.",
+            "why": raw or "Saving to the job list did not finish cleanly.",
+            "actions": [retry_action],
+        }
+
+    # 9. Non-generic fallback — always includes a concrete recovery action
+    stage = "guard" if context == "ingest" else "fetch"
+    if context == "ingest":
+        actions = [
+            {
+                "label": "Paste HTML",
+                "href": "#manual-html",
+                "focus_target": "#html-text",
+                "role": "secondary",
+            },
+            {
+                "label": "Choose HTML file",
+                "href": "#manual-html",
+                "focus_target": "#html-file",
+                "role": "ghost",
+            },
+        ]
+    else:
+        actions = [retry_action, {**manual_action, "role": "ghost"}]
+    return {
+        "stage": stage,
+        "what": "Step could not complete.",
+        "why": raw or "The process stopped before finishing this step.",
+        "actions": actions,
+    }
+
+
+def _extract_job_error_message(job: dict[str, Any]) -> str:
+    result = job.get("result") if isinstance(job.get("result"), dict) else {}
+    if result.get("error"):
+        return str(result["error"])
+    for line in reversed(list(job.get("log") or [])):
+        text = str(line or "").strip()
+        if text.upper().startswith(("ERROR:", "FAILED:")):
+            return text
+    if job.get("last_message"):
+        return str(job["last_message"])
+    return "The step stopped unexpectedly."
+
+
+_STAGE_STATUS_LABELS = {
+    "waiting": "Waiting",
+    "running": "Running",
+    "done": "Done",
+    "failed": "Failed",
+}
+
+
+def build_scrape_stages(
+    job: dict[str, Any] | None = None,
+    *,
+    ingest_error: str | None = None,
+    ingest_message: str | None = None,
+    ingest_url: str = "",
+) -> dict[str, Any] | None:
+    """Derive 3 ordered stages (fetch -> guard -> store) from existing job or ingest state."""
+    if ingest_error:
+        err = classify_scrape_error(ingest_error, context="ingest", url=ingest_url)
+        failed_key = err["stage"]
+        order = ("fetch", "guard", "store")
+        failed_idx = order.index(failed_key) if failed_key in order else 1
+        meta = [
+            ("fetch", "Read HTML", "Manual HTML input"),
+            ("guard", "Check content", "Posting guard validation"),
+            ("store", "Save results", "Deduplicate and save job"),
+        ]
+        stages = []
+        for idx, (key, label, detail) in enumerate(meta):
+            if idx < failed_idx:
+                st = "done"
+            elif idx == failed_idx:
+                st = "failed"
+            else:
+                st = "waiting"
+            stages.append(
+                {
+                    "key": key,
+                    "label": label,
+                    "detail": detail if st != "failed" else "",
+                    "status": st,
+                    "status_label": _STAGE_STATUS_LABELS[st],
+                    "layers": ["Manual HTML"] if key == "fetch" else [],
+                    "error": err if st == "failed" else None,
+                }
+            )
+        return {
+            "context": "ingest",
+            "heading": "Import progress",
+            "aria_label": "Manual HTML import stages",
+            "overall_status": "error",
+            "status_label": "Failed",
+            "status_tone": "danger",
+            "stages": stages,
+        }
+
+    if ingest_message:
+        stages = [
+            {
+                "key": "fetch",
+                "label": "Read HTML",
+                "detail": "Manual HTML input",
+                "status": "done",
+                "status_label": _STAGE_STATUS_LABELS["done"],
+                "layers": ["Manual HTML"],
+                "error": None,
+            },
+            {
+                "key": "guard",
+                "label": "Check content",
+                "detail": "Posting guard passed",
+                "status": "done",
+                "status_label": _STAGE_STATUS_LABELS["done"],
+                "layers": [],
+                "error": None,
+            },
+            {
+                "key": "store",
+                "label": "Save results",
+                "detail": ingest_message,
+                "status": "done",
+                "status_label": _STAGE_STATUS_LABELS["done"],
+                "layers": [],
+                "error": None,
+            },
+        ]
+        return {
+            "context": "ingest",
+            "heading": "Import progress",
+            "aria_label": "Manual HTML import stages",
+            "overall_status": "done",
+            "status_label": "Done",
+            "status_tone": "success",
+            "stages": stages,
+        }
+
+    if not job:
+        return None
+
+    job_status = str(job.get("status") or "queued").lower()
+    job_name = str(job.get("name") or "scrape").lower()
+    log_lines = [str(line) for line in (job.get("log") or [])]
+    result = job.get("result") if isinstance(job.get("result"), dict) else {}
+    layers = _detect_fetch_layers(log_lines, result, job_name)
+    job_url = str(job.get("job_url") or result.get("job_url") or "").strip()
+    log_blob = "\n".join(log_lines).lower()
+
+    status_map = {"fetch": "waiting", "guard": "waiting", "store": "waiting"}
+    error_obj: dict[str, Any] | None = None
+    overall_label = "Waiting"
+    overall_tone = "neutral"
+
+    if job_status == "queued":
+        overall_label = "Queued"
+        overall_tone = "warning"
+    elif job_status == "running":
+        overall_label = "Running"
+        overall_tone = "warning"
+        if any(k in log_blob for k in ("store", "simpan", "dedup", "tahap 2 (apply)", "apply")):
+            status_map = {"fetch": "done", "guard": "done", "store": "running"}
+        elif any(k in log_blob for k in ("guard", "tahap 1 (rank)", "verifikasi", "menilai")):
+            status_map = {"fetch": "done", "guard": "running", "store": "waiting"}
+        else:
+            status_map = {"fetch": "running", "guard": "waiting", "store": "waiting"}
+    elif job_status == "done":
+        overall_label = "Done"
+        overall_tone = "success"
+        status_map = {"fetch": "done", "guard": "done", "store": "done"}
+    elif job_status == "error":
+        overall_label = "Failed"
+        overall_tone = "danger"
+        raw_err = _extract_job_error_message(job)
+        error_obj = classify_scrape_error(raw_err, context="scrape", url=job_url)
+        explicit_stage = str(result.get("stage") or "").lower()
+        if explicit_stage == "rank":
+            # A rank failure after fetch/guard usually reflects fetch/guard extraction errors unless classified as store.
+            failed_key = error_obj["stage"]
+        elif explicit_stage == "apply":
+            failed_key = "store"
+        else:
+            failed_key = error_obj["stage"]
+        order = ("fetch", "guard", "store")
+        failed_idx = order.index(failed_key) if failed_key in order else 0
+        for idx, key in enumerate(order):
+            if idx < failed_idx:
+                status_map[key] = "done"
+            elif idx == failed_idx:
+                status_map[key] = "failed"
+            else:
+                status_map[key] = "waiting"
+        error_obj["stage"] = failed_key
+
+    # Check if adapter report returned any blocked_robots / error warnings while overall status is done.
+    portal_reports = result.get("portal_reports") if isinstance(result.get("portal_reports"), list) else []
+    fetch_detail = "Collecting posting data"
+    if layers:
+        fetch_detail = "Layer: " + ", ".join(layers)
+    elif portal_reports:
+        fetch_detail = f"{len(portal_reports)} source(s) checked"
+
+    guard_detail = "Checking posting content with posting guard"
+    if status_map["guard"] == "done":
+        guard_detail = "Content checks complete"
+
+    store_detail = "Saving deduplicated jobs"
+    if status_map["store"] == "done":
+        new_jobs = result.get("new_jobs")
+        if new_jobs is not None:
+            store_detail = f"{new_jobs} new job(s) saved"
+        else:
+            store_detail = "Results saved"
+
+    details = {"fetch": fetch_detail, "guard": guard_detail, "store": store_detail}
+    labels = {"fetch": "Fetch page", "guard": "Check content", "store": "Save results"}
+
+    stages = []
+    for key in ("fetch", "guard", "store"):
+        st = status_map[key]
+        stages.append(
+            {
+                "key": key,
+                "label": labels[key],
+                "detail": details[key] if st != "failed" else "",
+                "status": st,
+                "status_label": _STAGE_STATUS_LABELS[st],
+                "layers": layers if key == "fetch" else [],
+                "error": error_obj if st == "failed" else None,
+            }
+        )
+
+    return {
+        "context": job_name,
+        "heading": "Process stages",
+        "aria_label": "Scrape process stages",
+        "overall_status": job_status,
+        "status_label": overall_label,
+        "status_tone": overall_tone,
+        "stages": stages,
+    }
+
+
 def scrape_rows(
     root: Path,
     *,
@@ -887,8 +1481,10 @@ def scrape_rows(
                 "those records are kept."
             )
 
+        facts = build_job_card_facts(entry, title=str(title), company=str(company))
         rows.append(
             {
+                **facts,
                 "key": key,
                 "portal": entry.get("portal") or "-",
                 "source": entry.get("source") or "-",
@@ -896,9 +1492,10 @@ def scrape_rows(
                 "also_found_on": entry.get("also_found_on") or [],
                 "title": title,
                 "company": company,
-                "posted_date": entry.get("posted_date") or "-",
                 "fit": entry.get("fit") or "-",
                 "status": display_status,
+                "status_label": display_status,
+                "status_tone": _status_tone(display_status),
                 "raw_status": raw_status,
                 "status_reason": status_reason,
                 "manual_reason": entry.get("manual_reason") or "",
@@ -991,20 +1588,37 @@ def rank_rows(root: Path, shortlisted_only: bool = False) -> list[dict]:
             score_tone = "warning"
         else:
             score_tone = "neutral"
+        facts = build_job_card_facts(entry, title=str(title), company=str(company))
+        verdict = entry.get("rank_verdict") or "-"
+        if matched and matched.get("status"):
+            status_label = str(matched["status"])
+        elif veto_reasons:
+            status_label = "Disqualified"
+        elif shortlisted:
+            status_label = "Shortlist"
+        elif verdict and verdict != "-":
+            status_label = str(verdict)
+        else:
+            status_label = "Ranked"
         rows.append(
             {
+                **facts,
                 "key": key,
                 "title": title,
                 "company": company,
-                "initials": _company_initials(company),
                 "portal": str(entry.get("portal") or ""),
                 "location": str(entry.get("location") or ""),
-                "score": raw_score,
-                "score_pct": score_pct,
-                "score_tone": score_tone,
-                "verdict": entry.get("rank_verdict") or "-",
-                "reasons": entry.get("score_reasons") or {},
-                "veto_reasons": veto_reasons,
+                "verdict": verdict,
+                "status_label": status_label,
+                "status_tone": _status_tone(
+                    "disqualified"
+                    if veto_reasons
+                    else (
+                        matched["status"]
+                        if (matched and matched.get("status"))
+                        else ("shortlist" if shortlisted else "ranked")
+                    )
+                ),
                 "shortlisted": shortlisted,
                 "url": url,
                 "app_id": matched["id"] if matched else None,
@@ -1087,6 +1701,177 @@ def document_links(root: Path, raw_path: str) -> dict[str, Any]:
     }
 
 
+def _apply_status_meta(status: str) -> tuple[str, str]:
+    slug = str(status or "").strip().casefold()
+    if slug == "drafted":
+        return "Draft, not sent", "warning"
+    if slug == "approved":
+        return "Approved, ready to send", "info"
+    if slug == "applied":
+        return "Sent", "success"
+    if slug == "skipped":
+        return "Skipped", "neutral"
+    label = slug.capitalize() if slug else "Draft, not sent"
+    return label, _status_tone(slug)
+
+
+def classify_apply_error(
+    message: str,
+    *,
+    url: str = "",
+    app_id: str = "",
+) -> dict[str, Any]:
+    """Return actionable apply failure metadata with draft-safety reassurance."""
+    raw = _clean_error_text(message)
+    low = raw.lower()
+    reassurance = "Any previously saved draft remains safe and has not been lost."
+
+    retry_action: dict[str, Any] = {
+        "label": "Try again",
+        "href": "#url",
+        "retry_url": str(url or "").strip(),
+        "role": "secondary",
+    }
+
+    if any(k in low for k in ("kuota", "quota", "limit reached", "upgrade")):
+        return {
+            "stage": "save",
+            "what": "Draft could not be saved due to plan quota.",
+            "why": raw or "Your plan has reached its application limit for this period.",
+            "reassurance": reassurance,
+            "actions": [
+                {"label": "View billing", "href": "/billing", "role": "secondary"},
+            ],
+        }
+
+    if any(k in low for k in ("pdf", "verify", "verifikasi", "latex", "xelatex", "pdflatex", "compile")):
+        actions = [retry_action]
+        if app_id:
+            actions.append({"label": "Open draft", "href": f"#review-{app_id}", "role": "ghost"})
+        return {
+            "stage": "verify",
+            "what": "PDF verification did not pass.",
+            "why": raw or "The compiled PDF could not be verified automatically.",
+            "reassurance": reassurance,
+            "actions": actions,
+        }
+
+    if any(k in low for k in ("cover letter", "cover_letter", "surat lamaran")):
+        return {
+            "stage": "cover",
+            "what": "Cover letter drafting did not complete.",
+            "why": raw or "The cover letter step stopped before finishing.",
+            "reassurance": reassurance,
+            "actions": [retry_action],
+        }
+
+    if any(k in low for k in ("timeout", "timed out", "connection", "rate limit", "429", "502", "503", "504", "llm")):
+        return {
+            "stage": "cv",
+            "what": "Drafting timed out or the model did not respond.",
+            "why": raw or "The model request timed out before finishing the draft.",
+            "reassurance": reassurance,
+            "actions": [retry_action],
+        }
+
+    return {
+        "stage": "cv",
+        "what": "Draft preparation did not complete.",
+        "why": raw or "The process stopped before saving a new draft.",
+        "reassurance": reassurance,
+        "actions": [retry_action],
+    }
+
+
+def build_apply_stages(
+    job: dict[str, Any] | None,
+    *,
+    url: str = "",
+) -> dict[str, Any] | None:
+    """Derive 4 sequential stages (cv -> cover -> verify -> save) from existing job state."""
+    if not job:
+        return None
+    job_status = str(job.get("status") or "queued").lower()
+    log_lines = [str(line) for line in (job.get("log") or [])]
+    result = job.get("result") if isinstance(job.get("result"), dict) else {}
+    job_url = str(job.get("job_url") or result.get("url") or url or "").strip()
+    app_id = str(result.get("app_id") or "").strip()
+    log_blob = "\n".join(log_lines).lower()
+
+    order = ("cv", "cover", "verify", "save")
+    status_map = {key: "waiting" for key in order}
+    error_obj: dict[str, Any] | None = None
+    overall_label = "Queued"
+    overall_tone = "warning"
+
+    if job_status == "queued":
+        overall_label = "Queued"
+        overall_tone = "warning"
+    elif job_status == "running":
+        overall_label = "Running"
+        overall_tone = "warning"
+        if any(k in log_blob for k in ("recordapplication", "drafted", "save", "simpan")):
+            status_map = {"cv": "done", "cover": "done", "verify": "done", "save": "running"}
+        elif any(k in log_blob for k in ("verify", "verifikasi", "pdf", "compile", "latex", "xelatex", "pdflatex")):
+            status_map = {"cv": "done", "cover": "done", "verify": "running", "save": "waiting"}
+        elif any(k in log_blob for k in ("cover letter", "cover_letter", "surat lamaran")):
+            status_map = {"cv": "done", "cover": "running", "verify": "waiting", "save": "waiting"}
+        else:
+            status_map = {"cv": "running", "cover": "waiting", "verify": "waiting", "save": "waiting"}
+    elif job_status == "done":
+        overall_label = "Done"
+        overall_tone = "success"
+        status_map = {key: "done" for key in order}
+    elif job_status == "error":
+        overall_label = "Failed"
+        overall_tone = "danger"
+        raw_err = _extract_job_error_message(job)
+        error_obj = classify_apply_error(raw_err, url=job_url, app_id=app_id)
+        failed_key = error_obj["stage"] if error_obj["stage"] in order else "cv"
+        failed_idx = order.index(failed_key)
+        for idx, key in enumerate(order):
+            if idx < failed_idx:
+                status_map[key] = "done"
+            elif idx == failed_idx:
+                status_map[key] = "failed"
+            else:
+                status_map[key] = "waiting"
+
+    labels = {
+        "cv": "Build CV",
+        "cover": "Build cover letter",
+        "verify": "Verify PDF",
+        "save": "Save as drafted",
+    }
+    details = {
+        "cv": "Tailoring CV from your profile",
+        "cover": "Drafting role-specific cover letter",
+        "verify": "Checking compiled PDF layout",
+        "save": "Saved as draft, not sent (approve-first)",
+    }
+    stages = []
+    for key in order:
+        st = status_map[key]
+        stages.append(
+            {
+                "key": key,
+                "label": labels[key],
+                "detail": details[key] if st != "failed" else "",
+                "status": st,
+                "status_label": _STAGE_STATUS_LABELS[st],
+                "error": error_obj if st == "failed" else None,
+            }
+        )
+    return {
+        "heading": "Draft preparation stages",
+        "aria_label": "Application draft stages",
+        "overall_status": job_status,
+        "status_label": overall_label,
+        "status_tone": overall_tone,
+        "stages": stages,
+    }
+
+
 def apply_review_items(
     root: Path,
     *,
@@ -1119,8 +1904,12 @@ def apply_review_items(
         cover_links = document_links(root, cover_rel)
         entry["cv_exists"] = cv_resolved is not None
         entry["cover_exists"] = cover_resolved is not None
-        entry["cv_pdf"] = _pdf_counterpart(root, cv_rel)
-        entry["cover_letter_pdf"] = _pdf_counterpart(root, cover_rel)
+        entry["cv_pdf"] = _pdf_counterpart(root, cv_rel) or (
+            cv_rel if (cv_resolved is not None and cv_rel.lower().endswith(".pdf")) else None
+        )
+        entry["cover_letter_pdf"] = _pdf_counterpart(root, cover_rel) or (
+            cover_rel if (cover_resolved is not None and cover_rel.lower().endswith(".pdf")) else None
+        )
         entry["cv_download_path"] = cv_links["download_path"]
         entry["cv_blocked"] = cv_links["blocked"]
         entry["cover_download_path"] = cover_links["download_path"]
@@ -1129,6 +1918,9 @@ def apply_review_items(
         entry["cv_preview_note"] = cv_note
         entry["cover_preview"] = cover_preview
         entry["cover_preview_note"] = cover_note
+        status_label, status_tone = _apply_status_meta(str(entry.get("status") or ""))
+        entry["status_label"] = status_label
+        entry["status_tone"] = status_tone
         updated = str(entry.get("updated_at") or entry.get("created_at") or "")
         entry["date_display"] = updated[:10] if len(updated) >= 10 else "-"
         result.append(entry)

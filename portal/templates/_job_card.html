@@ -1,0 +1,164 @@
+{% from "_icons.html" import kpi_icon %}
+
+{% macro render_job_card(card, variant="rank", csrf_token="", show_actions=True) %}
+{% set is_compact = (variant == "compact") %}
+<article class="job-card job-card--{{ variant }}" data-job-card data-variant="{{ variant }}">
+  <div class="job-card-left">
+    {% if variant == "rank" %}
+      <span class="rank-star{% if card.shortlisted %} rank-star--active{% endif %}" title="{% if card.shortlisted %}Shortlisted{% else %}Not shortlisted{% endif %}">
+        {{ kpi_icon('star_fill' if card.shortlisted else 'star') }}
+      </span>
+    {% endif %}
+    <span class="avatar-initials" aria-hidden="true">{{ card.initials }}</span>
+    <div class="job-card-info">
+      <div class="job-card-head">
+        {% if is_compact %}
+          <strong class="draft-row-title job-card-title">{{ card.role }} — {{ card.company }}</strong>
+        {% else %}
+          <h3 class="rank-row-title job-card-title">{{ card.title }}</h3>
+        {% endif %}
+        {% if card.portal %}
+          <span class="rank-portal-tag">{{ card.portal }}</span>
+        {% endif %}
+        {% if card.status_label %}
+          <span class="status-pill status-pill--{{ card.status_tone }}">{{ card.status_label }}</span>
+        {% endif %}
+        {% if card.is_stale and card.fresh_badge %}
+          <span class="status-pill status-pill--danger" data-freshness-flag="stale">{{ card.fresh_badge }}</span>
+        {% endif %}
+      </div>
+
+      {% if not is_compact %}
+        <p class="job-card-company">{{ card.company }}</p>
+      {% endif %}
+
+      {% set terse_missing = (variant == "scrape") %}
+      {% set missing_labels = [] %}
+      {% if not card.salary_known %}{% set _ = missing_labels.append('salary') %}{% endif %}
+      {% if not card.work_mode_known %}{% set _ = missing_labels.append('mode') %}{% endif %}
+      {% if not card.location_known %}{% set _ = missing_labels.append('location') %}{% endif %}
+      {% if not card.posted_known %}{% set _ = missing_labels.append('date') %}{% endif %}
+      <dl class="job-card-facts" aria-label="Job details">
+        <div class="job-card-fact{% if not card.salary_known %} job-card-fact--missing{% endif %}" data-fact="salary">
+          <dt>Salary</dt>
+          <dd>{% if terse_missing and not card.salary_known %}<span aria-hidden="true">—</span><span class="sr-only">{{ card.salary_display }}</span>{% else %}{{ card.salary_display }}{% endif %}</dd>
+        </div>
+        <div class="job-card-fact{% if not card.work_mode_known %} job-card-fact--missing{% endif %}" data-fact="work_mode">
+          <dt>Mode</dt>
+          <dd>{% if terse_missing and not card.work_mode_known %}<span aria-hidden="true">—</span><span class="sr-only">{{ card.work_mode_display }}</span>{% else %}{{ card.work_mode_display }}{% endif %}</dd>
+        </div>
+        <div class="job-card-fact{% if not card.location_known %} job-card-fact--missing{% endif %}" data-fact="location">
+          <dt>Location</dt>
+          <dd>{% if terse_missing and not card.location_known %}<span aria-hidden="true">—</span><span class="sr-only">{{ card.location_display }}</span>{% else %}{{ card.location_display }}{% endif %}</dd>
+        </div>
+        <div class="job-card-fact{% if not card.posted_known %} job-card-fact--missing{% endif %}" data-fact="posted">
+          <dt>Posted</dt>
+          <dd>{% if terse_missing and not card.posted_known %}<span aria-hidden="true">—</span><span class="sr-only">{{ card.posted_display }}</span>{% else %}{{ card.posted_display }}{% if card.age_label %} <span class="job-card-age">· {{ card.age_label }}</span>{% endif %}{% endif %}</dd>
+        </div>
+      </dl>
+      {% if terse_missing and missing_labels %}
+        <p class="job-card-missing-summary">{{ missing_labels|length }} detail{{ 's' if missing_labels|length != 1 else '' }} not listed ({{ missing_labels|join(', ') }})</p>
+      {% endif %}
+
+      {% if card.status_reason and not (card.score is not none and (card.status_reason|string).startswith('Score ')) %}
+        <p class="job-card-note">{{ card.status_reason }}</p>
+      {% endif %}
+
+      {% if card.score_reasons_top %}
+        <ul class="job-card-reasons" aria-label="Match reasons">
+          {% for reason in card.score_reasons_top %}
+            <li>{{ reason }}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+
+      {% if variant == "rank" and (card.reasons or card.veto_reasons) %}
+        <details class="rank-row-details">
+          <summary>Score details</summary>
+          <div class="rank-details-body">
+            {% if card.reasons %}
+              <div>
+                <span class="rank-details-heading">Score breakdown</span>
+                <ul class="reason-list">
+                  {% for dimension, reason in card.reasons.items() %}
+                    <li><strong>{{ dimension }}</strong>: {{ reason }}</li>
+                  {% endfor %}
+                </ul>
+              </div>
+            {% endif %}
+            {% if card.veto_reasons %}
+              <div>
+                <span class="rank-details-heading">Disqualification reasons</span>
+                <ul class="reason-list">
+                  {% for reason in card.veto_reasons %}
+                    <li>{{ reason }}</li>
+                  {% endfor %}
+                </ul>
+              </div>
+            {% endif %}
+          </div>
+        </details>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="job-card-right">
+    {% if card.score is not none %}
+      <div class="rank-score-box job-card-score">
+        <div class="rank-score-head">
+          <span class="rank-score-label">Score</span>
+          <strong class="rank-score-val rank-score-val--{{ card.score_tone }}">{{ card.score }}</strong>
+        </div>
+        <progress class="rank-progress rank-progress--{{ card.score_tone }}" max="100" value="{{ card.score_pct }}"></progress>
+      </div>
+    {% elif variant == "scrape" and card.fit and card.fit != '-' %}
+      <div class="job-card-fit">
+        <span class="rank-score-label">Fit</span>
+        <strong class="dash-mono dash-mono--primary">{{ card.fit }}</strong>
+      </div>
+    {% endif %}
+
+    {% if show_actions and variant == "rank" %}
+      <div class="job-card-actions">
+        {% if card.url and card.url.startswith(('http://', 'https://')) %}
+          <form class="table-action-form" method="post" action="/apply">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="url" value="{{ card.url }}">
+            <button class="button" type="submit" data-busy-label="Preparing…">Prepare draft</button>
+          </form>
+        {% endif %}
+        <a class="button button--secondary" href="/skill-gaps?company={{ card.company|urlencode }}&amp;role={{ card.title|urlencode }}">Skill gaps</a>
+        {% if card.app_id %}
+          <a class="button button--ghost" href="/apply#review-{{ card.app_id }}">Review</a>
+        {% endif %}
+      </div>
+    {% elif show_actions and variant == "scrape" %}
+      <div class="job-card-actions scrape-action-group">
+        {% if card.can_process %}
+          <form class="table-action-form" method="post" action="/scrape/jobs/{{ card.key }}/process">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="button button--icon" type="submit" data-busy-label="Processing…" aria-label="Process job" title="Process job">
+              {{ kpi_icon('play') }}<span class="sr-only btn-label">Process job</span>
+            </button>
+          </form>
+        {% elif card.app_id and card.app_status == 'drafted' %}
+          <a class="button button--secondary button--icon" href="/apply" aria-label="Review draft" title="Review draft">
+            {{ kpi_icon('edit_note') }}<span class="sr-only">Review draft</span>
+          </a>
+        {% endif %}
+        {% if card.activity_id %}
+          <a class="button button--secondary button--icon" href="/activity?id={{ card.activity_id }}" aria-label="View activity details" title="View activity details">
+            {{ kpi_icon('history') }}<span class="sr-only">View activity details</span>
+          </a>
+        {% endif %}
+        <form class="table-action-form" method="post" action="/scrape/jobs/{{ card.key }}/delete" data-confirm="{{ card.delete_confirm }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="button button--danger button--icon" type="submit" data-busy-label="Deleting…" aria-label="Delete job" title="Delete job">
+            {{ kpi_icon('delete') }}<span class="sr-only btn-label">Delete job</span>
+          </button>
+        </form>
+      </div>
+    {% endif %}
+  </div>
+</article>
+{% endmacro %}

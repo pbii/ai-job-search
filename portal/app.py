@@ -3614,6 +3614,7 @@ def create_app(
         uid = _current_user_id(request)
         ctx = _ctx(request)
         summary = billing.get_billing_summary(app.state.root, uid)
+        job = _job_record(app, request)
         return render(
             request,
             "scrape.html",
@@ -3623,7 +3624,12 @@ def create_app(
                 ),
                 "adapters": adapters.adapter_catalog(app.state.root, uid),
                 "plan": summary["plan"],
-                "job": _job_record(app, request),
+                "job": job,
+                "job_stages": state_views.build_scrape_stages(job),
+                "ingest_stages": state_views.build_scrape_stages(
+                    ingest_message=ingest_message,
+                    ingest_error=ingest_error,
+                ),
                 "scheduler": _scrape_scheduler_for(uid).status(),
                 "message": message,
                 "ingest_message": ingest_message,
@@ -3681,6 +3687,7 @@ def create_app(
                 result_data={"error": msg},
                 last_msg=msg,
             )
+            job = _job_record(app, request)
             return render(
                 request,
                 "scrape.html",
@@ -3690,7 +3697,12 @@ def create_app(
                     ),
                     "adapters": adapters.adapter_catalog(app.state.root, uid),
                     "plan": summary["plan"],
-                    "job": _job_record(app, request),
+                    "job": job,
+                    "job_stages": state_views.build_scrape_stages(job),
+                    "ingest_stages": state_views.build_scrape_stages(
+                        ingest_error=msg,
+                        ingest_url=submitted_url,
+                    ),
                     "scheduler": _scrape_scheduler_for(uid).status(),
                     "message": None,
                     "ingest_message": None,
@@ -4017,6 +4029,7 @@ def create_app(
             "apply.html",
             {
                 "job": job,
+                "apply_stages": state_views.build_apply_stages(job, url=cleaned_url),
                 "error": error,
                 "message": message,
                 "url": cleaned_url,
@@ -4049,13 +4062,19 @@ def create_app(
             if isinstance(ent, dict) and str(ent.get("url") or "").strip().rstrip("/") == norm_target:
                 matched_key = str(k)
                 break
-        job_id = app.state.jobs.submit(
-            "apply",
-            lambda log: pipeline.run_apply(ctx, url, log),
-            user_id=uid,
-            job_key=matched_key,
-            job_url=url,
-        )
+        try:
+            job_id = app.state.jobs.submit(
+                "apply",
+                lambda log: pipeline.run_apply(ctx, url, log),
+                user_id=uid,
+                job_key=matched_key,
+                job_url=url,
+            )
+        except Exception as exc:  # noqa: BLE001 - avoid raw 500 on anticipated submit errors
+            return RedirectResponse(
+                f"/apply?error={quote(str(exc) or 'Could not start draft preparation. Try again.')}&url={quote(url)}",
+                status_code=303,
+            )
         return RedirectResponse(f"/apply?job={job_id}", status_code=303)
 
     @app.post("/apply/{app_id}/approve")

@@ -292,7 +292,7 @@ class PersistentActivityAndChainTests(unittest.TestCase):
         scrape_html = self.client.get("/scrape").text
         self.assertIn("Process job", scrape_html)
         self.assertIn('aria-label="Process job" title="Process job"', scrape_html)
-        self.assertIn('button--secondary button--icon button--sm', scrape_html)
+        self.assertIn('button--secondary button--icon', scrape_html)
 
         provider = ScriptedProvider(
             [
@@ -379,7 +379,7 @@ class PersistentActivityAndChainTests(unittest.TestCase):
         self.assertIn("drafted", updated_scrape)
         self.assertEqual(updated_scrape.count(f"/activity?id={job_id}"), 1)
         action_groups = re.findall(
-            r'<div class="scrape-action-group">(.*?)</div>', updated_scrape, re.S
+            r'<div class="[^"]*scrape-action-group[^"]*">(.*?)</div>', updated_scrape, re.S
         )
         actions = next(
             (group for group in action_groups if job_id in group), None

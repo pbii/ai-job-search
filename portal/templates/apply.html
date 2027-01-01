@@ -4,6 +4,55 @@
 {% block title %}Apply — lamarin.ai{% endblock %}
 {% block page_title %}Apply{% endblock %}
 
+{% macro render_apply_stages(stage_state) %}
+{% if stage_state %}
+<div class="scrape-stages-wrap" data-apply-stages data-overall-status="{{ stage_state.overall_status }}">
+  <div class="scrape-stages-head">
+    <span class="scrape-stages-title">{{ stage_state.heading }}</span>
+    {% if stage_state.status_label %}
+      <span class="status-pill status-pill--{{ stage_state.status_tone }}" data-stages-status-pill>{{ stage_state.status_label }}</span>
+    {% endif %}
+  </div>
+  <ol class="scrape-stages" aria-label="{{ stage_state.aria_label }}">
+    {% for stage in stage_state.stages %}
+    <li class="scrape-stage scrape-stage--{{ stage.status }}" data-stage="{{ stage.key }}" data-stage-state="{{ stage.status }}"{% if stage.status == 'running' %} aria-current="step"{% endif %}>
+      <span class="scrape-stage-dot" aria-hidden="true"></span>
+      <div class="scrape-stage-body">
+        <div class="scrape-stage-row">
+          <span class="scrape-stage-label">{{ stage.label }}</span>
+          <span class="scrape-stage-status" data-stage-status-label>{{ stage.status_label }}</span>
+        </div>
+        {% if stage.detail %}
+          <p class="scrape-stage-detail">{{ stage.detail }}</p>
+        {% endif %}
+        {% if stage.status == 'failed' and stage.error %}
+          <div class="scrape-stage-error" role="alert" data-apply-stage-error>
+            <p class="scrape-stage-error-what">{{ stage.error.what }}</p>
+            <p class="scrape-stage-error-why">{{ stage.error.why }}</p>
+            {% if stage.error.reassurance %}
+              <p class="apply-stage-reassurance">{{ stage.error.reassurance }}</p>
+            {% endif %}
+            {% if stage.error.actions %}
+              <div class="scrape-stage-actions">
+                {% for action in stage.error.actions %}
+                  <a
+                    class="button button--{{ action.role }}"
+                    href="{{ action.href }}"
+                    {% if action.retry_url %}data-retry-url="{{ action.retry_url }}"{% endif %}
+                  >{{ action.label }}</a>
+                {% endfor %}
+              </div>
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+</div>
+{% endif %}
+{% endmacro %}
+
 {% block content %}
 <section class="section card">
   <div class="card-head">
@@ -35,14 +84,33 @@
   </form>
 </section>
 
-{% include "_job.html" %}
+<div id="apply-live-stages" aria-live="polite"></div>
+
+{% if job %}
+<section class="card card--job" id="job-panel" data-job-id="{{ job.id }}" data-job-status="{{ job.status }}">
+  <div class="card-head">
+    <h2>Job status</h2>
+  </div>
+  <p>Status: <strong id="job-status">{{ job.status }}</strong></p>
+  {{ render_apply_stages(apply_stages) }}
+  <details class="job-log" open>
+    <summary>Job log</summary>
+    <pre class="code-block code-block--log" id="job-log">{{ job.log|join('\n') }}</pre>
+  </details>
+  {% if job.status in ['queued', 'running'] %}
+  <p class="source-note" role="status">Running… this page updates automatically.</p>
+  <script src="{{ url_for('static', path='job.js') }}" defer></script>
+  {% endif %}
+</section>
+{% endif %}
 
 {% if job and job.status == 'done' and job.result %}
 <section class="section card card--result apply-result-card">
   <div class="card-head">
     <h2>Application result</h2>
     {% if job.result.approval_status %}
-    <span class="status-pill status-pill--info">{{ job.result.approval_status }}</span>
+    {% set res_st = (job.result.approval_status or '')|lower %}
+    <span class="status-pill status-pill--{% if res_st == 'drafted' %}warning{% elif res_st == 'approved' %}info{% elif res_st == 'applied' %}success{% else %}neutral{% endif %}">{% if res_st == 'drafted' %}Draft, not sent{% else %}{{ job.result.approval_status }}{% endif %}</span>
     {% endif %}
   </div>
   {% if job.result.decision == 'applied' %}
@@ -124,7 +192,7 @@
           <div class="apply-row-heading">
             <div class="apply-row-title-row">
               <h3 class="apply-row-title">{{ item.role }} — {{ item.company }}</h3>
-              <span class="status-pill status-pill--{{ pill_tone }}">{{ item.status }}</span>
+              <span class="status-pill status-pill--{{ item.status_tone }}">{{ item.status_label }}</span>
               {% if item.fit_rating is not none %}
               <span class="status-pill status-pill--success">Fit score: {{ item.fit_rating }}</span>
               {% endif %}
@@ -162,27 +230,29 @@
         {% endif %}
 
         <div class="apply-doc-actions">
+          {% set is_approved_pdf_gate = (item.status == 'approved' and (item.cv_pdf or item.cover_letter_pdf)) %}
           {% if item.cv_pdf %}
-          <button class="button button--secondary button--sm" type="button" data-pdf-preview-trigger
+          <button {% if is_approved_pdf_gate %}class="button"{% else %}class="button button--secondary"{% endif %} type="button" data-pdf-preview-trigger
+            data-pdf-app-id="{{ item.id }}"
             data-pdf-path="{{ item.cv_pdf }}" data-pdf-doc-type="CV" data-pdf-company="{{ item.company or '' }}"
             data-pdf-role="{{ item.role or '' }}"
-            aria-label="View CV PDF for {{ item.company or 'application' }} — {{ item.role or '' }}">View
-            document</button>
+            aria-label="View CV PDF for {{ item.company or 'application' }} — {{ item.role or '' }}">{% if is_approved_pdf_gate %}Preview PDF{% else %}View document{% endif %}</button>
           {% elif item.cv_blocked %}
-          <button class="button button--secondary button--sm" type="button" disabled aria-disabled="true"
+          <button class="button button--secondary" type="button" disabled aria-disabled="true"
             title="PDF not ready yet">Download CV</button>
-          {% elif item.cv_download_path %}<a class="button button--secondary button--sm"
+          {% elif item.cv_download_path %}<a class="button button--secondary"
             href="/download?path={{ item.cv_download_path|urlencode }}">Download CV</a>{% endif %}
           {% if item.cover_letter_pdf %}
-          <button class="button button--secondary button--sm" type="button" data-pdf-preview-trigger
+          <button {% if is_approved_pdf_gate and not item.cv_pdf %}class="button"{% else %}class="button button--secondary"{% endif %} type="button" data-pdf-preview-trigger
+            data-pdf-app-id="{{ item.id }}"
             data-pdf-path="{{ item.cover_letter_pdf }}" data-pdf-doc-type="Cover letter"
             data-pdf-company="{{ item.company or '' }}" data-pdf-role="{{ item.role or '' }}"
             aria-label="View cover letter PDF for {{ item.company or 'application' }} — {{ item.role or '' }}">{% if
-            item.cv_pdf %}Cover letter{% else %}View document{% endif %}</button>
+            item.cv_pdf %}Cover letter{% elif is_approved_pdf_gate %}Preview PDF{% else %}View document{% endif %}</button>
           {% elif item.cover_blocked %}
-          <button class="button button--secondary button--sm" type="button" disabled aria-disabled="true"
+          <button class="button button--secondary" type="button" disabled aria-disabled="true"
             title="PDF not ready yet">Download cover letter</button>
-          {% elif item.cover_download_path %}<a class="button button--secondary button--sm"
+          {% elif item.cover_download_path %}<a class="button button--secondary"
             href="/download?path={{ item.cover_download_path|urlencode }}">Download cover letter</a>{% endif %}
           <a class="button button--ghost button--sm button--pill"
             href="/skill-gaps?company={{ item.company|urlencode }}&role={{ item.role|urlencode }}">{{
@@ -250,6 +320,7 @@
           </div>
         </div>
         {% elif item.status == 'approved' %}
+        {% set has_pdf_preview = (item.cv_pdf or item.cover_letter_pdf) %}
         <div class="apply-controls">
           <div class="form apply-revise-field">
             <div class="field">
@@ -271,9 +342,12 @@
             </form>
             <form class="table-action-form" method="post" action="/apply/{{ item.id }}/mark-applied">
               {% include "_csrf.html" %}
-              <button class="button" type="submit" data-busy-label="Saving…">{{ kpi_icon('send') }}<span>Mark sent</span></button>
+              <button {% if has_pdf_preview %}class="button button--secondary"{% else %}class="button"{% endif %} type="submit" data-send-gate="{{ item.id }}" data-busy-label="Saving…">{{ kpi_icon('send') }}<span>Mark sent</span></button>
             </form>
           </div>
+          {% if has_pdf_preview %}
+          <p class="field-help apply-gate-note" data-send-gate-note="{{ item.id }}">Open PDF preview to verify the exact file before marking sent.</p>
+          {% endif %}
         </div>
         {% elif item.status == 'applied' %}
         <div class="apply-controls">
@@ -307,4 +381,5 @@
 
 {% block scripts %}
 <script src="{{ url_for('static', path='pdf-preview.js') }}" defer></script>
+<script src="{{ url_for('static', path='apply.js') }}" defer></script>
 {% endblock %}
