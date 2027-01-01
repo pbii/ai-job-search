@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_icons.html" import kpi_icon %}
+{% from "_icons.html" import kpi_icon, empty_state %}
 
 {% block title %}Report — lamarin.ai{% endblock %}
 {% block page_title %}Report{% endblock %}
@@ -108,7 +108,7 @@
   </div>
   {% else %}
   <div class="report-md-empty" id="report-md-preview">
-    <p>No data available.</p>
+    {{ empty_state("No report generated yet. Run a scrape and rank jobs first to populate your report.", "Start scrape", "/scrape", "primary") }}
   </div>
   {% endif %}
 </section>

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_icons.html" import kpi_icon %}
+{% from "_icons.html" import kpi_icon, empty_state %}
 
 {% block title %}Apply — lamarin.ai{% endblock %}
 {% block page_title %}Apply{% endblock %}
@@ -70,6 +70,7 @@
   {% endif %}
   {% if message %}<p class="alert alert--success" role="status">{{ message }}</p>{% endif %}
   {% if error %}<p class="alert alert--error" role="alert">{{ error }}</p>{% endif %}
+  <p class="data-boundary-note">Third-party egress: preparing a draft sends your profile summary and job description to the configured LLM provider. Drafts are never sent to employers automatically.</p>
   <form class="form" method="post" action="/apply">
     {% include "_csrf.html" %}
     <div class="form-row--inline">
@@ -373,7 +374,7 @@
     {% endfor %}
   </div>
   {% else %}
-  <p class="empty">No drafts yet.</p>
+  {{ empty_state("No drafts yet. Choose a ranked job to prepare your first application draft.", "Open rank", "/rank", "primary") }}
   {% endif %}
 </section>
 {% include "_pdf_preview_modal.html" %}

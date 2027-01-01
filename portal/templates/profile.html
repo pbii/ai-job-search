@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import kpi_icon %}
 
 {% block title %}Profile &amp; criteria — lamarin.ai{% endblock %}
 {% block page_title %}Profile &amp; criteria{% endblock %}
@@ -11,14 +12,29 @@
     <div class="card-head">
       <h2>Fill from CV</h2>
     </div>
+    <p class="data-boundary-note">Local only: CV parsing runs locally on this server and stays a preview until you click Save.</p>
     <form class="form" method="post" action="/profile/from-cv" enctype="multipart/form-data">
       {% include "_csrf.html" %}
       <div class="form-row--inline">
-        <div class="field">
+        <div class="field{% if field_errors and field_errors.cv_file %} is-invalid{% endif %}">
           <label for="cv-upload-file">CV file (.pdf or .docx)<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
-          <input id="cv-upload-file" name="cv_file" type="file"
+          <label class="file-dropzone" for="cv-upload-file" data-file-dropzone data-accept=".pdf,.docx"
+            data-max-bytes="{{ cv_max_bytes or 10485760 }}" data-max-label="{{ cv_max_mb or 10 }} MB">
+            <span class="file-dropzone-left">
+              <span class="button button--secondary button--sm">Choose file</span>
+              <span class="file-dropzone-name" id="cv-file-name">No file selected</span>
+            </span>
+            <span class="file-dropzone-meta" id="cv-file-size"></span>
+            <span class="file-dropzone-icon" aria-hidden="true">{{ kpi_icon('upload') }}</span>
+          </label>
+          <input class="sr-only" id="cv-upload-file" name="cv_file" type="file"
             accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-            required>
+            aria-describedby="cv-upload-help{% if field_errors and field_errors.cv_file %} cv-upload-file-error{% endif %}"
+            {% if field_errors and field_errors.cv_file %} aria-invalid="true"{% endif %} required>
+          <p class="field-help" id="cv-upload-help">Drag and drop or click to choose. Allowed: .pdf, .docx. Max {{ cv_max_mb or 10 }} MB.</p>
+          {% if field_errors and field_errors.cv_file %}
+          <p class="field-error" id="cv-upload-file-error" data-field-error-for="cv-upload-file" role="alert">{{ field_errors.cv_file }}</p>
+          {% endif %}
         </div>
         <div class="form-actions">
           <button class="button button--secondary" type="submit" data-busy-label="Extracting…">Submit</button>
@@ -36,6 +52,7 @@
     </div>
     <p class="source-note">Account: <strong>{{ user.email }}</strong> · Version v{{ saved_version |
       default(profile.version) }}</p>
+    <p class="data-boundary-note">Local storage: profile data stays on this server. Only relevant excerpts are sent to the configured LLM provider when ranking or drafting.</p>
     {% if cv_preview %}
     <div class="alert alert--info cv-preview-banner" role="status">
       <strong>CV extraction preview ({{ cv_filename }}):</strong> Changed fields are highlighted green and empty fields
@@ -46,8 +63,18 @@
       {% endif %}
     </div>
     {% endif %}
-    <form class="form" method="post" action="/profile">
+    <form class="form" method="post" action="/profile" data-autosave-form="profile" data-base-version="{{ saved_version | default(profile.version) }}" data-stepper-form>
       {% include "_csrf.html" %}
+      <div class="autosave-bar" hidden>
+        <span class="autosave-status" data-autosave-status aria-live="polite"></span>
+        <button class="button button--ghost button--sm" type="button" data-autosave-discard hidden>Discard draft</button>
+      </div>
+      <div class="stepper-nav" role="tablist" aria-label="Profile form steps">
+        <button class="button button--secondary stepper-tab is-active" type="button" role="tab" aria-selected="true" data-step-tab="1">1. Basic info</button>
+        <button class="button button--secondary stepper-tab" type="button" role="tab" aria-selected="false" data-step-tab="2">2. Experience &amp; skills</button>
+        <button class="button button--secondary stepper-tab" type="button" role="tab" aria-selected="false" data-step-tab="3">3. Review &amp; save</button>
+      </div>
+      <div data-step-panel="1">
       <div class="field-grid">
         <div
           class="field{% if 'name' in changed_fields %} field--changed{% elif cv_preview and 'name' in empty_fields %} field--empty{% endif %}">
@@ -70,7 +97,7 @@
           <label for="prof-phone">Phone{% if 'phone' in changed_fields %} <span
               class="field-changed-tag">Changed</span>{% endif %}{% if cv_preview and 'phone' in empty_fields %} <span
               class="field-empty-tag">Empty — fill manually</span>{% endif %}</label>
-          <input id="prof-phone" name="phone" value="{{ profile.phone }}" placeholder="+62 ...">
+          <input id="prof-phone" name="phone" data-normalize="phone" value="{{ profile.phone }}" placeholder="+62 ...">
         </div>
         <div
           class="field{% if 'location' in changed_fields %} field--changed{% elif cv_preview and 'location' in empty_fields %} field--empty{% endif %}">
@@ -84,7 +111,7 @@
         <div class="field{% if cv_preview and 'salary_expectation' in empty_fields %} field--empty{% endif %}">
           <label for="prof-salary">Salary expectation{% if cv_preview and 'salary_expectation' in empty_fields %} <span
               class="field-empty-tag">Empty — fill manually</span>{% endif %}</label>
-          <input id="prof-salary" name="salary_expectation" value="{{ profile.salary_expectation }}"
+          <input id="prof-salary" name="salary_expectation" data-validate="salary" data-normalize="salary" value="{{ profile.salary_expectation }}"
             placeholder="e.g. USD 2000/month">
         </div>
         <div class="field{% if cv_preview and 'status' in empty_fields %} field--empty{% endif %}">
@@ -93,12 +120,18 @@
           <input id="prof-status" name="status" value="{{ profile.status }}" placeholder="Open to remote backend roles">
         </div>
       </div>
+      <div class="stepper-actions">
+        <span class="field-help">Step 1 of 3</span>
+        <button class="button button--secondary" type="button" data-step-next>Next: Experience &amp; skills</button>
+      </div>
+      </div>
+      <div data-step-panel="2" hidden>
       <div
         class="field field--wide{% if 'summary' in changed_fields %} field--changed{% elif cv_preview and 'summary' in empty_fields %} field--empty{% endif %}">
         <label for="prof-summary">Professional summary{% if 'summary' in changed_fields %} <span
             class="field-changed-tag">Changed</span>{% endif %}{% if cv_preview and 'summary' in empty_fields %} <span
             class="field-empty-tag">Empty — fill manually</span>{% endif %}</label>
-        <textarea id="prof-summary" name="summary" rows="3">{{ profile.summary }}</textarea>
+        <textarea id="prof-summary" name="summary" rows="3" data-char-limit="600">{{ profile.summary }}</textarea>
       </div>
       <div
         class="field field--wide{% if 'skills' in changed_fields %} field--changed{% elif cv_preview and 'skills' in empty_fields %} field--empty{% endif %}">
@@ -136,7 +169,7 @@
           <label for="prof-github">GitHub profile (username or URL){% if 'github_url' in changed_fields %} <span
               class="field-changed-tag">Changed</span>{% endif %}{% if cv_preview and 'github_url' in empty_fields %}
             <span class="field-empty-tag">Empty — fill manually</span>{% endif %}</label>
-          <input id="prof-github" name="github_url" value="{{ profile.github_url }}"
+          <input id="prof-github" name="github_url" data-validate="url" data-normalize="url" value="{{ profile.github_url }}"
             placeholder="https://github.com/username">
         </div>
         <div
@@ -148,8 +181,17 @@
             placeholder="e.g. https://portfolio.example.com, https://linkedin.com/in/username">
         </div>
       </div>
-      <div class="form-actions">
-        <button class="button" type="submit" data-busy-label="Saving…">Save</button>
+      <div class="stepper-actions">
+        <button class="button button--ghost" type="button" data-step-prev>Back</button>
+        <button class="button button--secondary" type="button" data-step-next>Next: Review &amp; save</button>
+      </div>
+      </div>
+      <div data-step-panel="3" hidden>
+        <dl class="stepper-summary" data-step-summary aria-label="Profile review summary"></dl>
+        <div class="form-actions">
+          <button class="button button--ghost" type="button" data-step-prev>Back</button>
+          <button class="button" type="submit" data-busy-label="Saving…">Save</button>
+        </div>
       </div>
     </form>
 </section>
@@ -175,8 +217,12 @@
       </div>
     </div>
   </form>
-  <form class="form" method="post" action="/profile/criteria">
+  <form class="form" method="post" action="/profile/criteria" data-autosave-form="criteria" data-base-version="1">
     {% include "_csrf.html" %}
+    <div class="autosave-bar" hidden>
+      <span class="autosave-status" data-autosave-status aria-live="polite"></span>
+      <button class="button button--ghost button--sm" type="button" data-autosave-discard hidden>Discard draft</button>
+    </div>
     <div class="field field--wide">
       <label for="crit-preset">Criteria / preset name</label>
       <input id="crit-preset" name="preset_name" value="{{ criteria.preset_name }}" placeholder="e.g. Custom">
@@ -201,7 +247,7 @@
       </div>
       <div class="field">
         <label for="crit-salary">Minimum salary</label>
-        <input id="crit-salary" name="min_salary" value="{{ criteria.min_salary }}" placeholder="USD 1500/month">
+        <input id="crit-salary" name="min_salary" data-validate="salary" data-normalize="salary" value="{{ criteria.min_salary }}" placeholder="USD 1500/month">
       </div>
     </div>
     <div class="field-grid">
@@ -307,8 +353,9 @@
   <div class="card-head">
     <h2>Delete account</h2>
   </div>
+  <p class="risk-note">Irreversible: permanently deletes your account, profile, documents, and history on this server.</p>
   <form class="form" method="post" action="/account/delete"
-    data-confirm="Permanently delete this account? All data will be lost.">
+    data-confirm="Permanently delete account '{{ user.email }}'? All data will be lost." data-confirm-label="Delete account">
     {% include "_csrf.html" %}
     <div class="form-row--inline">
       <div class="field">

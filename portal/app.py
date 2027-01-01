@@ -233,6 +233,17 @@ class RequireLoginMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
+def _map_form_error(
+    message: str,
+    rules: list[tuple[tuple[str, ...], str]],
+) -> str | None:
+    lowered = str(message or "").casefold()
+    for keywords, field in rules:
+        if any(kw in lowered for kw in keywords):
+            return field
+    return None
+
+
 def _current_user_id(request: Request) -> str:
     raw = str(request.session.get("user_id") or saas_db.OWNER_USER_ID).strip()
     return raw or saas_db.OWNER_USER_ID
@@ -905,6 +916,7 @@ def create_app(
                 status_code=400,
             )
         if password != password_confirm:
+            msg = "Passwords do not match — enter the exact same password in both fields."
             return render(
                 request,
                 "reset_password.html",
@@ -912,7 +924,8 @@ def create_app(
                     "token": token,
                     "token_valid": True,
                     "success": False,
-                    "error": "Passwords do not match.",
+                    "error": msg,
+                    "field_errors": {"password_confirm": msg},
                 },
                 status_code=400,
             )
@@ -922,6 +935,7 @@ def create_app(
             )
         except ValueError as exc:
             still_valid = saas_db.verify_password_reset_token(app.state.root, token) is not None
+            msg = str(exc)
             return render(
                 request,
                 "reset_password.html",
@@ -929,7 +943,8 @@ def create_app(
                     "token": token if still_valid else "",
                     "token_valid": still_valid,
                     "success": False,
-                    "error": str(exc),
+                    "error": msg,
+                    "field_errors": {"password": msg} if still_valid else {},
                 },
                 status_code=400,
             )
@@ -987,10 +1002,25 @@ def create_app(
             )
             tenants.ensure_tenant_workspace(app.state.root, user["id"])
         except ValueError as exc:
+            err_msg = str(exc)
+            mapped_field = _map_form_error(
+                err_msg,
+                [
+                    (("email",), "email"),
+                    (("password", "kata sandi", "8 "), "password"),
+                    (("name", "nama"), "name"),
+                ],
+            )
+            field_errors = {mapped_field: err_msg} if mapped_field else {}
             return render(
                 request,
                 "register.html",
-                {"error": str(exc), "email": email.strip(), "name": name.strip()},
+                {
+                    "error": err_msg,
+                    "email": email.strip(),
+                    "name": name.strip(),
+                    "field_errors": field_errors,
+                },
                 status_code=400,
             )
         request.session["authenticated"] = True
@@ -1199,6 +1229,7 @@ def create_app(
         cv_sanitizations: list[str] | None = None,
         message: str | None = None,
         error: str | None = None,
+        field_errors: dict[str, str] | None = None,
         status_code: int = 200,
     ) -> HTMLResponse:
         user = saas_db.get_user(app.state.root, uid)
@@ -1231,8 +1262,11 @@ def create_app(
                 "cv_preview": cv_preview,
                 "cv_filename": cv_filename,
                 "cv_sanitizations": cv_sanitizations or [],
+                "cv_max_bytes": cv_profile.MAX_CV_BYTES,
+                "cv_max_mb": cv_profile.MAX_CV_BYTES // (1024 * 1024),
                 "message": message,
                 "error": error,
+                "field_errors": field_errors or {},
             },
             status_code=status_code,
         )
@@ -1283,24 +1317,26 @@ def create_app(
             )
 
         if cv_file is None or not (cv_file.filename or "").strip():
-            err_msg = "Select a CV file (.pdf or .docx) before uploading."
+            err_msg = "Select a CV file (.pdf or .docx) before uploading. Max size: 10 MB."
             _record_cv_activity("failed", log_lines=[f"FAILED: {err_msg}"], result_data={"error": err_msg}, last_msg=err_msg)
             return _render_profile_page(
                 request,
                 uid,
                 error=err_msg,
+                field_errors={"cv_file": err_msg},
                 status_code=400,
             )
         filename = Path(cv_file.filename or "cv").name
         try:
             ext = Path(filename).suffix.lower()
             if ext not in cv_profile.ALLOWED_EXTENSIONS:
-                err_msg = "Unsupported file format. Upload one .pdf or .docx file."
+                err_msg = "Unsupported file format. Upload one .pdf or .docx file (max 10 MB)."
                 _record_cv_activity("failed", log_lines=[f"File: {filename}", f"FAILED: {err_msg}"], result_data={"error": err_msg}, last_msg=err_msg)
                 return _render_profile_page(
                     request,
                     uid,
                     error=err_msg,
+                    field_errors={"cv_file": err_msg},
                     status_code=400,
                 )
             chunks: list[bytes] = []
@@ -1317,6 +1353,7 @@ def create_app(
                         request,
                         uid,
                         error=err_msg,
+                        field_errors={"cv_file": err_msg},
                         status_code=400,
                     )
                 chunks.append(chunk)
@@ -1328,6 +1365,7 @@ def create_app(
                     request,
                     uid,
                     error=err_msg,
+                    field_errors={"cv_file": err_msg},
                     status_code=400,
                 )
         finally:
@@ -1349,6 +1387,7 @@ def create_app(
                 request,
                 uid,
                 error=err_msg,
+                field_errors={"cv_file": err_msg},
                 status_code=400,
             )
 
@@ -1944,6 +1983,8 @@ def create_app(
         message: str | None = None,
         job: dict | None = None,
         new_extension_token: dict | None = None,
+        field_errors: dict[str, str] | None = None,
+        submitted_values: dict[str, str] | None = None,
     ) -> dict:
         ctx = tenants.context_for_user(app.state, user_id)
         cfg = None
@@ -1996,6 +2037,8 @@ def create_app(
             "edit": edit,
             "error": error,
             "message": message,
+            "field_errors": field_errors or {},
+            "submitted_values": submitted_values or {},
             "job": job,
             "extension_tokens": tokens.list_tokens(
                 ctx.root, user_id=user_id, db_root=app.state.root
@@ -2354,10 +2397,39 @@ def create_app(
                     interval_hours=cfg.schedule.gmail_sync_interval_hours,
                 )
         except ConfigError as exc:
+            err_msg = str(exc)
+            submitted_values = {
+                "base_url": base_url.strip(),
+                "model": model.strip(),
+                "max_completion_tokens": max_completion_tokens.strip(),
+                "provider": provider.strip(),
+                "fallback_providers": fallback_providers.strip(),
+                "scrape_interval_hours": (scrape_interval_hours or "").strip() if scrape_interval_hours is not None else "",
+                "gmail_sync_interval_hours": (gmail_sync_interval_hours or "").strip() if gmail_sync_interval_hours is not None else "",
+                "notify_recipient_email": (notify_recipient_email or "").strip() if notify_recipient_email is not None else "",
+            }
+            mapped_field = _map_form_error(
+                err_msg,
+                [
+                    (("token", "completion"), "max_completion_tokens"),
+                    (("gmail sync", "gmail_sync", "1–24", "1-24", "24"), "gmail_sync_interval_hours"),
+                    (("interval", "scrape", "1–12", "1-12"), "scrape_interval_hours"),
+                    (("email", "penerima", "recipient"), "notify_recipient_email"),
+                    (("base_url", "server url", "http"), "base_url"),
+                    (("model",), "model"),
+                    (("provider", "search"), "provider"),
+                ],
+            )
+            field_errors = {mapped_field: err_msg} if mapped_field else {}
             return render(
                 request,
                 "settings.html",
-                _settings_context(user_id=_current_user_id(request), error=str(exc)),
+                _settings_context(
+                    user_id=_current_user_id(request),
+                    error=err_msg,
+                    field_errors=field_errors,
+                    submitted_values=submitted_values,
+                ),
                 status_code=400,
             )
         return RedirectResponse(
@@ -3330,8 +3402,20 @@ def create_app(
         return RedirectResponse(f"/interview?job={job_id}", status_code=303)
 
     @app.get("/outcome", response_class=HTMLResponse)
-    def outcome_page(request: Request, message: str | None = None) -> HTMLResponse:
+    def outcome_page(
+        request: Request,
+        message: str | None = None,
+        filter: str = Query(""),
+    ) -> HTMLResponse:
         ctx = _ctx(request)
+        raw_filter = filter.strip().lower()
+        allowed_filters = {"all", "offer", "interview", "rejected"}
+        filter_notice = ""
+        if raw_filter and raw_filter not in allowed_filters:
+            filter_notice = f"Unknown filter '{raw_filter}'. Showing all tracked applications."
+            active_filter = "all"
+        else:
+            active_filter = raw_filter or "all"
         return render(
             request,
             "outcome.html",
@@ -3339,6 +3423,8 @@ def create_app(
                 "applications": state_views.tracker_applications(ctx.root),
                 "history": state_views.outcome_history(ctx.root),
                 "message": message,
+                "active_filter": active_filter,
+                "filter_notice": filter_notice,
             },
         )
 
@@ -3438,7 +3524,10 @@ def create_app(
 
     @app.get("/salary", response_class=HTMLResponse)
     def salary_page(request: Request, error: str | None = None) -> HTMLResponse:
+        uid = _current_user_id(request)
         ctx = _ctx(request)
+        saved_prof = saas_db.get_profile(app.state.root, uid)
+        default_city = str(saved_prof.get("location") or "").strip() if saved_prof else ""
         return render(
             request,
             "salary.html",
@@ -3446,7 +3535,8 @@ def create_app(
                 "result": None,
                 "error": error,
                 "company": "",
-                "city": "",
+                "city": default_city,
+                "city_from_profile": bool(default_city),
                 "overview": state_views.salary_overview(ctx.root),
             },
         )
@@ -3610,18 +3700,33 @@ def create_app(
         ingest_error: str | None = None,
         history_message: str | None = None,
         history_error: str | None = None,
+        sort: str = Query(""),
     ) -> HTMLResponse:
         uid = _current_user_id(request)
         ctx = _ctx(request)
         summary = billing.get_billing_summary(app.state.root, uid)
         job = _job_record(app, request)
+        raw_sort = sort.strip().lower()
+        filter_notice = ""
+        if raw_sort and raw_sort not in state_views.SORT_LABELS:
+            filter_notice = f"Unknown sort '{raw_sort}'. Using Newest posted."
+            sort_key = "newest"
+        else:
+            sort_key = raw_sort or "newest"
+        rows = state_views.scrape_rows(
+            ctx.root, owner_root=app.state.root, user_id=uid
+        )
+        if raw_sort in state_views.SORT_LABELS:
+            rows = state_views.sort_job_rows(rows, sort_key)
         return render(
             request,
             "scrape.html",
             {
-                "rows": state_views.scrape_rows(
-                    ctx.root, owner_root=app.state.root, user_id=uid
-                ),
+                "rows": rows,
+                "sort_key": sort_key,
+                "sort_label": state_views.SORT_LABELS[sort_key],
+                "sort_options": state_views.SORT_LABELS,
+                "filter_notice": filter_notice,
                 "adapters": adapters.adapter_catalog(app.state.root, uid),
                 "plan": summary["plan"],
                 "job": job,
@@ -3974,14 +4079,37 @@ def create_app(
     @app.get("/rank", response_class=HTMLResponse)
     def rank_page(request: Request) -> HTMLResponse:
         ctx = _ctx(request)
-        shortlisted_only = request.query_params.get("shortlisted") == "1"
+        raw_filter = request.query_params.get("filter", "").strip().lower()
+        filter_notice = ""
+        if raw_filter and raw_filter not in {"all", "shortlist"}:
+            filter_notice = f"Unknown filter '{raw_filter}'. Showing all ranked jobs."
+            shortlisted_only = False
+        else:
+            shortlisted_only = (
+                request.query_params.get("shortlisted") == "1"
+                or raw_filter == "shortlist"
+            )
+        raw_sort = request.query_params.get("sort", "").strip().lower()
+        if raw_sort and raw_sort not in state_views.SORT_LABELS:
+            extra = f"Unknown sort '{raw_sort}'. Using Highest score."
+            filter_notice = f"{filter_notice} {extra}".strip()
+            sort_key = "score_desc"
+        else:
+            sort_key = raw_sort or "score_desc"
+        rows = state_views.rank_rows(ctx.root, shortlisted_only)
+        if raw_sort in state_views.SORT_LABELS:
+            rows = state_views.sort_job_rows(rows, sort_key)
         return render(
             request,
             "rank.html",
             {
-                "rows": state_views.rank_rows(ctx.root, shortlisted_only),
+                "rows": rows,
                 "summary": state_views.rank_summary(ctx.root),
                 "shortlisted_only": shortlisted_only,
+                "sort_key": sort_key,
+                "sort_label": state_views.SORT_LABELS[sort_key],
+                "sort_options": state_views.SORT_LABELS,
+                "filter_notice": filter_notice,
                 "job": _job_record(app, request),
             },
         )
@@ -4249,19 +4377,60 @@ def create_app(
     ) -> HTMLResponse:
         uid = _current_user_id(request)
         cleaned_kind = kind.strip()
-        cleaned_status = status.strip().lower()
-        if cleaned_status not in saas_db.ACTIVITY_STATUSES:
+        raw_status = status.strip().lower()
+        filter_notice = ""
+        if raw_status and raw_status not in saas_db.ACTIVITY_STATUSES:
+            filter_notice = f"Unknown status filter '{raw_status}'. Showing all activity."
             cleaned_status = ""
-        activities = saas_db.list_activities(
-            app.state.root,
-            uid,
-            kind=cleaned_kind or None,
-            status=cleaned_status or None,
-            limit=200,
-        )
-        selected = (
+        else:
+            cleaned_status = raw_status
+        all_activities = saas_db.list_activities(app.state.root, uid, limit=200)
+        kind_status_counts: dict[str, int] = {}
+        for item in all_activities:
+            k = str(item.get("name") or "")
+            s = str(item.get("status") or "").lower()
+            combo = f"{k}|{s}"
+            kind_status_counts[combo] = kind_status_counts.get(combo, 0) + 1
+            kind_status_counts[f"{k}|"] = kind_status_counts.get(f"{k}|", 0) + 1
+            kind_status_counts[f"|{s}"] = kind_status_counts.get(f"|{s}", 0) + 1
+            kind_status_counts["|"] = kind_status_counts.get("|", 0) + 1
+        if cleaned_kind or cleaned_status:
+            activities = saas_db.list_activities(
+                app.state.root,
+                uid,
+                kind=cleaned_kind or None,
+                status=cleaned_status or None,
+                limit=200,
+            )
+        else:
+            activities = all_activities
+        back_params = {}
+        if cleaned_kind:
+            back_params["kind"] = cleaned_kind
+        if cleaned_status:
+            back_params["status"] = cleaned_status
+        back_url = f"/activity?{urlencode(back_params)}" if back_params else "/activity"
+        active_filters: list[dict[str, str]] = []
+        if cleaned_kind:
+            params = {"status": cleaned_status} if cleaned_status else {}
+            remove_url = f"/activity?{urlencode(params)}" if params else "/activity"
+            active_filters.append(
+                {"label": f"Process: {cleaned_kind}", "remove_url": remove_url}
+            )
+        if cleaned_status:
+            params = {"kind": cleaned_kind} if cleaned_kind else {}
+            remove_url = f"/activity?{urlencode(params)}" if params else "/activity"
+            active_filters.append(
+                {"label": f"Status: {cleaned_status}", "remove_url": remove_url}
+            )
+        selected_raw = (
             saas_db.get_activity(app.state.root, uid, id.strip())
             if id.strip()
+            else None
+        )
+        selected = (
+            state_views.format_activity_row(selected_raw)
+            if selected_raw is not None
             else None
         )
         has_active = any(
@@ -4274,6 +4443,11 @@ def create_app(
                 "activities": [
                     state_views.format_activity_row(item) for item in activities
                 ],
+                "total_count": len(all_activities),
+                "active_filters": active_filters,
+                "filter_notice": filter_notice,
+                "back_url": back_url,
+                "kind_status_counts_json": json.dumps(kind_status_counts),
                 "selected_activity": selected,
                 "kind_filter": cleaned_kind,
                 "status_filter": cleaned_status,
@@ -4294,16 +4468,24 @@ def create_app(
         uid = _current_user_id(request)
         cleaned_kind = kind.strip() or None
         cleaned_status = status.strip().lower() or None
-        activities = saas_db.list_activities(
-            app.state.root,
-            uid,
-            kind=cleaned_kind,
-            status=cleaned_status,
-            limit=limit,
-        )
-        selected = (
+        activities = [
+            state_views.format_activity_row(item)
+            for item in saas_db.list_activities(
+                app.state.root,
+                uid,
+                kind=cleaned_kind,
+                status=cleaned_status,
+                limit=limit,
+            )
+        ]
+        selected_raw = (
             saas_db.get_activity(app.state.root, uid, id.strip())
             if id.strip()
+            else None
+        )
+        selected = (
+            state_views.format_activity_row(selected_raw)
+            if selected_raw is not None
             else None
         )
         has_active = any(
@@ -4321,7 +4503,7 @@ def create_app(
         item = saas_db.get_activity(app.state.root, uid, activity_id)
         if item is None:
             raise HTTPException(status_code=404, detail="Activity not found.")
-        return item
+        return state_views.format_activity_row(item)
 
     @app.get("/api/jobs/latest")
     def latest_job(request: Request, name: str = Query("")) -> dict:

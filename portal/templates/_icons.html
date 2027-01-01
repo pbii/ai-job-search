@@ -145,3 +145,43 @@
   {%- endif -%}
 </svg>
 {%- endmacro %}
+
+{% macro empty_state(message, action_label="", action_href="", action_variant="primary", state_kind="empty") -%}
+<div class="empty-state" data-empty-state="{{ state_kind }}">
+  <p class="empty">{{ message }}</p>
+  {% if action_label and action_href %}
+  <a class="button{% if action_variant == 'secondary' %} button--secondary{% elif action_variant == 'ghost' %} button--ghost{% endif %}" href="{{ action_href }}">{{ action_label }}</a>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro skeleton_rows(element_id="", count=3, data_attr="") -%}
+<div class="skeleton-list"{% if element_id %} id="{{ element_id }}"{% endif %}{% if data_attr %} {{ data_attr }}{% endif %} hidden aria-busy="true" aria-label="Loading">
+  {% for _ in range(count) %}
+  <div class="skeleton-row">
+    <div class="skeleton-avatar"></div>
+    <div class="skeleton-body">
+      <div class="skeleton-line skeleton-line--title"></div>
+      <div class="skeleton-line"></div>
+      <div class="skeleton-line skeleton-line--short"></div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro breadcrumb(items) -%}
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <ol class="breadcrumb-list">
+    {% for label, href in items %}
+    <li class="breadcrumb-item">
+      {% if href and not loop.last %}
+      <a href="{{ href }}">{{ label }}</a>
+      {% else %}
+      <span aria-current="page">{{ label }}</span>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</nav>
+{%- endmacro %}

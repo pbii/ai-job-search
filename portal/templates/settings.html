@@ -52,26 +52,39 @@
 
 {% if cfg %}
 <section class="section card" id="settings-form">
-  <form class="form settings-form" method="post" action="/settings">
+  <form class="form settings-form" method="post" action="/settings" data-autosave-form="settings" data-base-version="1">
     {% include "_csrf.html" %}
+    <div class="autosave-bar" hidden>
+      <span class="autosave-status" data-autosave-status aria-live="polite"></span>
+      <button class="button button--ghost button--sm" type="button" data-autosave-discard hidden>Discard draft</button>
+    </div>
     {% if is_admin %}
     <fieldset>
       <legend>Model connection</legend>
-      <div class="field field--wide">
+      <div class="field field--wide{% if field_errors and field_errors.base_url %} is-invalid{% endif %}">
         <label for="base_url">Model server URL<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
-        <input id="base_url" name="base_url" value="{{ cfg.llm.base_url }}" required>
+        <input id="base_url" name="base_url" data-validate="url" data-normalize="url" value="{{ submitted_values.base_url if submitted_values and submitted_values.base_url else cfg.llm.base_url }}" required{% if field_errors and field_errors.base_url %} aria-invalid="true" aria-describedby="base_url-error"{% endif %}>
+        {% if field_errors and field_errors.base_url %}
+        <p class="field-error" id="base_url-error" data-field-error-for="base_url" role="alert">{{ field_errors.base_url }}</p>
+        {% endif %}
       </div>
       <div class="field-grid">
-        <div class="field">
+        <div class="field{% if field_errors and field_errors.model %} is-invalid{% endif %}">
           <label for="model">Model name<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
-          <input id="model" name="model" value="{{ cfg.llm.model }}" required aria-describedby="model-help">
+          <input id="model" name="model" value="{{ submitted_values.model if submitted_values and submitted_values.model else cfg.llm.model }}" required aria-describedby="model-help{% if field_errors and field_errors.model %} model-error{% endif %}"{% if field_errors and field_errors.model %} aria-invalid="true"{% endif %}>
           <p class="field-help" id="model-help">Example: gpt-4o-mini.</p>
+          {% if field_errors and field_errors.model %}
+          <p class="field-error" id="model-error" data-field-error-for="model" role="alert">{{ field_errors.model }}</p>
+          {% endif %}
         </div>
-        <div class="field">
+        <div class="field{% if field_errors and field_errors.max_completion_tokens %} is-invalid{% endif %}">
           <label for="max_completion_tokens">Max completion tokens</label>
           <input id="max_completion_tokens" name="max_completion_tokens" inputmode="numeric"
-            value="{{ cfg.llm.max_completion_tokens or '' }}" aria-describedby="max_completion_tokens-help">
+            value="{{ submitted_values.max_completion_tokens if submitted_values and 'max_completion_tokens' in submitted_values and submitted_values.max_completion_tokens != '' else (cfg.llm.max_completion_tokens or '') }}" aria-describedby="max_completion_tokens-help{% if field_errors and field_errors.max_completion_tokens %} max_completion_tokens-error{% endif %}"{% if field_errors and field_errors.max_completion_tokens %} aria-invalid="true"{% endif %}>
           <p class="field-help" id="max_completion_tokens-help">Leave blank for default.</p>
+          {% if field_errors and field_errors.max_completion_tokens %}
+          <p class="field-error" id="max_completion_tokens-error" data-field-error-for="max_completion_tokens" role="alert">{{ field_errors.max_completion_tokens }}</p>
+          {% endif %}
         </div>
       </div>
       <div class="field-grid">
@@ -110,12 +123,15 @@
 
     <fieldset id="scheduler">
       <legend>Auto-scheduler</legend>
-      <div class="field field--wide">
+      <div class="field field--wide{% if field_errors and field_errors.scrape_interval_hours %} is-invalid{% endif %}">
         <label for="scrape_interval_hours">Scrape interval (hours)<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
         <input id="scrape_interval_hours" name="scrape_interval_hours" type="number"
           min="{{ scheduler.min_interval_hours }}" max="{{ scheduler.max_interval_hours }}" step="1" inputmode="numeric"
-          value="{{ scheduler.interval_hours }}" required aria-describedby="scrape_interval_hours-help">
+          value="{{ submitted_values.scrape_interval_hours if submitted_values and submitted_values.scrape_interval_hours else scheduler.interval_hours }}" required aria-describedby="scrape_interval_hours-help{% if field_errors and field_errors.scrape_interval_hours %} scrape_interval_hours-error{% endif %}"{% if field_errors and field_errors.scrape_interval_hours %} aria-invalid="true"{% endif %}>
         <p class="field-help" id="scrape_interval_hours-help">1–12 hours.</p>
+        {% if field_errors and field_errors.scrape_interval_hours %}
+        <p class="field-error" id="scrape_interval_hours-error" data-field-error-for="scrape_interval_hours" role="alert">{{ field_errors.scrape_interval_hours }}</p>
+        {% endif %}
       </div>
       <div class="field-grid">
         <div class="field">
@@ -125,13 +141,16 @@
             <option value="true" {% if cfg.schedule.gmail_sync_enabled %}selected{% endif %}>On</option>
           </select>
         </div>
-        <div class="field">
+        <div class="field{% if field_errors and field_errors.gmail_sync_interval_hours %} is-invalid{% endif %}">
           <label for="gmail_sync_interval_hours">Gmail Sync interval (hours)</label>
           <input id="gmail_sync_interval_hours" name="gmail_sync_interval_hours" type="number"
             min="{{ gmail_scheduler.min_interval_hours }}" max="{{ gmail_scheduler.max_interval_hours }}" step="1"
-            inputmode="numeric" value="{{ cfg.schedule.gmail_sync_interval_hours }}"
-            aria-describedby="gmail_sync_interval_hours-help">
+            inputmode="numeric" value="{{ submitted_values.gmail_sync_interval_hours if submitted_values and submitted_values.gmail_sync_interval_hours else cfg.schedule.gmail_sync_interval_hours }}"
+            aria-describedby="gmail_sync_interval_hours-help{% if field_errors and field_errors.gmail_sync_interval_hours %} gmail_sync_interval_hours-error{% endif %}"{% if field_errors and field_errors.gmail_sync_interval_hours %} aria-invalid="true"{% endif %}>
           <p class="field-help" id="gmail_sync_interval_hours-help">1–24 hours.</p>
+          {% if field_errors and field_errors.gmail_sync_interval_hours %}
+          <p class="field-error" id="gmail_sync_interval_hours-error" data-field-error-for="gmail_sync_interval_hours" role="alert">{{ field_errors.gmail_sync_interval_hours }}</p>
+          {% endif %}
         </div>
       </div>
       <p class="source-note">Scrape: <strong>{{ scheduler.badge_label }}</strong> (last {{ scheduler.last_run_display
@@ -143,13 +162,17 @@
 
     <fieldset id="notifications">
       <legend>Email notifications</legend>
-      <div class="field field--wide">
+      <p class="data-boundary-note">Third-party egress: enabled alerts send email summaries through your configured SMTP/Gmail server. Preferences remain stored locally.</p>
+      <div class="field field--wide{% if field_errors and field_errors.notify_recipient_email %} is-invalid{% endif %}">
         <label for="notify_recipient_email">Recipient email</label>
         <input id="notify_recipient_email" name="notify_recipient_email" type="email"
-          value="{{ cfg.notifications.recipient_email }}" placeholder="name@example.com"
-          aria-describedby="notify_recipient_email-help">
+          value="{{ submitted_values.notify_recipient_email if submitted_values and 'notify_recipient_email' in submitted_values else cfg.notifications.recipient_email }}" placeholder="name@example.com"
+          aria-describedby="notify_recipient_email-help{% if field_errors and field_errors.notify_recipient_email %} notify_recipient_email-error{% endif %}"{% if field_errors and field_errors.notify_recipient_email %} aria-invalid="true"{% endif %}>
         <p class="field-help" id="notify_recipient_email-help">Uses <code>GMAIL_APP_PASSWORD</code> ({% if not
           gmail_ready %}not configured, <a href="/integrations">check Integrations</a>{% else %}ready{% endif %}).</p>
+        {% if field_errors and field_errors.notify_recipient_email %}
+        <p class="field-error" id="notify_recipient_email-error" data-field-error-for="notify_recipient_email" role="alert">{{ field_errors.notify_recipient_email }}</p>
+        {% endif %}
       </div>
       <div class="field-grid">
         <div class="field">
@@ -249,7 +272,7 @@
       </div>
       <div class="field field--wide">
         <label for="content">Profile content</label>
-        <textarea id="content" name="content" rows="20" aria-describedby="content-help">{{ selected_text }}</textarea>
+        <textarea id="content" name="content" rows="20" data-char-limit="5000" aria-describedby="content-help">{{ selected_text }}</textarea>
         <p class="field-help" id="content-help">Use Markdown and keep the language table intact.</p>
       </div>
       <div class="form-actions">
@@ -306,7 +329,7 @@
             <td class="col-meta">{{ tok.last_used_at or "Never" }}</td>
             <td class="col-actions">
               <form class="table-action-form" method="post" action="/settings/tokens/{{ tok.id }}/revoke"
-                data-confirm="Revoke token '{{ tok.label }}'? Extensions using it will lose access.">
+                data-confirm="Revoke token '{{ tok.label }}'? Extensions using it will lose access." data-confirm-label="Revoke token">
                 {% include "_csrf.html" %}
                 <button class="button button--danger" type="submit" data-busy-label="Revoking…">Revoke</button>
               </form>
@@ -443,7 +466,8 @@
   <div class="card-head">
     <h2>Delete data</h2>
   </div>
-  <form class="form" method="post" action="/settings/reset" data-confirm="Delete this data? This cannot be undone.">
+  <p class="risk-note">Irreversible: permanently deletes the selected data scope on this server.</p>
+  <form class="form" method="post" action="/settings/reset" data-confirm="Delete selected data? This cannot be undone." data-confirm-scope-select="#scope" data-confirm-label="Delete selected data">
     {% include "_csrf.html" %}
     <div class="field-grid">
       <div class="field">

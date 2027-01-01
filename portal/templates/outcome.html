@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_icons.html" import kpi_icon %}
+{% from "_icons.html" import kpi_icon, empty_state, skeleton_rows %}
 
 {% block title %}Outcome — lamarin.ai{% endblock %}
 {% block page_title %}Outcome{% endblock %}
@@ -26,8 +26,12 @@
     </div>
   </div>
   {% if message %}<p class="alert alert--info" role="status">{{ message }}</p>{% endif %}
-  <form class="form" method="post" action="/outcome">
+  <form class="form" method="post" action="/outcome" data-autosave-form="outcome" data-base-version="1">
     {% include "_csrf.html" %}
+    <div class="autosave-bar" hidden>
+      <span class="autosave-status" data-autosave-status aria-live="polite"></span>
+      <button class="button button--ghost button--sm" type="button" data-autosave-discard hidden>Discard draft</button>
+    </div>
     <div class="field-grid">
       <div class="field">
         <label for="company">Company<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
@@ -57,7 +61,7 @@
     </div>
     <div class="field field--wide">
       <label for="notes">Notes</label>
-      <input id="notes" name="notes" placeholder="Brief result or feedback">
+      <input id="notes" name="notes" data-char-limit="300" placeholder="Brief result or feedback">
     </div>
     <div class="form-actions">
       <button class="button" type="submit" data-busy-label="Saving…">Save</button>
@@ -65,43 +69,59 @@
   </form>
 </section>
 
-<section class="section card" id="outcome-history">
+<section class="section card" id="outcome-history" data-initial-filter="{{ active_filter or 'all' }}">
   <div class="card-head outcome-history-head">
     <div class="dash-card-title-row">
       <span class="dash-kpi-icon dash-kpi-icon--secondary">{{ kpi_icon('assignment_turned_in') }}</span>
       <h2>History</h2>
     </div>
     {% if history %}
-    <div class="outcome-filter-pills" role="group" aria-label="Filter application status">
-      <button class="button button--secondary button--sm button--pill is-active" type="button" data-outcome-filter="all"
-        aria-pressed="true">All ({{ total_count }})</button>
-      <button class="button button--secondary button--sm button--pill" type="button" data-outcome-filter="offer"
-        aria-pressed="false">Offer ({{ counts.offer }})</button>
-      <button class="button button--secondary button--sm button--pill" type="button" data-outcome-filter="interview"
-        aria-pressed="false">Interview ({{ counts.interview }})</button>
-      <button class="button button--secondary button--sm button--pill" type="button" data-outcome-filter="rejected"
-        aria-pressed="false">Rejected ({{ counts.rejected }})</button>
+    <div class="outcome-head-meta">
+      <span class="funnel-tag" id="outcome-result-count" aria-live="polite">Showing {{ total_count }} of {{ total_count }}</span>
+      <div class="outcome-filter-pills" role="group" aria-label="Filter application status">
+        <button class="button button--secondary button--sm button--pill is-active" type="button" data-outcome-filter="all"
+          data-filter-label="All" aria-pressed="true">All ({{ total_count }})</button>
+        <button class="button button--secondary button--sm button--pill" type="button" data-outcome-filter="offer"
+          data-filter-label="Offer" aria-pressed="false">Offer ({{ counts.offer }})</button>
+        <button class="button button--secondary button--sm button--pill" type="button" data-outcome-filter="interview"
+          data-filter-label="Interview" aria-pressed="false">Interview ({{ counts.interview }})</button>
+        <button class="button button--secondary button--sm button--pill" type="button" data-outcome-filter="rejected"
+          data-filter-label="Rejected" aria-pressed="false">Rejected ({{ counts.rejected }})</button>
+      </div>
     </div>
     {% endif %}
   </div>
+  {{ skeleton_rows("outcome-skeleton", 3, 'data-job-skeleton') }}
+  {% if filter_notice %}
+  <p class="alert alert--info" role="status" data-inline-alert>{{ filter_notice }}</p>
+  {% endif %}
   {% if history %}
+  <div class="bulk-toolbar" id="outcome-bulk-toolbar" hidden role="region" aria-label="Bulk tracker actions">
+    <span id="outcome-bulk-count">0 selected</span>
+    <div class="bulk-toolbar-actions">
+      <button class="button button--secondary button--sm" type="button" id="outcome-bulk-archive">Archive selected</button>
+      <button class="button button--ghost button--sm" type="button" id="outcome-bulk-clear">Clear selection</button>
+    </div>
+  </div>
+  <div class="filter-chips-bar filter-chips-bar--inline" id="outcome-active-chips" role="region" aria-label="Active filters" hidden>
+    <span class="filter-chips-label">Active filters</span>
+    <span class="filter-chip" data-active-filter-chip>
+      <span id="outcome-active-chip-label">Status: All</span>
+      <button class="filter-chip-remove" type="button" id="outcome-chip-remove" aria-label="Remove status filter">&times;</button>
+    </span>
+    <button class="filter-clear-link" type="button" data-outcome-clear>Clear filters</button>
+  </div>
   <div class="outcome-list" id="outcome-list">
     {% for row in history %}
     {% set st = (row.status or '')|string|lower %}
+    {% set tone = row.status_tone or 'neutral' %}
     {% if st in ('offer', 'hired') %}
-    {% set tone = 'success' %}
     {% set category = 'offer' %}
     {% elif st == 'interview' %}
-    {% set tone = 'info' %}
     {% set category = 'interview' %}
     {% elif st in ('rejected', 'no_response', 'offer_declined', 'withdrawn') %}
-    {% set tone = 'danger' %}
     {% set category = 'rejected' %}
-    {% elif st in ('applied', 'drafted') %}
-    {% set tone = 'warning' %}
-    {% set category = 'other' %}
     {% else %}
-    {% set tone = 'neutral' %}
     {% set category = 'other' %}
     {% endif %}
     {% set raw_company = (row.company or '?')|string|trim %}
@@ -111,8 +131,11 @@
     {% else %}
     {% set initials = raw_company[:2]|upper %}
     {% endif %}
-    <article class="outcome-row outcome-row--{{ tone }}" data-outcome-category="{{ category }}">
+    <article class="outcome-row outcome-row--{{ tone }}" data-outcome-category="{{ category }}" data-status-tone="{{ tone }}">
       <div class="outcome-row-left">
+        <label class="bulk-select-label">
+          <input type="checkbox" data-bulk-select="outcome" aria-label="Select {{ row.company or 'application' }} — {{ row.role or '' }}">
+        </label>
         <span class="avatar-initials outcome-avatar" aria-hidden="true">{{ initials }}</span>
         <div class="outcome-row-body">
           <div class="outcome-row-head">
@@ -126,8 +149,12 @@
     </article>
     {% endfor %}
   </div>
+  <div class="empty-state" id="outcome-filter-empty" data-empty-state="filtered" hidden>
+    <p class="empty">No tracked applications match the selected filter.</p>
+    <button class="button button--secondary" type="button" data-outcome-clear>Clear filters</button>
+  </div>
   {% else %}
-  <p class="empty">No outcomes yet.</p>
+  {{ empty_state("No tracked applications yet. Start a scrape or log an outcome above.", "Start scrape", "/scrape", "primary") }}
   {% endif %}
 </section>
 {% endblock %}

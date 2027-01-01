@@ -1928,7 +1928,9 @@ def apply_review_items(
 
 
 def tracker_applications(root: Path) -> list[dict]:
-    rows = load_tracker_rows(root)
+    rows = [dict(row) for row in load_tracker_rows(root)]
+    for row in rows:
+        row["status_tone"] = _status_tone(str(row.get("status") or ""))
     rows.sort(
         key=lambda row: (str(row.get("date") or ""), str(row.get("company") or "")),
         reverse=True,
@@ -1937,7 +1939,9 @@ def tracker_applications(root: Path) -> list[dict]:
 
 
 def outcome_history(root: Path, limit: int = 8) -> list[dict]:
-    rows = load_tracker_rows(root)
+    rows = [dict(row) for row in load_tracker_rows(root)]
+    for row in rows:
+        row["status_tone"] = _status_tone(str(row.get("status") or ""))
     rows.sort(
         key=lambda row: (str(row.get("date") or ""), str(row.get("company") or "")),
         reverse=True,
@@ -2236,17 +2240,220 @@ _MULTI_PORTAL_SCRAPE_RE = re.compile(
 )
 
 
+_SAFE_JOB_KEY_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+_ACTIVITY_WORKFLOW_LINKS: dict[str, tuple[str, str]] = {
+    "scrape": ("/scrape", "Open scrape"),
+    "ingest_html": ("/scrape", "Open scrape"),
+    "process_job": ("/scrape", "Open scrape"),
+    "rank": ("/rank", "Open rank"),
+    "apply": ("/apply", "Open apply"),
+    "cv_upload": ("/profile", "Open profile"),
+    "verify": ("/verify", "Open verify"),
+    "salary": ("/salary", "Open salary"),
+    "interview": ("/interview", "Open interview"),
+    "skill_gaps": ("/skill-gaps", "Open skill gaps"),
+    "upskill": ("/skill-gaps", "Open skill gaps"),
+    "gmail_sync": ("/integrations", "Open integrations"),
+    "notion_sync": ("/integrations", "Open integrations"),
+    "report": ("/report", "Open report"),
+}
+
+
+def _activity_status_tone(status: str) -> str:
+    slug = str(status or "").strip().casefold()
+    if slug in {"succeeded", "done", "ok"}:
+        return "success"
+    return _status_tone(slug)
+
+
+def _format_activity_timestamp(raw: Any) -> str:
+    text = str(raw or "").strip()
+    if not text:
+        return "-"
+    return text[:16].replace("T", " ")
+
+
+def _extract_activity_stage(act: dict[str, Any], result: dict[str, Any] | None, log_lines: list[str]) -> str:
+    if result:
+        failed_stage = str(result.get("failed_stage") or "").strip()
+        if failed_stage:
+            return failed_stage
+        explicit_stage = str(result.get("stage") or "").strip()
+        if explicit_stage:
+            return explicit_stage
+        stages = result.get("stages")
+        if isinstance(stages, list) and stages:
+            last = stages[-1]
+            if isinstance(last, dict):
+                label = str(last.get("label") or last.get("name") or last.get("key") or "").strip()
+                if label:
+                    return label
+            elif str(last).strip():
+                return str(last).strip()
+    for line in reversed(log_lines):
+        text = str(line or "").strip()
+        if not text:
+            continue
+        lower = text.casefold()
+        if lower.startswith(("stage:", "tahap:")):
+            return text.split(":", 1)[1].strip() or text
+        if lower.startswith("failed (") and ")" in text:
+            return text[text.find("(") + 1 : text.find(")")].strip()
+    if str(act.get("status") or "").strip().casefold() in {"succeeded", "done", "ok"}:
+        if result and result.get("approval_status"):
+            return str(result.get("approval_status")).strip()
+        if result and result.get("outcome"):
+            return str(result.get("outcome")).strip()
+    return ""
+
+
+def _extract_activity_failure_reason(
+    act: dict[str, Any],
+    result: dict[str, Any] | None,
+    log_lines: list[str],
+    *,
+    is_failed: bool,
+) -> str:
+    if not is_failed:
+        return ""
+    if result:
+        err = str(result.get("error") or "").strip()
+        if err:
+            return err
+    raw_msg = str(act.get("last_message") or "").strip()
+    if raw_msg:
+        return raw_msg
+    for line in reversed(log_lines):
+        text = str(line or "").strip()
+        if text.upper().startswith(("FAILED:", "ERROR:", "TERPUTUS:")):
+            return text
+    return ""
+
+
+def _build_activity_next_action(
+    act: dict[str, Any],
+    *,
+    is_failed: bool,
+) -> dict[str, Any] | None:
+    if not is_failed:
+        return None
+    job_key = str(act.get("job_key") or "").strip()
+    if job_key and _SAFE_JOB_KEY_RE.match(job_key):
+        return {
+            "label": "Retry job",
+            "href": f"/scrape/jobs/{job_key}/process",
+            "method": "post",
+            "is_primary": True,
+        }
+    name_slug = str(act.get("name") or "").strip().casefold()
+    link = _ACTIVITY_WORKFLOW_LINKS.get(name_slug)
+    if link:
+        return {
+            "label": link[1],
+            "href": link[0],
+            "method": "get",
+            "is_primary": True,
+        }
+    return None
+
+
+def _parse_salary_sort_value(raw: Any) -> float | None:
+    text = str(raw or "").strip()
+    if not text or "not listed" in text.casefold():
+        return None
+    cleaned = text.replace(",", "").replace("_", "")
+    match = re.search(r"(\d+(?:\.\d+)?)\s*([kKmMbB]?)", cleaned)
+    if not match:
+        return None
+    val = float(match.group(1))
+    suffix = match.group(2).casefold()
+    if suffix == "k":
+        val *= 1_000
+    elif suffix == "m":
+        val *= 1_000_000
+    elif suffix == "b":
+        val *= 1_000_000_000
+    return val
+
+
+SORT_LABELS: dict[str, str] = {
+    "newest": "Newest posted ↓",
+    "score_desc": "Highest score ↓",
+    "salary_desc": "Highest salary ↓",
+}
+
+
+def sort_job_rows(rows: list[dict], sort_key: str) -> list[dict]:
+    """Sort job rows transparently, keeping entries without the sorted value at the bottom."""
+    key = str(sort_key or "").strip().casefold()
+    if key == "salary_desc":
+        return sorted(
+            rows,
+            key=lambda r: (
+                0 if _parse_salary_sort_value(r.get("salary_display")) is not None else 1,
+                -(_parse_salary_sort_value(r.get("salary_display")) or 0.0),
+                str(r.get("title") or "").casefold(),
+            ),
+        )
+    if key == "score_desc":
+        def _score_val(r: dict) -> float | None:
+            sc = r.get("score")
+            return float(sc) if isinstance(sc, (int, float)) else None
+        return sorted(
+            rows,
+            key=lambda r: (
+                0 if _score_val(r) is not None else 1,
+                -(_score_val(r) or 0.0),
+                str(r.get("title") or "").casefold(),
+            ),
+        )
+    # Default: newest posted ↓ (entries with no known posted date sink below dated ones)
+    return sorted(
+        rows,
+        key=lambda r: (
+            0 if r.get("posted_known") and str(r.get("posted_display") or "").strip() not in {"", "-", "Date not listed"} else 1,
+            "" if not r.get("posted_known") else str(r.get("posted_display") or ""),
+        ),
+        reverse=False,
+    ) if False else sorted(
+        rows,
+        key=lambda r: (
+            1 if (r.get("posted_known") and str(r.get("posted_display") or "").strip() not in {"", "-", "Date not listed"}) else 0,
+            str(r.get("posted_display") or "") if r.get("posted_known") else "",
+        ),
+        reverse=True,
+    )
+
+
 def format_activity_row(act: dict[str, Any]) -> dict[str, Any]:
-    """Return a shallow copy of *act* with display title, summary, and portals."""
+    """Return a shallow copy of *act* with display, audit, and action metadata."""
     row = dict(act)
+    raw_status = str(act.get("status") or "").strip().casefold()
     raw_message = str(act.get("last_message") or "").strip()
-    match = _MULTI_PORTAL_SCRAPE_RE.match(raw_message)
-    if match:
-        portals, new_count, dedup_count = match.groups()
-        row["display_title"] = "Multi-portal scrape"
-        row["display_summary"] = f"{new_count} baru · {dedup_count} duplikat"
-        row["display_portals"] = portals.strip()
-        return row
+    raw_log = act.get("log") if isinstance(act.get("log"), list) else []
+    log_lines = [str(item) for item in raw_log]
+    result = act.get("result") if isinstance(act.get("result"), dict) else None
+
+    is_interrupted = bool(
+        (result and result.get("interrupted"))
+        or "terputus" in raw_message.casefold()
+        or any("TERPUTUS" in ln for ln in log_lines)
+    )
+    is_failed = raw_status in {"failed", "error"} or is_interrupted
+    status_tone = "danger" if is_failed else _activity_status_tone(raw_status)
+    if is_interrupted:
+        outcome_label = "Interrupted"
+    elif raw_status in {"succeeded", "done", "ok"}:
+        outcome_label = "Succeeded"
+    elif raw_status in {"failed", "error"}:
+        outcome_label = "Failed"
+    elif raw_status == "running":
+        outcome_label = "Running"
+    elif raw_status == "queued":
+        outcome_label = "Queued"
+    else:
+        outcome_label = raw_status.capitalize() if raw_status else "-"
+
     fallback_name = (
         str(act.get("name") or "-")
         .replace("-", " ")
@@ -2254,7 +2461,32 @@ def format_activity_row(act: dict[str, Any]) -> dict[str, Any]:
         .strip()
         .capitalize()
     )
-    row["display_title"] = raw_message or fallback_name
-    row["display_summary"] = ""
-    row["display_portals"] = ""
+    match = _MULTI_PORTAL_SCRAPE_RE.match(raw_message)
+    if match:
+        portals, new_count, dedup_count = match.groups()
+        row["display_title"] = "Multi-portal scrape"
+        row["display_summary"] = f"{new_count} baru · {dedup_count} duplikat"
+        row["display_portals"] = portals.strip()
+        row["process_label"] = "Multi-portal scrape"
+    else:
+        row["display_title"] = raw_message or fallback_name
+        row["display_summary"] = ""
+        row["display_portals"] = ""
+        row["process_label"] = fallback_name
+
+    row["status_tone"] = status_tone
+    row["is_interrupted"] = is_interrupted
+    row["outcome_label"] = outcome_label
+    row["started_display"] = _format_activity_timestamp(act.get("started_at") or act.get("created_at"))
+    if act.get("finished_at"):
+        row["finished_display"] = _format_activity_timestamp(act.get("finished_at"))
+    elif raw_status in {"queued", "running"}:
+        row["finished_display"] = "In progress"
+    else:
+        row["finished_display"] = "-"
+    row["last_stage"] = _extract_activity_stage(act, result, log_lines)
+    row["failure_reason"] = _extract_activity_failure_reason(
+        act, result, log_lines, is_failed=is_failed
+    )
+    row["next_action"] = _build_activity_next_action(act, is_failed=is_failed)
     return row

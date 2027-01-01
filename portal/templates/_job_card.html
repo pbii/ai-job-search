@@ -120,6 +120,22 @@
 
     {% if show_actions and variant == "rank" %}
       <div class="job-card-actions">
+        <label class="compare-select-label">
+          <input
+            type="checkbox"
+            data-compare-toggle
+            data-compare-title="{{ card.title }}"
+            data-compare-company="{{ card.company }}"
+            data-compare-salary="{{ card.salary_display }}"
+            data-compare-work-mode="{{ card.work_mode_display }}"
+            data-compare-location="{{ card.location_display }}"
+            data-compare-posted="{{ card.posted_display }}"
+            data-compare-age="{{ card.age_label or 'Date not listed' }}"
+            data-compare-score="{{ card.score if card.score is not none else 'Not scored' }}"
+            data-compare-reasons="{{ card.score_reasons_top|join('; ') if card.score_reasons_top else 'Not listed' }}"
+          >
+          <span>Compare</span>
+        </label>
         {% if card.url and card.url.startswith(('http://', 'https://')) %}
           <form class="table-action-form" method="post" action="/apply">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -127,13 +143,34 @@
             <button class="button" type="submit" data-busy-label="Preparing…">Prepare draft</button>
           </form>
         {% endif %}
-        <a class="button button--secondary" href="/skill-gaps?company={{ card.company|urlencode }}&amp;role={{ card.title|urlencode }}">Skill gaps</a>
-        {% if card.app_id %}
-          <a class="button button--ghost" href="/apply#review-{{ card.app_id }}">Review</a>
-        {% endif %}
+        <div class="row-overflow" data-overflow-menu>
+          <button class="button button--secondary button--icon row-overflow-trigger" type="button" data-overflow-trigger aria-haspopup="menu" aria-expanded="false" aria-label="More actions for {{ card.title }}" title="More actions">⋯</button>
+          <div class="row-overflow-menu" role="menu" hidden>
+            <a class="button button--ghost" role="menuitem" href="/skill-gaps?company={{ card.company|urlencode }}&amp;role={{ card.title|urlencode }}">Skill gaps</a>
+            {% if card.app_id %}
+              <a class="button button--ghost" role="menuitem" href="/apply#review-{{ card.app_id }}">Review</a>
+            {% endif %}
+          </div>
+        </div>
       </div>
     {% elif show_actions and variant == "scrape" %}
       <div class="job-card-actions scrape-action-group">
+        <label class="compare-select-label">
+          <input
+            type="checkbox"
+            data-compare-toggle
+            data-compare-title="{{ card.title }}"
+            data-compare-company="{{ card.company }}"
+            data-compare-salary="{{ card.salary_display }}"
+            data-compare-work-mode="{{ card.work_mode_display }}"
+            data-compare-location="{{ card.location_display }}"
+            data-compare-posted="{{ card.posted_display }}"
+            data-compare-age="{{ card.age_label or 'Date not listed' }}"
+            data-compare-score="{{ card.score if card.score is not none else (card.fit if card.fit and card.fit != '-' else 'Not scored') }}"
+            data-compare-reasons="{{ card.score_reasons_top|join('; ') if card.score_reasons_top else 'Not listed' }}"
+          >
+          <span class="sr-only">Compare {{ card.title }}</span>
+        </label>
         {% if card.can_process %}
           <form class="table-action-form" method="post" action="/scrape/jobs/{{ card.key }}/process">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -141,22 +178,28 @@
               {{ kpi_icon('play') }}<span class="sr-only btn-label">Process job</span>
             </button>
           </form>
-        {% elif card.app_id and card.app_status == 'drafted' %}
-          <a class="button button--secondary button--icon" href="/apply" aria-label="Review draft" title="Review draft">
-            {{ kpi_icon('edit_note') }}<span class="sr-only">Review draft</span>
-          </a>
         {% endif %}
-        {% if card.activity_id %}
-          <a class="button button--secondary button--icon" href="/activity?id={{ card.activity_id }}" aria-label="View activity details" title="View activity details">
-            {{ kpi_icon('history') }}<span class="sr-only">View activity details</span>
-          </a>
-        {% endif %}
-        <form class="table-action-form" method="post" action="/scrape/jobs/{{ card.key }}/delete" data-confirm="{{ card.delete_confirm }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button class="button button--danger button--icon" type="submit" data-busy-label="Deleting…" aria-label="Delete job" title="Delete job">
-            {{ kpi_icon('delete') }}<span class="sr-only btn-label">Delete job</span>
-          </button>
-        </form>
+        <div class="row-overflow" data-overflow-menu>
+          <button class="button button--secondary button--icon row-overflow-trigger" type="button" data-overflow-trigger aria-haspopup="menu" aria-expanded="false" aria-label="More actions for {{ card.title }}" title="More actions">⋯</button>
+          <div class="row-overflow-menu" role="menu" hidden>
+            {% if not card.can_process and card.app_id and card.app_status == 'drafted' %}
+              <a class="button button--secondary button--icon" role="menuitem" href="/apply" aria-label="Review draft" title="Review draft">
+                {{ kpi_icon('edit_note') }}<span>Review draft</span>
+              </a>
+            {% endif %}
+            {% if card.activity_id %}
+              <a class="button button--secondary button--icon" role="menuitem" href="/activity?id={{ card.activity_id }}" aria-label="View activity details" title="View activity details">
+                {{ kpi_icon('history') }}<span>View activity details</span>
+              </a>
+            {% endif %}
+            <form class="table-action-form" method="post" action="/scrape/jobs/{{ card.key }}/delete" data-confirm="{{ card.delete_confirm }}" data-undo-delete data-undo-label="{{ card.title }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="button button--danger button--icon" role="menuitem" type="submit" data-busy-label="Deleting…" aria-label="Delete job" title="Delete job">
+                {{ kpi_icon('delete') }}<span class="btn-label">Delete job</span>
+              </button>
+            </form>
+          </div>
+        </div>
       </div>
     {% endif %}
   </div>

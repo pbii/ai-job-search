@@ -1,9 +1,80 @@
-document.addEventListener("submit", (event) => {
+﻿document.addEventListener("submit", (event) => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement)) return;
-  if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) {
-    event.preventDefault();
+  if (form.dataset.undoDelete !== undefined) return;
+  if (form.dataset.confirmApproved === "1") {
+    delete form.dataset.confirmApproved;
+    return;
   }
+  let confirmMsg = form.dataset.confirm || "";
+  let confirmLabel = form.dataset.confirmLabel || "Confirm delete";
+  if (form.dataset.confirmScopeSelect) {
+    const sel = document.querySelector(form.dataset.confirmScopeSelect);
+    if (sel instanceof HTMLSelectElement) {
+      const selectedText = sel.options[sel.selectedIndex]?.text || sel.value;
+      confirmMsg = "Delete " + selectedText + "? This cannot be undone.";
+      confirmLabel = "Delete " + selectedText;
+    }
+  }
+  if (!confirmMsg) return;
+
+  const dialogModal = document.querySelector("[data-confirm-dialog]");
+  if (!(dialogModal instanceof HTMLElement)) {
+    if (!window.confirm(confirmMsg)) {
+      event.preventDefault();
+    }
+    return;
+  }
+
+  event.preventDefault();
+  const msgEl = dialogModal.querySelector("[data-confirm-msg]");
+  const acceptBtn = dialogModal.querySelector("[data-confirm-accept]");
+  const cancelBtns = Array.from(dialogModal.querySelectorAll("[data-confirm-cancel]"));
+  const primaryCancel = dialogModal.querySelector("button[data-confirm-cancel]");
+  const triggerBtn = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+  if (msgEl) msgEl.textContent = confirmMsg;
+  if (acceptBtn) acceptBtn.textContent = confirmLabel;
+  if (window.__portalModal) {
+    const inner = dialogModal.querySelector(".modal-dialog");
+    if (inner instanceof HTMLElement) window.__portalModal.setOrigin(inner, triggerBtn);
+  }
+  dialogModal.hidden = false;
+  document.body.classList.add("modal-open");
+  if (primaryCancel instanceof HTMLElement) primaryCancel.focus();
+
+  function cleanup() {
+    dialogModal.hidden = true;
+    document.body.classList.remove("modal-open");
+    document.removeEventListener("keydown", onKey);
+    cancelBtns.forEach((b) => b.removeEventListener("click", onCancel));
+    if (acceptBtn) acceptBtn.removeEventListener("click", onAccept);
+  }
+
+  function onCancel() {
+    cleanup();
+    if (triggerBtn) triggerBtn.focus();
+  }
+
+  function onAccept() {
+    cleanup();
+    form.dataset.confirmApproved = "1";
+    if (typeof form.requestSubmit === "function") form.requestSubmit();
+    else form.submit();
+  }
+
+  function onKey(ev) {
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      onCancel();
+      return;
+    }
+    if (window.__portalModal) window.__portalModal.trapFocus(dialogModal, ev);
+  }
+
+  cancelBtns.forEach((b) => b.addEventListener("click", onCancel));
+  if (acceptBtn) acceptBtn.addEventListener("click", onAccept);
+  document.addEventListener("keydown", onKey);
 });
 
 document.addEventListener("submit", (event) => {
@@ -538,6 +609,914 @@ document.addEventListener("click", (event) => {
     });
   }
 
+  function showUndoToast(message, onUndo, options) {
+    const durationMs = (options && options.durationMs) || AUTO_DISMISS_MS;
+    const toast = document.createElement("div");
+    toast.className = "toast toast--info toast--undo";
+    toast.setAttribute("role", "status");
+
+    const icon = document.createElement("span");
+    icon.className = "toast-icon";
+    icon.appendChild(iconSvg("info"));
+
+    const body = document.createElement("div");
+    body.className = "toast-body";
+    body.textContent = message;
+
+    const undoBtn = document.createElement("button");
+    undoBtn.type = "button";
+    undoBtn.className = "toast-undo-btn";
+    undoBtn.textContent = "Undo";
+
+    let timer = 0;
+    let dismissed = false;
+    let undone = false;
+
+    function dismiss() {
+      if (dismissed) return;
+      dismissed = true;
+      if (timer) window.clearTimeout(timer);
+      if (reducedMotion()) {
+        toast.remove();
+        return;
+      }
+      toast.classList.add("is-dismissing");
+      window.setTimeout(() => toast.remove(), 170);
+    }
+
+    undoBtn.addEventListener("click", () => {
+      if (undone || dismissed) return;
+      undone = true;
+      dismiss();
+      if (typeof onUndo === "function") onUndo();
+    });
+
+    toast.append(icon, body, undoBtn);
+    region.appendChild(toast);
+    timer = window.setTimeout(() => {
+      dismiss();
+      if (!undone && options && typeof options.onCommit === "function") {
+        options.onCommit();
+      }
+    }, durationMs);
+    return toast;
+  }
+
   promoteAlerts();
-  window.__portalToast = { show: showToast };
+  window.__portalToast = { show: showToast, undo: showUndoToast };
+})();
+
+document.addEventListener("submit", (event) => {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement)) return;
+  if (form.dataset.undoDelete === undefined) return;
+  if (event.defaultPrevented) return;
+  event.preventDefault();
+  const row = form.closest("[data-job-card], article, tr");
+  const label = form.dataset.undoLabel || "item";
+  if (row instanceof HTMLElement) {
+    row.hidden = true;
+  }
+  const toastApi = window.__portalToast;
+  const restore = () => {
+    if (row instanceof HTMLElement) row.hidden = false;
+  };
+  const commit = async () => {
+    try {
+      const resp = await fetch(form.action, {
+        method: (form.method || "post").toUpperCase(),
+        body: new FormData(form),
+        credentials: "same-origin",
+      });
+      if (!resp.ok) {
+        restore();
+        if (toastApi) {
+          toastApi.show("Could not delete " + label + ". Please try again.", "error", "alert");
+        }
+      } else if (row instanceof HTMLElement) {
+        row.remove();
+      }
+    } catch (_err) {
+      restore();
+      if (toastApi) {
+        toastApi.show("Could not delete " + label + ". Check your connection and try again.", "error", "alert");
+      }
+    }
+  };
+  if (toastApi && typeof toastApi.undo === "function") {
+    toastApi.undo("Deleted " + label + ".", restore, { durationMs: 5000, onCommit: commit });
+  } else {
+    commit();
+  }
+});
+
+(function () {
+  function showSkeleton(targetSelector) {
+    const el = document.querySelector(targetSelector);
+    if (el instanceof HTMLElement) el.hidden = false;
+  }
+  function hideSkeleton(targetSelector) {
+    const el = document.querySelector(targetSelector);
+    if (el instanceof HTMLElement) el.hidden = true;
+  }
+  document.addEventListener("click", (event) => {
+    const trigger = event.target instanceof Element ? event.target.closest("[data-show-skeleton]") : null;
+    if (!trigger) return;
+    const sel = trigger.getAttribute("data-show-skeleton");
+    if (sel) showSkeleton(sel);
+  });
+  window.addEventListener("pageshow", () => {
+    document.querySelectorAll("[data-job-skeleton], #activity-skeleton, #outcome-skeleton").forEach((el) => {
+      if (el instanceof HTMLElement) el.hidden = true;
+    });
+  });
+  window.__portalSkeleton = { show: showSkeleton, hide: hideSkeleton };
+})();
+
+(function () {
+  "use strict";
+
+  function isEditable(el) {
+    if (!(el instanceof HTMLElement)) return false;
+    const tag = el.tagName.toLowerCase();
+    return tag === "input" || tag === "textarea" || tag === "select" || el.isContentEditable;
+  }
+
+  // ===== Safe list search shortcut (/) =====
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey && !isEditable(document.activeElement)) {
+      const searchTarget = document.querySelector("[data-list-search], #activity-kind, #company");
+      if (searchTarget instanceof HTMLElement) {
+        event.preventDefault();
+        searchTarget.focus();
+      }
+    }
+  });
+
+  // ===== Row Overflow Menus (Hick's Law) =====
+  function closeAllOverflows(except) {
+    document.querySelectorAll("[data-overflow-menu]").forEach((wrap) => {
+      if (wrap === except) return;
+      const btn = wrap.querySelector("[data-overflow-trigger]");
+      const menu = wrap.querySelector('[role="menu"]');
+      if (btn) btn.setAttribute("aria-expanded", "false");
+      if (menu instanceof HTMLElement) menu.hidden = true;
+    });
+  }
+
+  document.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const trigger = target ? target.closest("[data-overflow-trigger]") : null;
+    if (trigger instanceof HTMLButtonElement) {
+      const wrap = trigger.closest("[data-overflow-menu]");
+      const menu = wrap ? wrap.querySelector('[role="menu"]') : null;
+      if (!(wrap && menu instanceof HTMLElement)) return;
+      const willOpen = menu.hidden;
+      closeAllOverflows(wrap);
+      menu.hidden = !willOpen;
+      trigger.setAttribute("aria-expanded", String(willOpen));
+      if (willOpen) {
+        const first = menu.querySelector('a, button:not([disabled])');
+        if (first instanceof HTMLElement) first.focus();
+      }
+      return;
+    }
+    if (!target || !target.closest("[data-overflow-menu]")) {
+      closeAllOverflows(null);
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const wrap = target ? target.closest("[data-overflow-menu]") : null;
+    if (!wrap) return;
+    const trigger = wrap.querySelector("[data-overflow-trigger]");
+    const menu = wrap.querySelector('[role="menu"]');
+    if (!(menu instanceof HTMLElement) || menu.hidden) return;
+    const focusables = Array.from(menu.querySelectorAll('a, button:not([disabled])'));
+    if (event.key === "Escape") {
+      event.preventDefault();
+      menu.hidden = true;
+      if (trigger instanceof HTMLElement) {
+        trigger.setAttribute("aria-expanded", "false");
+        trigger.focus();
+      }
+      return;
+    }
+    if (!focusables.length) return;
+    const current = focusables.indexOf(document.activeElement);
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      focusables[(current + 1) % focusables.length].focus();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      focusables[(current - 1 + focusables.length) % focusables.length].focus();
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      focusables[0].focus();
+    } else if (event.key === "End") {
+      event.preventDefault();
+      focusables[focusables.length - 1].focus();
+    }
+  });
+
+  // ===== Side-by-Side Job Comparison (2-3 jobs, read-only) =====
+  const tray = document.querySelector("[data-compare-tray]");
+  const compareModal = document.querySelector("[data-compare-modal]");
+  if (tray instanceof HTMLElement && compareModal instanceof HTMLElement) {
+    const countEl = tray.querySelector("[data-compare-count]");
+    const openBtn = tray.querySelector("[data-compare-open]");
+    const clearBtn = tray.querySelector("[data-compare-clear]");
+    const tableBody = compareModal.querySelector("[data-compare-body]");
+    const tableHead = compareModal.querySelector("[data-compare-head]");
+    const closeEls = Array.from(compareModal.querySelectorAll("[data-compare-close]"));
+    let lastCompareTrigger = null;
+
+    function selectedChecks() {
+      return Array.from(document.querySelectorAll("[data-compare-toggle]:checked"));
+    }
+
+    function updateTray() {
+      const checks = selectedChecks();
+      tray.hidden = checks.length === 0;
+      if (countEl) countEl.textContent = checks.length + " of 3 selected";
+      if (openBtn instanceof HTMLButtonElement) {
+        openBtn.disabled = checks.length < 2;
+      }
+    }
+
+    function openComparison(trigger) {
+      const checks = selectedChecks().slice(0, 3);
+      if (checks.length < 2) return;
+      lastCompareTrigger = trigger || document.activeElement;
+      if (tableHead && tableBody) {
+        tableHead.textContent = "";
+        tableBody.textContent = "";
+        const headRow = document.createElement("tr");
+        const corner = document.createElement("th");
+        corner.textContent = "Field";
+        headRow.appendChild(corner);
+        const cards = checks.map((c) => {
+          const th = document.createElement("th");
+          const title = c.getAttribute("data-compare-title") || "Job";
+          const company = c.getAttribute("data-compare-company") || "";
+          th.textContent = company ? title + " â€” " + company : title;
+          headRow.appendChild(th);
+          return c;
+        });
+        tableHead.appendChild(headRow);
+        const fields = [
+          ["Salary", "data-compare-salary"],
+          ["Work mode", "data-compare-work-mode"],
+          ["Location", "data-compare-location"],
+          ["Posted", "data-compare-posted"],
+          ["Age", "data-compare-age"],
+          ["Score", "data-compare-score"],
+          ["Match reasons", "data-compare-reasons"],
+        ];
+        fields.forEach(([label, attr]) => {
+          const tr = document.createElement("tr");
+          const th = document.createElement("th");
+          th.textContent = label;
+          tr.appendChild(th);
+          cards.forEach((c) => {
+            const td = document.createElement("td");
+            td.textContent = c.getAttribute(attr) || "Not listed";
+            tr.appendChild(td);
+          });
+          tableBody.appendChild(tr);
+        });
+      }
+      const dialog = compareModal.querySelector(".modal-dialog");
+      if (window.__portalModal && dialog instanceof HTMLElement) {
+        window.__portalModal.setOrigin(dialog, lastCompareTrigger);
+      }
+      compareModal.hidden = false;
+      document.body.classList.add("modal-open");
+      if (dialog instanceof HTMLElement) dialog.focus();
+    }
+
+    function closeComparison() {
+      if (compareModal.hidden) return;
+      compareModal.hidden = true;
+      document.body.classList.remove("modal-open");
+      if (lastCompareTrigger instanceof HTMLElement) lastCompareTrigger.focus();
+      lastCompareTrigger = null;
+    }
+
+    document.addEventListener("change", (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLInputElement) || !target.hasAttribute("data-compare-toggle")) return;
+      if (selectedChecks().length > 3) {
+        target.checked = false;
+        if (window.__portalToast) {
+          window.__portalToast.show("You can compare up to 3 jobs at a time.", "info", "status");
+        }
+      }
+      updateTray();
+    });
+
+    if (openBtn) openBtn.addEventListener("click", () => openComparison(openBtn));
+    if (clearBtn) {
+      clearBtn.addEventListener("click", () => {
+        selectedChecks().forEach((c) => {
+          c.checked = false;
+        });
+        updateTray();
+      });
+    }
+    closeEls.forEach((el) => el.addEventListener("click", closeComparison));
+    document.addEventListener("keydown", (event) => {
+      if (compareModal.hidden) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeComparison();
+        return;
+      }
+      if (window.__portalModal) window.__portalModal.trapFocus(compareModal, event);
+    });
+    updateTray();
+  }
+})();
+
+(function () {
+  "use strict";
+
+  // ===== Local Draft Autosave (never overwrites newer official data, never saves sensitive fields) =====
+  function nowTimeLabel() {
+    const d = new Date();
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    return hh + ":" + mm;
+  }
+
+  function initAutosave(form) {
+    if (!(form instanceof HTMLFormElement)) return;
+    const key = "lamarin.draft." + (form.dataset.autosaveForm || form.action);
+    const baseVersion = form.dataset.baseVersion || "0";
+    const statusEl = form.querySelector("[data-autosave-status]");
+    const discardBtn = form.querySelector("[data-autosave-discard]");
+    const barEl = form.querySelector(".autosave-bar");
+
+    function eligibleFields() {
+      return Array.from(form.querySelectorAll("input, textarea, select")).filter((el) => {
+        if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) {
+          return false;
+        }
+        if (!el.name || el.name === "csrf_token") return false;
+        if (el.hasAttribute("data-no-autosave")) return false;
+        if (el.type === "password" || el.type === "hidden" || el.type === "file") return false;
+        return true;
+      });
+    }
+
+    function readDraft() {
+      try {
+        const raw = window.localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : null;
+      } catch (_err) {
+        return null;
+      }
+    }
+
+    function clearDraft() {
+      try {
+        window.localStorage.removeItem(key);
+      } catch (_err) {
+        // Ignore storage errors
+      }
+      if (statusEl) statusEl.textContent = "";
+      if (discardBtn instanceof HTMLElement) discardBtn.hidden = true;
+    }
+
+    function saveDraft() {
+      const values = {};
+      eligibleFields().forEach((el) => {
+        values[el.name] = el.value;
+      });
+      const stamp = nowTimeLabel();
+      try {
+        window.localStorage.setItem(
+          key,
+          JSON.stringify({ savedAt: stamp, baseVersion: baseVersion, values: values })
+        );
+      } catch (_err) {
+        return;
+      }
+      if (barEl instanceof HTMLElement) barEl.hidden = false;
+      if (statusEl) statusEl.textContent = "Draft saved Â· " + stamp;
+      if (discardBtn instanceof HTMLElement) discardBtn.hidden = false;
+    }
+
+    // Restore on load ONLY if draft matches current official baseVersion
+    const existing = readDraft();
+    if (existing && typeof existing === "object") {
+      if (String(existing.baseVersion || "0") === String(baseVersion) && existing.values) {
+        eligibleFields().forEach((el) => {
+          if (Object.prototype.hasOwnProperty.call(existing.values, el.name)) {
+            el.value = existing.values[el.name];
+          }
+        });
+        if (barEl instanceof HTMLElement) barEl.hidden = false;
+        if (statusEl) statusEl.textContent = "Draft restored from " + (existing.savedAt || "earlier");
+        if (discardBtn instanceof HTMLElement) discardBtn.hidden = false;
+      } else {
+        clearDraft();
+        if (barEl instanceof HTMLElement) barEl.hidden = false;
+        if (statusEl) statusEl.textContent = "Older local draft discarded (newer saved version found).";
+      }
+    }
+
+    let timer = 0;
+    form.addEventListener("input", () => {
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(saveDraft, 250);
+    });
+    form.addEventListener("change", saveDraft);
+    form.addEventListener("submit", () => {
+      clearDraft();
+    });
+
+    if (discardBtn) {
+      discardBtn.addEventListener("click", () => {
+        clearDraft();
+        form.reset();
+        if (statusEl) statusEl.textContent = "Local draft discarded.";
+      });
+    }
+  }
+
+  document.querySelectorAll("form[data-autosave-form]").forEach(initAutosave);
+
+  // ===== Forgiving Input Normalization on Blur (always visible, never silent) =====
+  function showNormNote(input, text) {
+    const field = input.closest(".field");
+    if (!field) return;
+    let note = field.querySelector("[data-norm-note-for='" + CSS.escape(input.id || input.name || "") + "']");
+    if (!text) {
+      if (note) note.remove();
+      return;
+    }
+    if (!note) {
+      note = document.createElement("p");
+      note.className = "field-norm-note";
+      note.setAttribute("data-norm-note-for", input.id || input.name || "");
+      field.appendChild(note);
+    }
+    note.textContent = text;
+  }
+
+  document.addEventListener(
+    "blur",
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLInputElement)) return;
+      const mode = target.dataset.normalize || "";
+      if (!mode) return;
+      const raw = (target.value || "").trim();
+      if (!raw) {
+        showNormNote(target, "");
+        return;
+      }
+      if (mode === "url") {
+        if (!/^https?:\/\//i.test(raw) && /^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(raw)) {
+          const normalized = "https://" + raw;
+          target.value = normalized;
+          showNormNote(target, "Normalized to: " + normalized);
+        } else {
+          showNormNote(target, "");
+        }
+      } else if (mode === "phone") {
+        const cleaned = raw.replace(/[()\-\s]+/g, " ").trim();
+        if (cleaned !== raw && /^\+?\d[\d ]{5,}$/.test(cleaned)) {
+          target.value = cleaned;
+          showNormNote(target, "Normalized to: " + cleaned);
+        } else {
+          showNormNote(target, "");
+        }
+      } else if (mode === "salary") {
+        const stripped = raw.replace(/(\d)[,\.\s](?=\d{3}\b)/g, "$1").trim();
+        if (stripped !== raw && /\d/.test(stripped)) {
+          target.value = stripped;
+          showNormNote(target, "Formatted as: " + stripped);
+        } else {
+          showNormNote(target, "");
+        }
+      }
+    },
+    true
+  );
+
+  // ===== Soft Non-Truncating Character Limit Counters =====
+  function initCharCounter(el) {
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return;
+    const limit = Number(el.getAttribute("data-char-limit") || "0");
+    if (!limit || limit <= 0) return;
+    const field = el.closest(".field");
+    if (!field) return;
+    let counter = field.querySelector("[data-char-counter-for='" + CSS.escape(el.id || el.name || "") + "']");
+    if (!counter) {
+      counter = document.createElement("p");
+      counter.className = "char-counter";
+      counter.setAttribute("data-char-counter-for", el.id || el.name || "");
+      counter.setAttribute("aria-live", "polite");
+      field.appendChild(counter);
+    }
+
+    function update() {
+      const len = (el.value || "").length;
+      const diff = limit - len;
+      counter.classList.remove("is-near-limit", "is-over-limit");
+      if (diff < 0) {
+        const over = Math.abs(diff);
+        counter.textContent = over + " over limit (" + len + " / " + limit + ") â€” shorten before saving";
+        counter.classList.add("is-over-limit");
+      } else {
+        counter.textContent = diff + " characters left (" + len + " / " + limit + ")";
+        if (len / limit >= 0.8) {
+          counter.classList.add("is-near-limit");
+        }
+      }
+    }
+
+    el.addEventListener("input", update);
+    update();
+  }
+
+  document.querySelectorAll("[data-char-limit]").forEach(initCharCounter);
+
+  // ===== Non-Locking Stepped Form =====
+  document.querySelectorAll("[data-stepper-form]").forEach((form) => {
+    const tabs = Array.from(form.querySelectorAll("[data-step-tab]"));
+    const panels = Array.from(form.querySelectorAll("[data-step-panel]"));
+    const summaryEl = form.querySelector("[data-step-summary]");
+    if (!tabs.length || !panels.length) return;
+    let current = 1;
+
+    function buildSummary() {
+      if (!summaryEl) return;
+      summaryEl.textContent = "";
+      const fields = [
+        ["Name", "prof-name"],
+        ["Email", "prof-email"],
+        ["Phone", "prof-phone"],
+        ["Location", "prof-location"],
+        ["Salary expectation", "prof-salary"],
+        ["Work status", "prof-status"],
+        ["Key skills", "prof-skills"],
+        ["GitHub", "prof-github"],
+      ];
+      fields.forEach(([label, id]) => {
+        const input = document.getElementById(id);
+        const val = input && "value" in input ? String(input.value || "").trim() : "";
+        const wrap = document.createElement("div");
+        const dt = document.createElement("dt");
+        dt.textContent = label;
+        const dd = document.createElement("dd");
+        dd.textContent = val || "Not listed";
+        wrap.append(dt, dd);
+        summaryEl.appendChild(wrap);
+      });
+    }
+
+    function showStep(stepNum) {
+      current = Math.max(1, Math.min(panels.length, stepNum));
+      tabs.forEach((tab) => {
+        const active = Number(tab.getAttribute("data-step-tab")) === current;
+        tab.classList.toggle("is-active", active);
+        tab.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      panels.forEach((panel) => {
+        const active = Number(panel.getAttribute("data-step-panel")) === current;
+        panel.hidden = !active;
+      });
+      if (current === panels.length) buildSummary();
+    }
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        showStep(Number(tab.getAttribute("data-step-tab") || "1"));
+      });
+    });
+    form.querySelectorAll("[data-step-next]").forEach((btn) => {
+      btn.addEventListener("click", () => showStep(current + 1));
+    });
+    form.querySelectorAll("[data-step-prev]").forEach((btn) => {
+      btn.addEventListener("click", () => showStep(current - 1));
+    });
+    showStep(1);
+  });
+
+  // ===== Shared Motion Helper (reuses existing CSS keyframes in style.css) =====
+  function confirmPulse(el) {
+    if (!(el instanceof HTMLElement)) return;
+    el.classList.remove("is-confirmed");
+    void el.offsetWidth;
+    el.classList.add("is-confirmed");
+    const done = () => el.classList.remove("is-confirmed");
+    el.addEventListener("animationend", done, { once: true });
+    window.setTimeout(done, 320);
+  }
+
+  function errorShake(el) {
+    if (!(el instanceof HTMLElement)) return;
+    el.classList.remove("is-error-shake");
+    void el.offsetWidth;
+    el.classList.add("is-error-shake");
+    const done = () => el.classList.remove("is-error-shake");
+    el.addEventListener("animationend", done, { once: true });
+    window.setTimeout(done, 320);
+  }
+
+  function swapIcon(el, nextContent) {
+    if (!(el instanceof HTMLElement)) return;
+    el.classList.add("is-swapping");
+    window.setTimeout(() => {
+      if (typeof nextContent === "string") {
+        el.textContent = nextContent;
+      } else if (nextContent instanceof Node) {
+        el.textContent = "";
+        el.appendChild(nextContent);
+      }
+      el.classList.remove("is-swapping");
+    }, 140);
+  }
+
+  window.__portalMotion = { confirm: confirmPulse, shake: errorShake, swapIcon: swapIcon };
+})();
+
+(function () {
+  "use strict";
+
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  const URL_RE = /^https?:\/\/[^\s/$.?#].[^\s]*$/i;
+
+  function fieldLabel(input) {
+    if (!(input instanceof HTMLElement)) return "This field";
+    const id = input.id;
+    let label = id ? document.querySelector('label[for="' + CSS.escape(id) + '"]') : null;
+    if (!label) {
+      const wrap = input.closest(".field");
+      if (wrap) label = wrap.querySelector("label");
+    }
+    if (!label) return "This field";
+    const clone = label.cloneNode(true);
+    clone.querySelectorAll(".field-flag, .field-changed-tag, .field-empty-tag").forEach((n) => n.remove());
+    const text = (clone.textContent || "").replace(/\s+/g, " ").trim();
+    return text || "This field";
+  }
+
+  function errorNodeFor(input) {
+    const field = input.closest(".field");
+    if (!field) return null;
+    let el = field.querySelector('[data-field-error-for="' + CSS.escape(input.id || input.name || "") + '"]');
+    if (!el && input.id) {
+      el = document.getElementById(input.id + "-error");
+    }
+    return el instanceof HTMLElement ? el : null;
+  }
+
+  function setFieldError(input, message) {
+    const field = input.closest(".field");
+    if (!field) return;
+    const key = input.id || input.name || "field";
+    let el = errorNodeFor(input);
+    if (!message) {
+      if (field) field.classList.remove("is-invalid");
+      input.removeAttribute("aria-invalid");
+      if (el) {
+        const described = (input.getAttribute("aria-describedby") || "")
+          .split(/\s+/)
+          .filter((id) => id && id !== el.id);
+        if (described.length) input.setAttribute("aria-describedby", described.join(" "));
+        else input.removeAttribute("aria-describedby");
+        el.textContent = "";
+        el.hidden = true;
+      }
+      return;
+    }
+    if (!el) {
+      el = document.createElement("p");
+      el.className = "field-error";
+      el.setAttribute("role", "alert");
+      el.id = key + "-error";
+      el.setAttribute("data-field-error-for", key);
+      field.appendChild(el);
+    }
+    el.textContent = message;
+    el.hidden = false;
+    field.classList.add("is-invalid");
+    input.setAttribute("aria-invalid", "true");
+    if (window.__portalMotion) window.__portalMotion.shake(input);
+    const described = new Set(
+      (input.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean)
+    );
+    described.add(el.id);
+    input.setAttribute("aria-describedby", Array.from(described).join(" "));
+  }
+
+  function validateField(input) {
+    if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement || input instanceof HTMLSelectElement)) {
+      return true;
+    }
+    if (input.disabled || input.readOnly || input.type === "hidden" || input.type === "file" || input.type === "checkbox") {
+      return true;
+    }
+    const raw = (input.value || "").trim();
+    const label = fieldLabel(input);
+
+    if (input.required && !raw) {
+      if (input.type === "email") {
+        setFieldError(input, label + " is required â€” example: name@company.com.");
+      } else {
+        setFieldError(input, label + " is required â€” enter a value before submitting.");
+      }
+      return false;
+    }
+
+    if (!raw) {
+      setFieldError(input, "");
+      return true;
+    }
+
+    if (input.type === "email" && !EMAIL_RE.test(raw)) {
+      setFieldError(input, label + " is incomplete â€” example: name@company.com.");
+      return false;
+    }
+
+    if ((input.type === "url" || input.dataset.validate === "url") && !URL_RE.test(raw)) {
+      setFieldError(input, label + " must start with https:// â€” example: https://example.com.");
+      return false;
+    }
+
+    if (input.dataset.validate === "salary" && !/\d/.test(raw)) {
+      setFieldError(input, label + " must include a number â€” example: USD 2000/month.");
+      return false;
+    }
+
+    if (input.type === "number" || input.getAttribute("inputmode") === "numeric") {
+      if (!/^-?\d+$/.test(raw)) {
+        setFieldError(input, label + " must be a whole number â€” example: 3.");
+        return false;
+      }
+      const num = Number(raw);
+      const minAttr = input.getAttribute("min");
+      const maxAttr = input.getAttribute("max");
+      if (minAttr !== null && minAttr !== "" && num < Number(minAttr)) {
+        const range = maxAttr ? "between " + minAttr + " and " + maxAttr : minAttr + " or higher";
+        setFieldError(input, label + " must be " + range + ".");
+        return false;
+      }
+      if (maxAttr !== null && maxAttr !== "" && num > Number(maxAttr)) {
+        const range = minAttr ? "between " + minAttr + " and " + maxAttr : maxAttr + " or lower";
+        setFieldError(input, label + " must be " + range + ".");
+        return false;
+      }
+    }
+
+    const minLen = Number(input.getAttribute("minlength") || "0");
+    if (minLen > 0 && raw.length < minLen) {
+      setFieldError(input, label + " must be at least " + minLen + " characters.");
+      return false;
+    }
+
+    if (input.dataset.match) {
+      const other = document.querySelector(input.dataset.match);
+      if (other instanceof HTMLInputElement && input.value !== other.value) {
+        setFieldError(input, label + " does not match â€” enter the exact same value in both fields.");
+        return false;
+      }
+    }
+
+    setFieldError(input, "");
+    return true;
+  }
+
+  document.addEventListener(
+    "blur",
+    (event) => {
+      const target = event.target;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) {
+        validateField(target);
+      }
+    },
+    true
+  );
+
+  document.addEventListener("input", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return;
+    if (target.getAttribute("aria-invalid") === "true") {
+      validateField(target);
+    }
+  });
+
+  function formatBytes(bytes) {
+    if (!Number.isFinite(bytes) || bytes < 0) return "";
+    if (bytes < 1024) return bytes + " B";
+    const kb = bytes / 1024;
+    if (kb < 1024) return Math.round(kb) + " KB";
+    return (kb / 1024).toFixed(1) + " MB";
+  }
+
+  function initDropzone(zone) {
+    if (!(zone instanceof HTMLElement)) return;
+    const inputId = zone.getAttribute("for") || zone.dataset.inputId || "";
+    const input = inputId ? document.getElementById(inputId) : zone.closest(".field")?.querySelector('input[type="file"]');
+    if (!(input instanceof HTMLInputElement)) return;
+
+    const nameEl = zone.querySelector(".file-dropzone-name");
+    const sizeEl = zone.querySelector(".file-dropzone-meta");
+    const rawAccept = (zone.dataset.accept || input.getAttribute("accept") || "").toLowerCase();
+    const allowedExts = rawAccept
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => s.startsWith("."));
+    const maxBytes = Number(zone.dataset.maxBytes || "0");
+    const maxLabel = zone.dataset.maxLabel || (maxBytes > 0 ? formatBytes(maxBytes) : "");
+
+    function resetPreview() {
+      if (nameEl) {
+        nameEl.textContent = "No file selected";
+        nameEl.classList.remove("has-file");
+      }
+      if (sizeEl) sizeEl.textContent = "";
+    }
+
+    function applyFile(file) {
+      if (!file) {
+        resetPreview();
+        setFieldError(input, "");
+        return;
+      }
+      const lowerName = (file.name || "").toLowerCase();
+      if (allowedExts.length && !allowedExts.some((ext) => lowerName.endsWith(ext))) {
+        input.value = "";
+        resetPreview();
+        setFieldError(
+          input,
+          "Unsupported file format â€” allowed: " + allowedExts.join(", ") + (maxLabel ? ". Max size: " + maxLabel + "." : ".")
+        );
+        return;
+      }
+      if (maxBytes > 0 && file.size > maxBytes) {
+        input.value = "";
+        resetPreview();
+        setFieldError(
+          input,
+          "File is too large (" + formatBytes(file.size) + ") â€” max size: " + maxLabel + "."
+        );
+        return;
+      }
+      setFieldError(input, "");
+      if (nameEl) {
+        nameEl.textContent = file.name;
+        nameEl.classList.add("has-file");
+      }
+      if (sizeEl) {
+        sizeEl.textContent = formatBytes(file.size);
+      }
+    }
+
+    input.addEventListener("change", () => {
+      const file = input.files && input.files[0];
+      applyFile(file || null);
+    });
+
+    ["dragenter", "dragover"].forEach((evName) => {
+      zone.addEventListener(evName, (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        zone.classList.add("is-dragover");
+      });
+    });
+
+    ["dragleave", "dragend"].forEach((evName) => {
+      zone.addEventListener(evName, (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        zone.classList.remove("is-dragover");
+      });
+    });
+
+    zone.addEventListener("drop", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      zone.classList.remove("is-dragover");
+      const files = event.dataTransfer && event.dataTransfer.files;
+      if (!files || !files.length) return;
+      const file = files[0];
+      try {
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        input.files = dt.files;
+      } catch (err) {
+        // Fallback if DataTransfer is unavailable
+      }
+      applyFile(file);
+    });
+  }
+
+  document.querySelectorAll("[data-file-dropzone]").forEach(initDropzone);
+  window.__portalForms = { validateField, setFieldError };
 })();

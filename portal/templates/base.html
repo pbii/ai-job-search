@@ -13,7 +13,17 @@
 <body class="{% if not request.session.get('authenticated') %}public-body{% elif request.cookies.get('sidebar_collapsed') == '1' %}sidebar-collapsed{% endif %}">
   {% set authenticated = request.session.get('authenticated') %}
   {% macro nav_link(href, label, icon) -%}
-    {%- set active = request.url.path == href or (href == '/report' and request.url.path.startswith('/report/')) -%}
+    {%- set p = request.url.path -%}
+    {%- set active = (
+      p == href
+      or (href == '/scrape' and p.startswith('/scrape/'))
+      or (href == '/rank' and (p.startswith('/rank/') or p == '/skill-gaps' or p.startswith('/skill-gaps/')))
+      or (href == '/apply' and p.startswith('/apply/'))
+      or (href == '/activity' and p.startswith('/activity/'))
+      or (href == '/outcome' and p.startswith('/outcome/'))
+      or (href == '/report' and p.startswith('/report/'))
+      or (href == '/settings' and (p.startswith('/settings/') or p == '/profile' or p.startswith('/profile/') or p == '/expand' or p.startswith('/expand/') or p == '/billing' or p.startswith('/billing/')))
+    ) -%}
     <a class="nav-link{% if active %} is-active{% endif %}" href="{{ href }}"{% if active %} aria-current="page"{% endif %}>{{ nav_icon(icon) }}<span class="nav-label">{{ label }}</span></a>
   {%- endmacro %}
 
@@ -114,6 +124,21 @@
     <div class="toast-region" data-toast-region aria-live="polite" aria-atomic="false"></div>
 
   </div>
+  {% if authenticated %}
+  <div class="modal" id="confirm-dialog" data-confirm-dialog hidden>
+    <div class="modal-backdrop" data-confirm-cancel aria-hidden="true"></div>
+    <div class="modal-dialog confirm-modal-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-msg" tabindex="-1">
+      <div class="modal-head">
+        <h2 class="modal-title" id="confirm-dialog-title">Confirm action</h2>
+      </div>
+      <p class="confirm-modal-msg" id="confirm-dialog-msg" data-confirm-msg></p>
+      <div class="confirm-modal-actions">
+        <button class="button button--secondary" type="button" data-confirm-cancel>Cancel</button>
+        <button class="button button--danger" type="button" data-confirm-accept>Confirm delete</button>
+      </div>
+    </div>
+  </div>
+  {% endif %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

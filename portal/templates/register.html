@@ -30,21 +30,33 @@
 
         <form class="form auth-form--stitch" method="post" action="/register">
           {% include "_csrf.html" %}
-          <div class="field field--wide">
-            <label class="sr-only" for="name">Full name</label>
-            <input class="auth-input" id="name" name="name" type="text" autocomplete="name" value="{{ name or '' }}" placeholder="Full name (optional)">
+          <div class="field field--wide{% if field_errors and field_errors.name %} is-invalid{% endif %}">
+            <label class="auth-field-label" for="name">Full name</label>
+            <input class="auth-input" id="name" name="name" type="text" autocomplete="name" value="{{ name or '' }}" placeholder="Full name"{% if field_errors and field_errors.name %} aria-invalid="true" aria-describedby="name-error"{% endif %}>
+            {% if field_errors and field_errors.name %}
+            <p class="field-error" id="name-error" data-field-error-for="name" role="alert">{{ field_errors.name }}</p>
+            {% endif %}
           </div>
-          <div class="field field--wide">
-            <label class="sr-only" for="email">Email address<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
-            <input class="auth-input" id="email" name="email" type="email" autocomplete="email" value="{{ email or '' }}" placeholder="Email address" required autofocus>
+          <div class="field field--wide{% if field_errors and field_errors.email %} is-invalid{% endif %}">
+            <label class="auth-field-label" for="email">Email address<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
+            <input class="auth-input" id="email" name="email" type="email" autocomplete="email" value="{{ email or '' }}" placeholder="name@company.com" required autofocus{% if field_errors and field_errors.email %} aria-invalid="true" aria-describedby="email-error"{% endif %}>
+            {% if field_errors and field_errors.email %}
+            <p class="field-error" id="email-error" data-field-error-for="email" role="alert">{{ field_errors.email }}</p>
+            {% endif %}
           </div>
-          <div class="field field--wide field--password">
-            <label class="sr-only" for="password">Password<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
-            <input class="auth-input auth-input--password" id="password" name="password" type="password" autocomplete="new-password" minlength="8" placeholder="Password (min. 8 characters)" required>
-            <button class="button button--ghost button--icon button--sm password-toggle" type="button" data-password-toggle data-show-label="Show password" data-hide-label="Hide password" aria-controls="password" aria-pressed="false" aria-label="Show password">
-              <svg class="icon-eye-show" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-              <svg class="icon-eye-hide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
-            </button>
+          <div class="field field--wide field--password{% if field_errors and field_errors.password %} is-invalid{% endif %}">
+            <label class="auth-field-label" for="password">Password<span class="field-flag" title="Required" aria-hidden="true">*</span></label>
+            <div class="password-control">
+              <input class="auth-input auth-input--password" id="password" name="password" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required aria-describedby="password-help{% if field_errors and field_errors.password %} password-error{% endif %}"{% if field_errors and field_errors.password %} aria-invalid="true"{% endif %}>
+              <button class="button button--ghost button--icon button--sm password-toggle" type="button" data-password-toggle data-show-label="Show password" data-hide-label="Hide password" aria-controls="password" aria-pressed="false" aria-label="Show password">
+                <svg class="icon-eye-show" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="icon-eye-hide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
+              </button>
+            </div>
+            <p class="field-help" id="password-help">At least 8 characters.</p>
+            {% if field_errors and field_errors.password %}
+            <p class="field-error" id="password-error" data-field-error-for="password" role="alert">{{ field_errors.password }}</p>
+            {% endif %}
           </div>
           <div class="form-actions">
             <button class="button button--full button--lg" type="submit" data-busy-label="Creating account…">

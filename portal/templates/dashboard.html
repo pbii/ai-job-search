@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_icons.html" import kpi_icon %}
+{% from "_icons.html" import kpi_icon, empty_state %}
 {% from "_job_card.html" import render_job_card %}
 
 {% block title %}Dashboard — lamarin.ai{% endblock %}
@@ -127,7 +127,7 @@
       <div class="dash-card-title-row">
         <h2>Approval queue</h2>
         {% if approval_queue %}
-        <span class="status-pill status-pill--info">{{ approval_queue|length }} pending</span>
+        <span class="status-pill status-pill--warning">{{ approval_queue|length }} pending</span>
         {% endif %}
       </div>
     </div>
@@ -138,7 +138,7 @@
       {% endfor %}
     </div>
     {% else %}
-    <p class="empty">No drafts awaiting approval.</p>
+    {{ empty_state("No drafts awaiting approval. Prepare a draft from your ranked jobs.", "Open rank", "/rank", "secondary") }}
     {% endif %}
     {% if gmail_pending_count > 0 %}
     <p class="source-note">Pending Gmail Sync proposals: <strong>{{ gmail_pending_count }}</strong></p>
@@ -359,7 +359,7 @@
     </table>
   </div>
   {% else %}
-  <p class="empty">No applications yet.</p>
+  {{ empty_state("No applications yet. Start a scrape to find matching jobs.", "Start scrape", "/scrape", "primary") }}
   {% endif %}
 </section>
 {% include "_pdf_preview_modal.html" %}

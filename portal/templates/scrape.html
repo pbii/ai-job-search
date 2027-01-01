@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_icons.html" import kpi_icon %}
+{% from "_icons.html" import kpi_icon, empty_state, skeleton_rows %}
 {% from "_job_card.html" import render_job_card %}
 
 {% block title %}Scrape — lamarin.ai{% endblock %}
@@ -245,6 +245,25 @@
   {% if history_error %}
   <p class="alert alert--error" role="alert">{{ history_error }}</p>
   {% endif %}
+  {% if filter_notice %}
+  <p class="alert alert--info" role="status" data-inline-alert>{{ filter_notice }}</p>
+  {% endif %}
+  {% if sort_options %}
+  <div class="sort-bar" role="group" aria-label="Sort jobs">
+    <span class="sort-bar-label">Sorted by: <strong>{{ sort_label }}</strong></span>
+    {% for key, label in sort_options.items() %}
+    <a class="button button--secondary button--sm button--pill{% if sort_key == key %} is-active{% endif %}" href="/scrape?sort={{ key }}#jobs-found">{{ label }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="compare-tray" data-compare-tray hidden role="region" aria-label="Job comparison selection">
+    <span data-compare-count>0 of 3 selected</span>
+    <div class="compare-tray-actions">
+      <button class="button button--secondary button--sm" type="button" data-compare-open disabled>Compare jobs</button>
+      <button class="button button--ghost button--sm" type="button" data-compare-clear>Clear</button>
+    </div>
+  </div>
+  {{ skeleton_rows("scrape-skeleton", 3, 'data-job-skeleton') }}
   {% if rows %}
   <div class="rank-list job-card-list">
     {% for row in rows %}
@@ -252,9 +271,24 @@
     {% endfor %}
   </div>
   {% else %}
-  <p class="empty">No jobs found yet.</p>
+  {{ empty_state("No jobs found yet. Start a scrape or import a job posting HTML.", "Open profile", "/profile", "secondary") }}
   {% endif %}
 </section>
+<div class="modal" id="compare-modal" data-compare-modal hidden>
+  <div class="modal-backdrop" data-compare-close aria-hidden="true"></div>
+  <div class="modal-dialog compare-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="compare-modal-title" tabindex="-1">
+    <div class="modal-head">
+      <h2 class="modal-title" id="compare-modal-title">Compare jobs</h2>
+      <button class="button button--ghost button--icon button--sm" type="button" data-compare-close aria-label="Close comparison">&times;</button>
+    </div>
+    <div class="table-wrap">
+      <table class="compare-table">
+        <thead data-compare-head></thead>
+        <tbody data-compare-body></tbody>
+      </table>
+    </div>
+  </div>
+</div>
 
 <div class="modal" id="manual-html" data-scrape-modal="manual-html"{% if not (ingest_error or ingest_message) %} hidden{% else %} data-auto-open="1"{% endif %}>
   <div class="modal-backdrop" data-scrape-modal-close aria-hidden="true"></div>
@@ -283,16 +317,18 @@
         </div>
         <div class="field">
           <label for="html-file">Upload HTML</label>
-          <label class="file-dropzone" for="html-file">
+          <label class="file-dropzone" for="html-file" data-file-dropzone data-accept=".html,.htm"
+            data-max-bytes="5242880" data-max-label="5 MB">
             <span class="file-dropzone-left">
               <span class="button button--secondary button--sm">Choose file</span>
               <span class="file-dropzone-name" id="html-file-name">No file selected</span>
             </span>
+            <span class="file-dropzone-meta" id="html-file-size"></span>
             <span class="file-dropzone-icon" aria-hidden="true">{{ kpi_icon('upload') }}</span>
           </label>
           <input class="sr-only" id="html-file" name="html_file" type="file" accept=".html,.htm,text/html"
             aria-describedby="html-file-help">
-          <p class="field-help" id="html-file-help">Max 5 MB, .html or .htm only.</p>
+          <p class="field-help" id="html-file-help">Drag and drop or click to choose. Allowed: .html, .htm. Max 5 MB.</p>
         </div>
       </div>
       <div class="field">

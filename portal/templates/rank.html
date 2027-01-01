@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_icons.html" import kpi_icon %}
+{% from "_icons.html" import kpi_icon, empty_state, skeleton_rows %}
 {% from "_job_card.html" import render_job_card %}
 
 {% block title %}Rank — lamarin.ai{% endblock %}
@@ -93,6 +93,25 @@
     </nav>
   </div>
 
+  {% if filter_notice %}
+  <p class="alert alert--info" role="status" data-inline-alert>{{ filter_notice }}</p>
+  {% endif %}
+  {% if sort_options %}
+  <div class="sort-bar" role="group" aria-label="Sort ranked jobs">
+    <span class="sort-bar-label">Sorted by: <strong>{{ sort_label }}</strong></span>
+    {% for key, label in sort_options.items() %}
+    <a class="button button--secondary button--sm button--pill{% if sort_key == key %} is-active{% endif %}" href="/rank?{% if shortlisted_only %}shortlisted=1&amp;{% endif %}sort={{ key }}">{{ label }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="compare-tray" data-compare-tray hidden role="region" aria-label="Job comparison selection">
+    <span data-compare-count>0 of 3 selected</span>
+    <div class="compare-tray-actions">
+      <button class="button button--sm" type="button" data-compare-open disabled>Compare jobs</button>
+      <button class="button button--ghost button--sm" type="button" data-compare-clear>Clear</button>
+    </div>
+  </div>
+  {{ skeleton_rows("rank-skeleton", 3, 'data-job-skeleton') }}
   {% if rows %}
   <div class="rank-list job-card-list">
     {% for row in rows %}
@@ -100,7 +119,22 @@
     {% endfor %}
   </div>
   {% else %}
-  <p class="empty">No ranked jobs yet.</p>
+  {{ empty_state("No ranked jobs yet. Start a scrape to find and evaluate jobs.", "Start scrape", "/scrape", "primary") }}
   {% endif %}
 </section>
+<div class="modal" id="compare-modal" data-compare-modal hidden>
+  <div class="modal-backdrop" data-compare-close aria-hidden="true"></div>
+  <div class="modal-dialog compare-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="compare-modal-title" tabindex="-1">
+    <div class="modal-head">
+      <h2 class="modal-title" id="compare-modal-title">Compare jobs</h2>
+      <button class="button button--ghost button--icon button--sm" type="button" data-compare-close aria-label="Close comparison">&times;</button>
+    </div>
+    <div class="table-wrap">
+      <table class="compare-table">
+        <thead data-compare-head></thead>
+        <tbody data-compare-body></tbody>
+      </table>
+    </div>
+  </div>
+</div>
 {% endblock %}

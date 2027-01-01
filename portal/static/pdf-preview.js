@@ -9,6 +9,7 @@
   const downloadEl = modal.querySelector("[data-pdf-download]");
   const frameEl = modal.querySelector("[data-pdf-frame]");
   const stageEl = modal.querySelector("[data-pdf-stage]");
+  const skeletonEl = modal.querySelector("[data-pdf-skeleton]");
   const errorEl = modal.querySelector("[data-pdf-error]");
   const closeBtn = modal.querySelector("button[data-pdf-close]");
   const closeControls = Array.from(modal.querySelectorAll("[data-pdf-close]"));
@@ -17,6 +18,7 @@
   let loadToken = 0;
 
   function showError() {
+    if (skeletonEl) skeletonEl.hidden = true;
     if (stageEl) {
       stageEl.classList.remove("is-loading");
       stageEl.hidden = true;
@@ -25,6 +27,7 @@
   }
 
   function showPreview(inlineUrl) {
+    if (skeletonEl) skeletonEl.hidden = true;
     if (errorEl) errorEl.hidden = true;
     if (stageEl) {
       stageEl.classList.remove("is-loading");
@@ -64,8 +67,9 @@
       downloadEl.setAttribute("aria-label", `Download ${title}`);
     }
     if (errorEl) errorEl.hidden = true;
+    if (skeletonEl) skeletonEl.hidden = false;
     if (stageEl) {
-      stageEl.hidden = false;
+      stageEl.hidden = true;
       stageEl.classList.add("is-loading");
     }
 
@@ -96,6 +100,7 @@
     modal.hidden = true;
     document.body.classList.remove("modal-open");
     if (frameEl) frameEl.removeAttribute("src");
+    if (skeletonEl) skeletonEl.hidden = true;
     if (errorEl) errorEl.hidden = true;
     if (stageEl) stageEl.hidden = false;
     if (lastTrigger instanceof HTMLElement) {

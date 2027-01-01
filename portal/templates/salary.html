@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_icons.html" import kpi_icon %}
+{% from "_icons.html" import kpi_icon, empty_state %}
 
 {% block title %}Salary — lamarin.ai{% endblock %}
 {% block page_title %}Salary{% endblock %}
@@ -24,7 +24,7 @@
           required>
       </div>
       <div class="field">
-        <label for="city">City</label>
+        <label for="city">City{% if city_from_profile %} <span class="default-from-profile-tag">From profile</span>{% endif %}</label>
         <input id="city" name="city" value="{{ city|default('', true) }}" placeholder="e.g. Jakarta, Remote">
       </div>
     </div>
@@ -109,7 +109,7 @@
     <p class="alert alert--error" role="alert">Salary lookup failed. Check the company name and try again.</p>
     {% endif %}
     {% else %}
-    <p class="empty">Enter a company name to look up salary data.</p>
+    {{ empty_state("Enter a company name above to look up salary benchmarks.", "Open profile", "/profile", "secondary") }}
     {% endif %}
   </article>
 
@@ -141,7 +141,7 @@
       {% endfor %}
     </ul>
     {% else %}
-    <p class="empty">No salary data yet.</p>
+    {{ empty_state("No salary benchmark data yet. Update your target roles and criteria.", "Open profile", "/profile", "secondary") }}
     {% endif %}
   </article>
 </section>
